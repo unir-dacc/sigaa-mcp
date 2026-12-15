@@ -1,0 +1,34 @@
+# Roadmap
+
+## v0.1 (atual)
+
+- [x] Mapeamento do portal do discente e da turma virtual
+- [x] Login, sessão, re-login automático, limite de taxa
+- [x] Navegação JSF genérica (`jsfcljs` + ViewState)
+- [x] `listar_turmas`, `consultar_notas`, `consultar_frequencia`, `turma_virtual`,
+      `atividades_pendentes`
+- [x] Testes com HTML sintético
+- [ ] **Validar contra o SIGAA real** com `sigaa-debug` e ajustar seletores
+
+## v0.2
+
+- [ ] `listar_tarefas(turma)`: página Tarefas, com prazos e status de envio
+- [ ] `noticias(turma)`: texto completo das notícias
+- [ ] `baixar_material(turma, arquivo)`: download para uma pasta local
+- [ ] `turmas_anteriores` (`/sigaa/portais/discente/turmas.jsf`)
+- [ ] `calendario_academico`
+- [ ] Datas normalizadas (ISO 8601) e prazos calculados ("vence em 2 dias")
+
+## v0.3
+
+- [ ] Senha no keyring do sistema operacional
+- [ ] Recursos MCP (`resources`) para materiais e histórico
+- [ ] Prompts MCP prontos ("resumo da semana", "risco de reprovação por falta")
+- [x] CI no GitHub Actions (lint + testes)
+- [ ] Publicação no PyPI (`uvx sigaa-mcp`)
+
+## Pesquisa (PIBIT)
+
+- [ ] Avaliar com estudantes a utilidade das ferramentas
+- [ ] Comparar scraping vs. eventual API oficial da DTI
+- [ ] Documentar como adaptar para outras instituições que usam o SIGAA
