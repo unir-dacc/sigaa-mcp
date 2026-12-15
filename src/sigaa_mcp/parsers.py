@@ -192,10 +192,24 @@ def parse_frequencia(html: str) -> Frequencia:
             tds = [clean(td.get_text(" ")) for td in tr.find_all("td")]
             if len(tds) >= 2:
                 freq.registros.append(RegistroFrequencia(data=tds[0], situacao=tds[1]))
-    for linha in clean_multiline(conteudo).splitlines():
-        m = _RESUMO_RE.match(linha)
-        if m:
-            freq.resumo[m.group("k").strip()] = m.group("v")
+    # Totais: <div class="botoes-show"><b>Presenças Registradas:</b> 74<br/>...
+    for b in conteudo.find_all("b"):
+        rotulo = clean(b.get_text())
+        if not rotulo.endswith(":"):
+            continue
+        valor = ""
+        for sib in b.next_siblings:
+            if getattr(sib, "name", None) in {"b", "br"}:
+                break
+            valor += sib.get_text() if hasattr(sib, "get_text") else str(sib)
+        valor = clean(valor)
+        if valor and re.fullmatch(r"\d+(?:[.,]\d+)?%?", valor):
+            freq.resumo[rotulo.rstrip(":").strip()] = valor
+    if not freq.resumo:  # formato alternativo: "Rótulo: valor" em texto corrido
+        for linha in clean_multiline(conteudo).splitlines():
+            m = _RESUMO_RE.match(linha)
+            if m:
+                freq.resumo[m.group("k").strip()] = m.group("v")
     return freq
 
 
@@ -223,9 +237,20 @@ def parse_turma_virtual(html: str, turma: str = "") -> TurmaVirtual:
     for bloco in soup.select(".blocoDireita"):
         header = bloco.select_one(".headerBloco")
         titulo = clean(header.get_text(" ")) if header else ""
-        corpo_texto = clean_multiline(bloco)
-        linhas = corpo_texto.splitlines()
-        if linhas and titulo and linhas[0] == titulo:
-            linhas = linhas[1:]
+        itens_li = bloco.select("ul.menu-direita > li")
+        if itens_li:
+            # <li><span class="data">11/12 14:00</span> <span class="descricao">2ª Avaliação</span>
+            linhas = []
+            for li in itens_li:
+                data, desc = li.select_one(".data"), li.select_one(".descricao")
+                if data and desc:
+                    linhas.append(f"{clean(data.get_text())} - {clean(desc.get_text(' '))}")
+                elif t := clean(li.get_text(" ")):
+                    linhas.append(t)
+        else:
+            corpo = bloco.select_one(".rich-stglpanel-body") or bloco
+            linhas = clean_multiline(corpo).splitlines()
+            if linhas and titulo and linhas[0] == titulo:
+                linhas = linhas[1:]
         tv.blocos.append(Bloco(titulo=titulo, itens=linhas))
     return tv

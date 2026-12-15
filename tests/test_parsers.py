@@ -53,7 +53,9 @@ def test_frequencia():
     assert len(f.registros) == 2
     assert f.registros[1].situacao == "2 Falta(s)"
     assert f.resumo["Presenças Registradas"] == "74"
+    assert f.resumo["Número de Aulas com Registro de Frequência"] == "96"
     assert f.resumo["Porcentagem de Frequência em relação a CH"] == "77%"
+    assert len(f.resumo) == 5
 
 
 def test_turma_virtual():
@@ -64,8 +66,9 @@ def test_turma_virtual():
     assert urls["Aula 01.pdf"] is None
     assert urls["https://example.org/material"] == "https://example.org/material"
     blocos = {b.titulo: b.itens for b in tv.blocos}
-    assert "Nova tarefa: Projeto Final" in " ".join(blocos["Atividades"])
-    assert any("2ª Avaliação" in i for i in blocos["Avaliações"])
+    assert blocos["Atividades"] == ["07/12 - Nova tarefa: Projeto Final"]
+    assert blocos["Avaliações"] == ["11/12 14:00 - 2ª Avaliação"]
+    assert blocos["Notícias"] == ["Não há notícias cadastradas"]
 
 
 def test_estado_login():

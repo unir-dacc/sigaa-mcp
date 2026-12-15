@@ -8,7 +8,7 @@
 - [x] `listar_turmas`, `consultar_notas`, `consultar_frequencia`, `turma_virtual`,
       `atividades_pendentes`
 - [x] Testes com HTML sintético
-- [ ] **Validar contra o SIGAA real** com `sigaa-debug` e ajustar seletores
+- [x] Validar contra o SIGAA real (login, turmas, notas, frequência, turma virtual) — 15/12/2026
 
 ## v0.2
 

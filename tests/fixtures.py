@@ -99,11 +99,24 @@ TURMA_VIRTUAL = """
     </div>
   </div>
 </div>
-<div class="blocoDireita"><div class="headerBloco">Atividades</div>
-  <div class="item"><span class="data">07/12</span> <span class="descricao">Nova tarefa: Projeto Final</span></div>
+<div class="rich-stglpanel blocoDireita" id="j_id_jsp_222_168">
+  <form action="/sigaa/ava/index.jsf" id="j_id_jsp_222_168:_form" method="post">
+  <div class="rich-stglpanel-header headerBloco"><div class="rich-stglpanel-marker"></div>Atividades </div>
+  <div class="rich-stglpanel-body"><ul class="menu-direita">
+    <li><span class="data">07/12</span>
+        <span class="descricao">Nova tarefa: Projeto Final </span></li>
+  </ul></div></form>
 </div>
-<div class="blocoDireita"><div class="headerBloco">Avaliações</div>
-  <div class="item"><span class="data">11/12 14:00</span> <span class="descricao">2ª Avaliação</span></div>
+<div class="rich-stglpanel blocoDireita" id="j_id_jsp_222_171">
+  <form action="/sigaa/ava/index.jsf" id="j_id_jsp_222_171:_form" method="post">
+  <div class="rich-stglpanel-header headerBloco"><div class="rich-stglpanel-marker"></div>Avaliações </div>
+  <div class="rich-stglpanel-body"><ul class="menu-direita">
+    <li><span class="data">11/12 14:00</span><br/> <span class="descricao">2ª Avaliação</span> </li>
+  </ul></div></form>
+</div>
+<div class="rich-stglpanel blocoDireita">
+  <div class="rich-stglpanel-header headerBloco">Notícias</div>
+  <div class="rich-stglpanel-body"><p>Não há notícias cadastradas</p></div>
 </div>
 </body></html>
 """
@@ -120,9 +133,15 @@ FREQUENCIA = """
       <tr><td class="first">14/08/2026</td><td>2 Falta(s)</td></tr>
     </tbody>
   </table>
-  <p>Presenças Registradas: 74</p>
-  <p>Número de Aulas com Registro de Frequência: 96</p>
-  <p>Porcentagem de Frequência em relação a CH: 77%</p>
+  <div class="botoes-show">
+    <b>Presenças Registradas:</b> 74<br/>
+    <br/><br/>
+    <span><b>Número de Aulas com Registro de Frequência:</b> 96</span><br/>
+    <b>Porcentagem de Frequência em relação as Aulas com Registro de Frequência:</b> 77%
+    <br/><br/>
+    <b>Número de Aulas definidas pela CH do Componente:</b> 96<br/>
+    <b>Porcentagem de Frequência em relação a CH:</b> 77%
+  </div>
 </div>
 </body></html>
 """
