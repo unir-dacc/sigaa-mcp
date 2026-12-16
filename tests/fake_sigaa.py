@@ -6,13 +6,25 @@ from sigaa_mcp.client import SigaaClient
 
 from . import fixtures as fx
 
+PORTAL_PATH = "/sigaa/portais/discente/beta/discente.jsf"
+TURMAS_ANTERIORES_PATH = "/sigaa/portais/discente/turmas.jsf"
+
+
+def _html(texto: str) -> httpx.Response:
+    return httpx.Response(200, html=texto)
+
 
 class FakeSigaa:
     """SIGAA falso para testes de integração.
 
     Features adicionam rotas com ``rotas``: funções ``(req, dados) -> httpx.Response | None``
     consultadas (em ordem) antes das rotas padrão, apenas com sessão logada.
-    ``dados`` é o corpo do POST decodificado (dict) ou ``{}`` em GET.
+    ``dados`` é o corpo do POST decodificado (dict) ou ``{}`` em GET. POSTs multipart
+    (upload) não são decodificados (``dados == {}``): inspecione ``req`` na rota.
+
+    Rotas padrão: login, portal (``fixtures.PORTAL``), "Consultar Minhas Notas", turma do
+    portal (``frontEndIdTurma`` AAAA1111/BBBB2222 -> turma virtual com o cabeçalho da turma),
+    Frequência e "Ver turmas anteriores" (GET da lista e POST que abre a turma antiga).
     """
 
     def __init__(self, senha_ok: str = "certa", rotas=None):
@@ -20,39 +32,53 @@ class FakeSigaa:
         self.rotas = list(rotas or [])
         self.logado = False
         self.posts: list[tuple[str, dict]] = []
+        self.gets: list[str] = []
+
+    @staticmethod
+    def _dados(req: httpx.Request) -> dict:
+        if req.headers.get("content-type", "").startswith("multipart/"):
+            return {}
+        return dict(httpx.QueryParams(req.content.decode()))
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         path = req.url.path
+        if req.method == "GET":
+            self.gets.append(path)
         if req.method == "GET" and path == "/sigaa/verTelaLogin.do":
-            return httpx.Response(200, text=fx.LOGIN)
+            return _html(fx.LOGIN)
         if req.method == "POST":
-            dados = dict(httpx.QueryParams(req.content.decode()))
+            dados = self._dados(req)
             self.posts.append((path, dados))
             if path.startswith("/sigaa/logar.do"):
                 assert req.url.params.get("dispatch") == "logOn"
                 if dados.get("user.senha") == self.senha_ok:
                     self.logado = True
-                    return httpx.Response(200, text=fx.PORTAL)
-                return httpx.Response(200, text=fx.LOGIN_ERRO)
+                    return _html(fx.PORTAL)
+                return _html(fx.LOGIN_ERRO)
             if not self.logado:
-                return httpx.Response(200, text=fx.LOGIN)
+                return _html(fx.LOGIN)
             for rota in self.rotas:
                 if (resp := rota(req, dados)) is not None:
                     return resp
-            if path == "/sigaa/portais/discente/beta/discente.jsf":
-                if "frontEndIdTurma" in dados:
-                    return httpx.Response(200, text=fx.TURMA_VIRTUAL)
-                if "form:j_id_jsp_111_4" in dados:
-                    return httpx.Response(200, text=fx.NOTAS)
+            if path == PORTAL_PATH:
+                if (idt := dados.get("frontEndIdTurma")) in fx.TURMAS_PORTAL_IDS:
+                    return _html(fx.turma_virtual(*fx.TURMAS_PORTAL_IDS[idt]))
+                if f"form:{fx.MENU_PORTAL['Consultar Minhas Notas']}" in dados:
+                    return _html(fx.NOTAS)
+            idt = dados.get("frontEndIdTurma")
+            if path == TURMAS_ANTERIORES_PATH and idt in fx.TURMAS_ANTERIORES_IDS:
+                return _html(fx.turma_virtual(*fx.TURMAS_ANTERIORES_IDS[idt]))
             if path == "/sigaa/ava/index.jsf" and "formMenu:j_id_jsp_222_60" in dados:
-                return httpx.Response(200, text=fx.FREQUENCIA)
+                return _html(fx.FREQUENCIA)
             return httpx.Response(500, text="rota inesperada")
         if self.logado:
             for rota in self.rotas:
                 if (resp := rota(req, {})) is not None:
                     return resp
-        if path == "/sigaa/portais/discente/beta/discente.jsf":
-            return httpx.Response(200, text=fx.PORTAL if self.logado else fx.LOGIN)
+        if path == PORTAL_PATH:
+            return _html(fx.PORTAL if self.logado else fx.LOGIN)
+        if path == TURMAS_ANTERIORES_PATH:
+            return _html(fx.TURMAS_ANTERIORES if self.logado else fx.LOGIN)
         return httpx.Response(404)
 
 

@@ -8,9 +8,13 @@ com fixtures. Os seletores foram mapeados no SIGAA da UNIR em 12/2026; veja
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
 
 from bs4 import BeautifulSoup, Tag
 
+from .erros import SigaaError, TurmaNaoEncontrada
 from .models import (
     Bloco,
     Frequencia,
@@ -20,6 +24,7 @@ from .models import (
     RegistroFrequencia,
     Topico,
     Turma,
+    TurmaAnterior,
     TurmaVirtual,
 )
 
@@ -55,16 +60,91 @@ def is_logged_in(html: str) -> bool:
     return "logar.do?dispatch=logOff" in html
 
 
-def extract_messages(html: str | BeautifulSoup) -> list[str]:
-    """Mensagens de aviso/erro exibidas pelo SIGAA (ex.: 'Ainda não foram lançadas notas.')."""
+# Onde o SIGAA mostra mensagens. Páginas internas: ``#painel-erros`` com ``ul.erros``,
+# ``ul.info`` ou ``ul.warning``; portal beta: ``#painel-mensagens`` com ``div.alert-*``
+# ("Ops! ..."); listas vazias: ``p.empty-listing`` ("Nenhum item foi encontrado").
+_SELETOR_MENSAGENS = (
+    "#painel-erros li, ul.erros li, ul.info li, ul.warning li, .mensagens li, "
+    "#painel-mensagens div.alert, div.alert-danger, div.alert-warning, p.empty-listing"
+)
+#: Avisos do sistema que aparecem em toda página (não dizem nada sobre a consulta).
+_GLOBAL_RE = re.compile(r"ser[áa] reiniciado|manuten[çc][ãa]o programada", re.IGNORECASE)
+_RUIDO_RE = re.compile(r"^[×x]\s+|\s*\(?fechar mensagens\)?\s*$", re.IGNORECASE)
+
+
+def _tipo_mensagem(node: Tag) -> str:
+    """'erros', 'info' ou 'avisos', pela classe do ``ul``/``div`` que contém a mensagem."""
+    classes: set[str] = set(node.get("class") or [])
+    for pai in node.parents:
+        if pai.name in {"ul", "div"}:
+            classes |= set(pai.get("class") or [])
+        if pai.get("id") in {"painel-erros", "painel-mensagens"}:
+            break
+    if classes & {"erros", "alert-danger", "error"}:
+        return "erros"
+    if classes & {"warning", "alert-warning"}:
+        return "avisos"
+    return "info"
+
+
+def _eh_global(node: Tag, texto: str) -> bool:
+    return "alert-warning" in (node.get("class") or []) or bool(_GLOBAL_RE.search(texto))
+
+
+def _mensagens(html: str | BeautifulSoup, incluir_globais: bool) -> list[tuple[str, str]]:
     soup = soup_of(html) if isinstance(html, str) else html
-    msgs: list[str] = []
-    for sel in ("#painel-erros li", "ul.erros li", "ul.info li", "ul.warning li", ".mensagens li"):
-        for li in soup.select(sel):
-            t = clean(li.get_text(" "))
-            if t and t not in msgs and "fechar mensagens" not in t:
-                msgs.append(t)
-    return msgs
+    vistas: set[str] = set()
+    out: list[tuple[str, str]] = []
+    for node in soup.select(_SELETOR_MENSAGENS):
+        if node.name == "div" and node.find("li"):
+            continue  # a lista interna já é lida item a item
+        t = _RUIDO_RE.sub("", clean(node.get_text(" "))).strip()
+        if not t or t in vistas or "fechar mensagens" in t.casefold():
+            continue
+        if not incluir_globais and _eh_global(node, t):
+            continue
+        vistas.add(t)
+        out.append((_tipo_mensagem(node), t))
+    return out
+
+
+def extract_messages(html: str | BeautifulSoup, incluir_globais: bool = False) -> list[str]:
+    """Mensagens exibidas pelo SIGAA (erros, informações, avisos e "lista vazia"), na ordem
+    da página. Ex.: 'Ainda não foram lançadas notas.', 'Nenhum item foi encontrado'.
+
+    Avisos globais (``div.alert-warning``, "O sistema será reiniciado às 22:00...") aparecem
+    em toda página e ficam de fora, a menos que ``incluir_globais=True``.
+    """
+    return [t for _, t in _mensagens(html, incluir_globais)]
+
+
+def mensagens_por_tipo(
+    html: str | BeautifulSoup, incluir_globais: bool = False
+) -> dict[str, list[str]]:
+    """Mensagens separadas em ``{"erros": [...], "info": [...], "avisos": [...]}``.
+
+    ``erros``: ``ul.erros``/``div.alert-danger`` ("Ops! ..."); ``avisos``: ``ul.warning``;
+    ``info``: ``ul.info``, ``p.empty-listing`` e o resto.
+    """
+    res: dict[str, list[str]] = {"erros": [], "info": [], "avisos": []}
+    for tipo, t in _mensagens(html, incluir_globais):
+        res[tipo].append(t)
+    return res
+
+
+def resultado_operacao(html: str | BeautifulSoup) -> dict[str, Any]:
+    """Resultado de um POST de escrita: ``{"confirmado": True|False|None, "mensagens"}``.
+
+    ``True`` se alguma mensagem disser "sucesso" ("Operação realizada com sucesso!");
+    ``False`` se houver erros (``ul.erros``, "Ops! ..."); ``None`` se o SIGAA não disser nada.
+    """
+    tipos = mensagens_por_tipo(html)
+    todas = extract_messages(html)
+    if any("sucesso" in m.casefold() for m in todas):
+        return {"confirmado": True, "mensagens": todas}
+    if tipos["erros"]:
+        return {"confirmado": False, "mensagens": tipos["erros"]}
+    return {"confirmado": None, "mensagens": todas}
 
 
 def login_error(html: str) -> str | None:
@@ -100,7 +180,7 @@ def parse_turmas_portal(html: str) -> list[Turma]:
         codigo = textos[0] if textos else ""
         local = textos[2] if len(textos) > 2 else None
         horario = textos[3] if len(textos) > 3 else None
-        periodo = _periodo_anterior(tr)
+        periodo = periodo_da_linha(tr)
         chave = (codigo, nome)
         if chave in vistos:
             continue
@@ -117,7 +197,8 @@ def parse_turmas_portal(html: str) -> list[Turma]:
     return turmas
 
 
-def _periodo_anterior(tr: Tag) -> str | None:
+def periodo_da_linha(tr: Tag) -> str | None:
+    """Período ("2026.2") da linha de título mais próxima acima de ``tr`` em "Minhas turmas"."""
     for prev in tr.find_previous_siblings("tr"):
         t = clean(prev.get_text(" "))
         if _PERIODO_RE.match(t):
@@ -257,3 +338,292 @@ def parse_turma_virtual(html: str, turma: str = "") -> TurmaVirtual:
                 linhas = linhas[1:]
         tv.blocos.append(Bloco(titulo=titulo, itens=linhas))
     return tv
+
+
+# --------------------------------------------------------------------------- datas e períodos
+
+#: Horário de Rondônia (Porto Velho, UTC-4, sem horário de verão), usado pelo SIGAA da UNIR.
+#: Fixo para não depender de ``tzdata``.
+FUSO_SIGAA = timezone(timedelta(hours=-4))
+
+_DATA_RE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")
+# "05/08/2026", "05/08/2026 14:30", "05/08/2026 às 23h59", "05/08/2026 às 0h 0"
+_DATA_HORA_RE = re.compile(
+    r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b"
+    r"(?:\s*(?:às|as|a|-|,)?\s*(\d{1,2})\s*(?:h|:)\s*(\d{1,2}(?![\d/]))?)?",
+    re.IGNORECASE,
+)
+_PERIODO_LETIVO_RE = re.compile(r"(\d{4})\s*[./-]\s*(\d)\b")
+
+
+def _datetime(d: str, m: str, a: str, h: str | None, mi: str | None) -> datetime | None:
+    try:
+        return datetime(int(a), int(m), int(d), int(h or 0), int(mi or 0), tzinfo=FUSO_SIGAA)
+    except ValueError:
+        return None
+
+
+def datas_hora(texto: str | None) -> list[datetime]:
+    """Todas as datas (com hora, se houver) do texto, no fuso do SIGAA (``FUSO_SIGAA``).
+
+    Aceita "dd/mm/aaaa", "dd/mm/aaaa hh:mm", "dd/mm/aaaa às HHhMM" e "dd/mm/aaaa às 0h 0"
+    (formatos de tarefas, notícias e tópicos de aula). Sem hora = 00:00.
+    """
+    out = []
+    for m in _DATA_HORA_RE.finditer(texto or ""):
+        if (dt := _datetime(*m.groups())) is not None:
+            out.append(dt)
+    return out
+
+
+def data_hora(texto: str | None) -> datetime | None:
+    """Primeira data/hora do texto (veja ``datas_hora``)."""
+    datas = datas_hora(texto)
+    return datas[0] if datas else None
+
+
+def intervalo_data_hora(texto: str | None) -> tuple[datetime | None, datetime | None]:
+    """Início e fim de textos como "de 01/12/2026 às 0h0 a 10/12/2026 às 23h59" ou
+    "Inicia em 01/12/2026 às 0h 0 e finaliza em 10/12/2026 às 23h 59"."""
+    datas = datas_hora(texto)
+    return (datas[0] if datas else None), (datas[1] if len(datas) > 1 else None)
+
+
+def formatar_data_hora(dt: datetime | None) -> str | None:
+    """datetime -> "dd/mm/aaaa hh:mm" (formato usado nos retornos das ferramentas)."""
+    return dt.strftime("%d/%m/%Y %H:%M") if dt else None
+
+
+def data_ordenavel(texto: str | None) -> datetime:
+    """Chave de ordenação para "dd/mm/aaaa[ hh:mm]"; datas ausentes/inválidas viram
+    ``datetime.min`` (ficam no fim de uma ordenação decrescente)."""
+    return data_hora(texto) or datetime.min.replace(tzinfo=FUSO_SIGAA)
+
+
+def data_iso(texto: str | None) -> str | None:
+    """'05/08/2026' -> '2026-08-05'. ``None`` se não houver data válida."""
+    m = _DATA_RE.search(texto or "")
+    if not m:
+        return None
+    dia, mes, ano = (int(g) for g in m.groups())
+    try:
+        return date(ano, mes, dia).isoformat()
+    except ValueError:
+        return None
+
+
+def intervalo_iso(texto: str | None) -> tuple[str | None, str | None]:
+    """'De 05/08/2026 até 16/12/2026' -> ('2026-08-05', '2026-12-16').
+
+    Uma única data vira início = fim (evento de um dia); "a partir de" deixa o fim em aberto.
+    """
+    datas = [d for d in (data_iso(m.group(0)) for m in _DATA_RE.finditer(texto or "")) if d]
+    if not datas:
+        return None, None
+    if len(datas) == 1:
+        aberto = "a partir" in (texto or "").casefold()
+        return datas[0], None if aberto else datas[0]
+    return datas[0], datas[-1]
+
+
+def hoje_sigaa() -> date:
+    """Data de hoje no fuso do SIGAA (Porto Velho)."""
+    return datetime.now(FUSO_SIGAA).date()
+
+
+def normalizar_periodo(texto: str | None) -> str | None:
+    """'2026/2', '2026-2', 'Calendário 2026.2' -> '2026.2'."""
+    m = _PERIODO_LETIVO_RE.search(texto or "")
+    return f"{m.group(1)}.{m.group(2)}" if m else None
+
+
+def semestre_atual(html: str | BeautifulSoup) -> str | None:
+    """'Semestre atual: 2026.2' do cabeçalho do SIGAA (``.painel-usuario-identificacao``)."""
+    soup = soup_of(html) if isinstance(html, str) else html
+    node = soup.select_one(".painel-usuario-identificacao .matricula") or soup.find(
+        string=re.compile(r"Semestre atual", re.IGNORECASE)
+    )
+    if node is None:
+        return None
+    texto = node.get_text(" ") if isinstance(node, Tag) else str(node.parent.get_text(" "))
+    return normalizar_periodo(texto)
+
+
+_TITULO_DATA_RE = re.compile(
+    r"^(?P<titulo>.*?)\s*\((?P<ini>\d{2}/\d{2}/\d{4})(?:\s*-\s*(?P<fim>\d{2}/\d{2}/\d{4}))?\)\s*$"
+)
+
+
+def separar_titulo_data(titulo: str) -> tuple[str, str | None]:
+    """Título de tópico de aula: 'Assunto (07/08/2026 - 07/08/2026)' -> ('Assunto',
+    '07/08/2026'); datas diferentes viram 'ini - fim'; sem data -> (título, None)."""
+    titulo = clean(titulo)
+    m = _TITULO_DATA_RE.match(titulo)
+    if not m:
+        return titulo, None
+    ini, fim = m.group("ini"), m.group("fim")
+    data = ini if not fim or fim == ini else f"{ini} - {fim}"
+    return m.group("titulo").strip(), data
+
+
+# --------------------------------------------------------------------------- cabeçalho da turma
+
+_CODIGO_TURMA_RE = re.compile(r"\b([A-Z]{2,6}\d{3,6})\b")
+# " - T01 (2024.1 - 5T1234)" no cabeçalho da turma virtual
+_CABECALHO_PERIODO_RE = re.compile(r"\((?P<periodo>\d{4}\.\d)\b")
+
+
+def cabecalho_turma_virtual(html: str | BeautifulSoup) -> dict[str, str | None]:
+    """Código, nome e período do cabeçalho da turma virtual aberta.
+
+    ``#linkCodigoTurma`` ("DIN00059 - "), ``#linkNomeTurma`` e ``#linkPeriodoTurma``
+    (" - T01 (2026.2 - 6T1234)"). Campos ausentes viram ``None``.
+    """
+    soup = soup_of(html) if isinstance(html, str) else html
+
+    def texto(sel: str) -> str:
+        n = soup.select_one(sel)
+        return clean(n.get_text(" ")) if n else ""
+
+    bruto = texto("#linkCodigoTurma")
+    m_cod = _CODIGO_TURMA_RE.search(bruto)
+    codigo = m_cod.group(1) if m_cod else bruto.rstrip(" -").strip()
+    m = _CABECALHO_PERIODO_RE.search(texto("#linkPeriodoTurma"))
+    return {
+        "codigo": codigo or None,
+        "nome": texto("#linkNomeTurma") or None,
+        "periodo": m.group("periodo") if m else None,
+    }
+
+
+# --------------------------------------------------------------------------- turmas anteriores
+
+# "DIN00000 - Nome da Disciplina"
+_DISCIPLINA_RE = re.compile(r"^(?P<codigo>\S+)\s+-\s+(?P<nome>.+)$")
+
+
+def _turma_rotulo(v: str | None) -> str | None:
+    v = _vazio(clean(v))
+    if v and v.isdigit():
+        return f"T{v}"
+    return v
+
+
+def linhas_turmas_anteriores(
+    html: str | BeautifulSoup,
+) -> list[tuple[TurmaAnterior, Tag | None]]:
+    """Turmas de "Ver turmas anteriores" (``table.listagem``) com o ``<a>`` (jsfcljs) de
+    acesso de cada uma.
+
+    Linhas de período: ``tr.destaque > td.periodo`` ("2026.2"); as linhas seguintes
+    (``tr.linhaPar|linhaImpar``) pertencem a esse período. O cabeçalho é lido dinamicamente.
+    """
+    soup = soup_of(html) if isinstance(html, str) else html
+    tabela = soup.select_one("table.listagem")
+    if tabela is None:
+        return []
+    cabecalho = [clean(th.get_text(" ")).casefold() for th in tabela.select("thead th")]
+
+    def coluna(nome: str, padrao: int) -> int:
+        for i, c in enumerate(cabecalho):
+            if c.startswith(nome):
+                return i
+        return padrao
+
+    i_disc = coluna("disciplina", 0)
+    i_turma = coluna("turma", 1)
+    i_ch = coluna("ch", 2)
+    i_hor = coluna("horário", 3)
+
+    linhas: list[tuple[TurmaAnterior, Tag | None]] = []
+    periodo: str | None = None
+    for tr in tabela.find_all("tr"):
+        if tr.find_parent("thead") or tr.find_parent("tfoot"):
+            continue
+        td_periodo = tr.find("td", class_="periodo")
+        if td_periodo is not None:
+            texto = clean(td_periodo.get_text(" "))
+            periodo = texto if _PERIODO_RE.match(texto) else None
+            continue
+        tds = tr.find_all("td", recursive=False)
+        if len(tds) <= i_disc:
+            continue
+        m = _DISCIPLINA_RE.match(clean(tds[i_disc].get_text(" ")))
+        if m is None:
+            continue
+        if periodo is None:
+            raise SigaaError("Turma anterior sem período na lista (o layout do SIGAA mudou?).")
+        celula = [clean(td.get_text(" ")) for td in tds]
+
+        def valor(i: int, celula: list[str] = celula) -> str | None:
+            return celula[i] if i < len(celula) else None
+
+        link = tr.find("a", onclick=re.compile(r"jsfcljs"))
+        linhas.append(
+            (
+                TurmaAnterior(
+                    periodo=periodo,
+                    codigo=m.group("codigo"),
+                    nome=m.group("nome"),
+                    turma=_turma_rotulo(valor(i_turma)),
+                    carga_horaria=_vazio(valor(i_ch)),
+                    horario=_vazio(valor(i_hor)),
+                ),
+                link,
+            )
+        )
+    return linhas
+
+
+def parse_turmas_anteriores(html: str) -> list[TurmaAnterior]:
+    """Todas as turmas (atuais e anteriores) da página 'Ver turmas anteriores'.
+
+    Sem a tabela, só aceita como "sem dados" se o SIGAA disser que não há turmas; caso
+    contrário é mudança de layout e lança ``SigaaError``.
+    """
+    soup = soup_of(html)
+    if soup.select_one("table.listagem") is None:
+        if "nenhuma turma" in clean(soup.get_text(" ")).casefold():
+            return []
+        msgs = " ".join(extract_messages(soup))
+        raise SigaaError(
+            "Lista de turmas anteriores não encontrada (o layout do SIGAA mudou?)."
+            + (f" Mensagens do SIGAA: {msgs}" if msgs else "")
+        )
+    return [t for t, _ in linhas_turmas_anteriores(soup)]
+
+
+def escolher_turma_anterior(
+    linhas: list[tuple[TurmaAnterior, Tag | None]], turma: str, periodo: str | None = None
+) -> tuple[TurmaAnterior, Tag | None]:
+    """Escolhe uma turma da lista pelo código (ou nome) e, se preciso, pelo período.
+
+    Código igual vence nome; nome exato vence trecho do nome. Se sobrar mais de uma turma
+    (ex.: disciplina cursada em dois períodos), exige ``periodo``.
+    """
+    alvo = clean(turma).casefold()
+    if not alvo:
+        raise SigaaError("Informe o código ou o nome da turma.")
+    per = normalizar_periodo(periodo) or clean(periodo) if periodo else None
+    candidatas = [(t, a) for t, a in linhas if per is None or t.periodo == per]
+
+    def com(pred: Callable[[TurmaAnterior], bool]) -> list[tuple[TurmaAnterior, Tag | None]]:
+        return [(t, a) for t, a in candidatas if pred(t)]
+
+    achadas = (
+        com(lambda t: t.codigo.casefold() == alvo)
+        or com(lambda t: t.nome.casefold() == alvo)
+        or com(lambda t: alvo in t.nome.casefold())
+    )
+    if not achadas:
+        onde = f" no período {per}" if per else ""
+        raise TurmaNaoEncontrada(
+            f"Turma '{turma}' não encontrada{onde} nas turmas anteriores. "
+            "Use listar_turmas_anteriores para ver códigos e períodos."
+        )
+    if len(achadas) > 1:
+        opcoes = "; ".join(f"{t.periodo} {t.codigo} {t.nome} {t.turma or ''}" for t, _ in achadas)
+        periodos = {t.periodo for t, _ in achadas}
+        dica = "informe o período" if len(periodos) > 1 else "use o código exato"
+        raise SigaaError(f"Turma '{turma}' é ambígua ({dica}). Opções: {opcoes}")
+    return achadas[0]

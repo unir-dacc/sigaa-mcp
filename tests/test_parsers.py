@@ -1,4 +1,9 @@
+from datetime import datetime
+
+import pytest
+
 from sigaa_mcp import jsf, parsers
+from sigaa_mcp.erros import SigaaError, TurmaNaoEncontrada
 
 from . import fixtures as fx
 
@@ -76,3 +81,152 @@ def test_estado_login():
     assert not parsers.is_logged_in(fx.LOGIN)
     assert parsers.is_logged_in(fx.PORTAL)
     assert "inválidos" in parsers.login_error(fx.LOGIN_ERRO)
+
+
+# --------------------------------------------------------------------------- mensagens
+
+MENSAGENS = """
+<html><body>
+<div id="painel-mensagens">
+  <div class="alert alert-danger"><button class="close">×</button>
+    Ops! Não há resultados liberados para consulta.</div>
+  <div class="alert alert-warning">Manutenção: o SIGAA ficará fora do ar amanhã.</div>
+</div>
+<div id="painel-erros">
+  <ul class="warning"><li>O sistema será reiniciado às 22:00 para fins de atualização.</li></ul>
+  <ul class="info"><li>Operação realizada com sucesso!</li></ul>
+  <ul class="erros"><li>Campo obrigatório não informado.</li>
+    <li>Campo obrigatório não informado.</li></ul>
+  <ul class="warning"><li>Prazo termina hoje.</li></ul>
+</div>
+<fieldset><legend>Notícias</legend><p class="empty-listing">Nenhum item foi encontrado</p>
+</fieldset>
+</body></html>
+"""
+
+
+def test_extract_messages_ordem_sem_globais_e_sem_repeticao():
+    assert parsers.extract_messages(MENSAGENS) == [
+        "Ops! Não há resultados liberados para consulta.",
+        "Operação realizada com sucesso!",
+        "Campo obrigatório não informado.",
+        "Prazo termina hoje.",
+        "Nenhum item foi encontrado",
+    ]
+
+
+def test_extract_messages_incluir_globais():
+    msgs = parsers.extract_messages(MENSAGENS, incluir_globais=True)
+    assert "Manutenção: o SIGAA ficará fora do ar amanhã." in msgs
+    assert any("será reiniciado" in m for m in msgs)
+    # o aviso global do portal (div.alert-warning) fica de fora por padrão
+    assert parsers.extract_messages(fx.PORTAL) == []
+    assert len(parsers.extract_messages(fx.PORTAL, incluir_globais=True)) == 1
+
+
+def test_mensagens_por_tipo():
+    tipos = parsers.mensagens_por_tipo(MENSAGENS)
+    assert tipos == {
+        "erros": [
+            "Ops! Não há resultados liberados para consulta.",
+            "Campo obrigatório não informado.",
+        ],
+        "info": ["Operação realizada com sucesso!", "Nenhum item foi encontrado"],
+        "avisos": ["Prazo termina hoje."],
+    }
+    assert parsers.mensagens_por_tipo("<p>nada</p>") == {"erros": [], "info": [], "avisos": []}
+
+
+def test_resultado_operacao():
+    assert parsers.resultado_operacao(MENSAGENS)["confirmado"] is True
+    so_erro = "<div id='painel-erros'><ul class='erros'><li>Prazo encerrado.</li></ul></div>"
+    assert parsers.resultado_operacao(so_erro) == {
+        "confirmado": False,
+        "mensagens": ["Prazo encerrado."],
+    }
+    assert parsers.resultado_operacao("<p>ok?</p>") == {"confirmado": None, "mensagens": []}
+
+
+# --------------------------------------------------------------------------- datas e períodos
+
+
+def test_datas_hora_formatos_do_sigaa():
+    fuso = parsers.FUSO_SIGAA
+    assert parsers.datas_hora("de 01/12/2026 às 8h05 a 10/12/2026 às 23h59") == [
+        datetime(2026, 12, 1, 8, 5, tzinfo=fuso),
+        datetime(2026, 12, 10, 23, 59, tzinfo=fuso),
+    ]
+    ini, fim = parsers.intervalo_data_hora(
+        "Inicia em 01/12/2026 às 0h 0 e finaliza em 10/12/2026 às 23h 59"
+    )
+    assert (ini.hour, fim.hour, fim.minute) == (0, 23, 59)
+    assert parsers.data_hora("02/09/2026 08:15") == datetime(2026, 9, 2, 8, 15, tzinfo=fuso)
+    # intervalo de datas sem hora não confunde "16" com hora
+    assert [d.day for d in parsers.datas_hora("05/08/2026 - 16/12/2026")] == [5, 16]
+    assert parsers.datas_hora("31/02/2026 e nada") == []
+    assert parsers.intervalo_data_hora(None) == (None, None)
+
+
+def test_formatar_e_ordenar_datas():
+    dt = parsers.data_hora("05/08/2026 às 7h30")
+    assert parsers.formatar_data_hora(dt) == "05/08/2026 07:30"
+    assert parsers.formatar_data_hora(None) is None
+    datas = ["01/01/2026", None, "02/09/2026 08:15", "02/09/2026", "inválida"]
+    ordenadas = sorted(datas, key=parsers.data_ordenavel, reverse=True)
+    assert ordenadas[:3] == ["02/09/2026 08:15", "02/09/2026", "01/01/2026"]
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("De 05/08/2026 até 16/12/2026", ("2026-08-05", "2026-12-16")),
+        ("10/10/2026", ("2026-10-10", "2026-10-10")),
+        ("A partir de 01/03/2027", ("2027-03-01", None)),
+        ("Não Definido", (None, None)),
+    ],
+)
+def test_intervalo_iso(texto, esperado):
+    assert parsers.intervalo_iso(texto) == esperado
+
+
+def test_periodos():
+    assert parsers.normalizar_periodo("Calendário 2026/2") == "2026.2"
+    assert parsers.normalizar_periodo("2026-1") == "2026.1"
+    assert parsers.normalizar_periodo("sem período") is None
+    assert parsers.semestre_atual(fx.PORTAL) == "2026.2"
+    assert parsers.semestre_atual("<p>nada</p>") is None
+    assert parsers.hoje_sigaa().year >= 2026
+
+
+def test_separar_titulo_data():
+    assert parsers.separar_titulo_data("Aula (07/08/2026 - 07/08/2026)") == ("Aula", "07/08/2026")
+    assert parsers.separar_titulo_data(" Aula  2 (07/08/2026 - 09/08/2026) ") == (
+        "Aula 2",
+        "07/08/2026 - 09/08/2026",
+    )
+    assert parsers.separar_titulo_data("Sem data") == ("Sem data", None)
+
+
+def test_cabecalho_turma_virtual():
+    assert parsers.cabecalho_turma_virtual(fx.TURMA_VIRTUAL) == {
+        "codigo": "TST00001",
+        "nome": "Disciplina Exemplo",
+        "periodo": "2026.2",
+    }
+    vazio = parsers.cabecalho_turma_virtual("<p>sem cabeçalho</p>")
+    assert vazio == {"codigo": None, "nome": None, "periodo": None}
+
+
+def test_turmas_anteriores_e_escolha():
+    linhas = parsers.linhas_turmas_anteriores(fx.TURMAS_ANTERIORES)
+    assert [(t.periodo, t.codigo) for t, _ in linhas][:2] == [
+        ("2026.2", "TST00001"),
+        ("2026.1", "TST00009"),
+    ]
+    t, a = parsers.escolher_turma_anterior(linhas, "TST00010", "2024/1")  # período normalizado
+    assert t.periodo == "2024.1" and "ID10B" in a["onclick"]
+    with pytest.raises(TurmaNaoEncontrada):
+        parsers.escolher_turma_anterior(linhas, "XYZ")
+    with pytest.raises(SigaaError, match="ambígua") as e:
+        parsers.escolher_turma_anterior(linhas, "TST00010")
+    assert not isinstance(e.value, TurmaNaoEncontrada)

@@ -15,20 +15,19 @@ notícia), por isso há um limite de notícias abertas por consulta.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Any
 
 from bs4 import BeautifulSoup, Tag
 
-from sigaa_mcp.app import SOMENTE_LEITURA, cached, erro, get_client, mcp
+from sigaa_mcp.app import SOMENTE_LEITURA, cached, chave_turma, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
-from sigaa_mcp.jsf import parse_jsfcljs
+from sigaa_mcp.jsf import find_link_por_titulo, parse_jsfcljs
 from sigaa_mcp.models import Link, to_dict
 from sigaa_mcp.parsers import (
     clean,
     clean_multiline,
+    data_ordenavel,
     extract_messages,
     parse_turmas_portal,
     soup_of,
@@ -39,8 +38,6 @@ LIMITE_POR_TURMA = 15
 #: Em ``noticias_recentes``: notícias abertas por turma e total devolvido.
 LIMITE_RECENTES_POR_TURMA = 5
 LIMITE_RECENTES = 15
-
-_DATA_RE = re.compile(r"(\d{2})/(\d{2})/(\d{4})(?:\s+(\d{2}):(\d{2}))?")
 
 
 # --------------------------------------------------------------------------- modelos
@@ -103,7 +100,8 @@ def parse_lista_noticias(html: str) -> ListaNoticias:
     if tabela is None:
         if vazio is None:
             raise SigaaError("Lista de notícias sem tabela nem mensagem (o SIGAA mudou?).")
-        lista.mensagens.append(clean(vazio.get_text(" ")))
+        if (t := clean(vazio.get_text(" "))) and t not in lista.mensagens:
+            lista.mensagens.append(t)
         return lista
     cabecalho = [clean(th.get_text(" ")).casefold() for th in tabela.select("thead th")]
     i_titulo = _indice(cabecalho, "título", 0)
@@ -131,13 +129,8 @@ def _indice(cabecalho: list[str], nome: str, padrao: int) -> int:
 
 def _link_visualizar(tr: Tag) -> Tag | None:
     """O ícone "Visualizar" (``img[title=Visualizar]`` dentro de um ``<a>`` jsfcljs)."""
-    for a in tr.find_all("a", onclick=True):
-        if "jsfcljs" not in a["onclick"]:
-            continue
-        img = a.find("img")
-        titulo = (img.get("title") or img.get("alt") or "") if img else clean(a.get_text())
-        if titulo.casefold() == "visualizar":
-            return a
+    if (a := find_link_por_titulo(tr, r"^visualizar$", somente_jsf=True)) is not None:
+        return a
     # Fallback: primeiro link JSF da linha (aluno só vê o ícone de visualizar).
     return next((a for a in tr.find_all("a", onclick=True) if "jsfcljs" in a["onclick"]), None)
 
@@ -169,18 +162,6 @@ def parse_detalhe_noticia(html: str) -> DetalheNoticia | None:
     )
 
 
-def data_ordenavel(data: str | None) -> datetime:
-    """'dd/mm/aaaa[ hh:mm]' -> datetime (datas ausentes/inválidas vão para o fim)."""
-    m = _DATA_RE.search(data or "")
-    if not m:
-        return datetime.min
-    d, mes, a, h, mi = m.groups()
-    try:
-        return datetime(int(a), int(mes), int(d), int(h or 0), int(mi or 0))
-    except ValueError:
-        return datetime.min
-
-
 def mais_recentes(itens: list[Any], limite: int) -> list[Any]:
     """Ordena por ``.data`` (mais recentes primeiro) e corta em ``limite``."""
     return sorted(itens, key=lambda i: data_ordenavel(i.data), reverse=True)[:limite]
@@ -190,13 +171,17 @@ def mais_recentes(itens: list[Any], limite: int) -> list[Any]:
 
 
 async def _noticias_da_turma(
-    nav: Navegador, turma: str, limite: int, disciplina: str | None = None
+    nav: Navegador,
+    turma: str,
+    limite: int,
+    disciplina: str | None = None,
+    periodo: str | None = None,
 ) -> tuple[list[Noticia], int, list[str]]:
     """Abre a turma, a lista de notícias e o detalhe das ``limite`` mais recentes.
 
     Devolve (notícias, total na lista, mensagens).
     """
-    pagina_turma = await nav.abrir_turma(turma)
+    pagina_turma = await nav.abrir_turma(turma, periodo)
     lista_resp = await nav.clicar(pagina_turma, "Notícias")
     lista = parse_lista_noticias(lista_resp.text)
     noticias: list[Noticia] = []
@@ -214,7 +199,7 @@ async def _noticias_da_turma(
                 anexo=detalhe.anexo if detalhe else None,
             )
         )
-    return noticias, len(lista.itens), _sem_avisos_globais(lista.mensagens)
+    return noticias, len(lista.itens), lista.mensagens
 
 
 async def _abrir_detalhe(
@@ -249,14 +234,13 @@ def _id_noticia(item: ItemNoticia) -> str | None:
     return acao.params.get("id") if acao else None
 
 
-def _sem_avisos_globais(mensagens: list[str]) -> list[str]:
-    """Remove avisos do sistema que aparecem em toda página (ex.: reinício às 22:00)."""
-    return [m for m in mensagens if "será reiniciado" not in m.casefold()]
-
-
-async def noticias_turma(client: SigaaClient, turma: str) -> dict[str, Any]:
+async def noticias_turma(
+    client: SigaaClient, turma: str, periodo: str | None = None
+) -> dict[str, Any]:
     async with client.navegar() as nav:
-        noticias, total, mensagens = await _noticias_da_turma(nav, turma, LIMITE_POR_TURMA)
+        noticias, total, mensagens = await _noticias_da_turma(
+            nav, turma, LIMITE_POR_TURMA, periodo=periodo
+        )
     if total > len(noticias):
         mensagens.append(
             f"Mostrando as {len(noticias)} notícias mais recentes de {total} cadastradas."
@@ -295,8 +279,10 @@ async def noticias_todas_turmas(client: SigaaClient) -> dict[str, Any]:
 # --------------------------------------------------------------------------- ferramentas MCP
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
-async def listar_noticias(turma: str, atualizar: bool = False) -> dict[str, Any]:
+@ferramenta(SOMENTE_LEITURA)
+async def listar_noticias(
+    turma: str, periodo: str | None = None, atualizar: bool = False
+) -> dict[str, Any]:
     """Notícias publicadas pelo professor na turma virtual (menu Turma > Notícias).
 
     Retorna título, data (dd/mm/aaaa hh:mm) e o texto completo de cada notícia, das mais
@@ -305,19 +291,18 @@ async def listar_noticias(turma: str, atualizar: bool = False) -> dict[str, Any]
 
     Args:
         turma: código (ex.: DIN00059) ou nome da turma; veja listar_turmas.
+        periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores. Vazio =
+            semestre atual (ou a única turma com esse código em "Ver turmas anteriores").
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
-    try:
-        return await cached(
-            f"noticias:{turma.casefold()}",
-            lambda: noticias_turma(get_client(), turma),
-            atualizar,
-        )
-    except SigaaError as e:
-        return erro(e)
+    return await cached(
+        chave_turma("noticias", turma, periodo),
+        lambda: noticias_turma(get_client(), turma, periodo),
+        atualizar,
+    )
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def noticias_recentes(atualizar: bool = False) -> dict[str, Any]:
     """Notícias mais recentes de todas as turmas do semestre, das mais novas para as mais
     antigas, com turma, disciplina, título, data e texto completo.
@@ -328,9 +313,4 @@ async def noticias_recentes(atualizar: bool = False) -> dict[str, Any]:
     Args:
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
-    try:
-        return await cached(
-            "noticias:recentes", lambda: noticias_todas_turmas(get_client()), atualizar
-        )
-    except SigaaError as e:
-        return erro(e)
+    return await cached("noticias:recentes", lambda: noticias_todas_turmas(get_client()), atualizar)
