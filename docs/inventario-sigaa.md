@@ -1,9 +1,11 @@
 # Inventário de funcionalidades do SIGAA (portal do discente)
 
 Levantamento feito em **15/12/2026** navegando por todos os menus do portal do discente da UNIR
-com uma conta de estudante de graduação (somente leitura: nenhum formulário foi enviado).
-Versão: **SIGAA v4.19.16** (rodapé "SigBoss1 - v4.19.16"), portal **beta**
-(`/sigaa/portais/discente/beta/discente.jsf`). Stack: JSF 1.2 + RichFaces 3.3.3, Prototype.js.
+com uma conta de estudante de graduação. Versão: **SIGAA v4.19.16** (rodapé "SigBoss1 -
+v4.19.16"), portal **beta** (`/sigaa/portais/discente/beta/discente.jsf`). Stack: JSF 1.2 +
+RichFaces 3.3.3, Prototype.js. Status atualizado conforme as ferramentas existentes no código
+(160 ferramentas; lista por área no [README](../README.md#ferramentas)). O mapeamento detalhado
+de cada página está em [`docs/features/`](features/).
 
 > Nenhum dado pessoal foi registrado aqui: só a **estrutura** (campos, colunas, mensagens).
 > Ids `j_id_jsp_*` mudam por sessão/versão: localize links pelo texto visível.
@@ -13,435 +15,381 @@ Versão: **SIGAA v4.19.16** (rodapé "SigBoss1 - v4.19.16"), portal **beta**
 **Tipo**: consulta · documento (HTML de impressão ou PDF com código de verificação) ·
 download (binário) · escrita (altera dados no SIGAA).
 
-**Status MCP**: ✅ já existe (`listar_turmas`, `consultar_notas`, `consultar_frequencia`,
-`turma_virtual`, `atividades_pendentes`) · 🔄 em andamento nesta onda · 🟡 parcial ·
-⬜ não faz · ⛔ fora do escopo (escrita sensível/irreversível).
+**Status MCP**: ✅ existe (com o nome da ferramenta) · ✍️ escrita existente, sempre com prévia
++ `token_confirmacao` + `confirmar=true` · ⬜ ainda não implementado · ⛔ fora do escopo
+(escrita sensível/irreversível que o MCP não faz) · — não se aplica.
 
-> **Decisão de escopo (15/12/2026):** passam a ser implementadas como ações de escrita com
-> prévia + `confirmar=true`: postar em fóruns (turma e curso), responder questionários, votar
-> em enquetes, alterar nome do grupo, Gerenciar Perfil, preencher Avaliação Institucional,
-> inscrição em Atividades de Campo, serviços da biblioteca (cadastro, reservas, agendamento,
-> DSI, ficha catalográfica, empréstimo entre bibliotecas, compra de livros, documento de
-> quitação), alterar foto e avisar ausência do professor. Os demais ⛔ continuam fora do escopo.
-
+> **Decisão de escopo (15/12/2026):** passaram a ser ações de escrita com prévia + confirmação:
+> postar em fóruns (turma e curso), responder questionários, votar em enquetes, alterar nome do
+> grupo, Gerenciar Perfil, preencher Avaliação Institucional, inscrição em Atividades de Campo,
+> serviços da biblioteca (cadastro, reservas, agendamento, DSI, ficha catalográfica,
+> empréstimo entre bibliotecas, compra de livros, documento de quitação), alterar foto e
+> avisar ausência do professor (além de enviar tarefa, registrar AACC, renovar empréstimos e
+> enviar mensagem na caixa postal). Os demais ⛔ continuam fora do escopo.
 
 **Prioridade**: 1 = básico, comum a todo SIGAA e a qualquer estudante · 2 = útil e frequente ·
 3 = específico · 4 = nichado.
 
+**Validação real**: várias ferramentas só foram vistas no estado vazio da conta usada, e
+nenhuma escrita além de `enviar_tarefa` foi executada no SIGAA real. O que ficou sem validação
+está na seção "Sem validação real" de cada `docs/features/<nome>.md` e resumido no
+[roadmap](roadmap.md#pendente).
+
 ## Observações gerais de navegação (valem para todas as áreas)
 
 - **Sistemas vizinhos**: SIPAC (saldo do RU, compra de livros, auxílio financeiro) por GET em
-  `/sigaa/entrarSistema.do?sistema=sipac&url=...` (a sessão segue o salto sem novo login);
-  caixa postal em `/cxpostal/`.
+  `/sigaa/entrarSistema.do?sistema=sipac&url=...`; a sessão segue o salto sem novo login
+  (`302 → sipac.unir.br/sipac/logon.do?login=<LOGIN>&passaporte=true...` → página). Como essa
+  URL leva o login, os loggers `httpx`/`httpcore` ficam em WARNING por padrão
+  (`SIGAA_LOG_HTTP`). Caixa postal em `/cxpostal/` (outra aplicação, mesma sessão).
 - **Menus do portal beta**: todos os itens são `<a href="#" onclick="jsfcljs(...)">` dentro de
   `form#form`, **exceto** alguns que são GET direto (marcados "GET" nas notas):
   Pesquisa (`/sigaa/pesquisa/...do`), Monitoria > Meus Projetos, Ver turmas anteriores,
   links do cabeçalho (`/sigaa/portal/discente/detalhar_indices`, `.../dados_pessoais`,
-  `/sigaa/portais/discente/perfil.jsf`) e os que saltam para o SIPAC
-  (`/sigaa/entrarSistema.do?...`).
-- **Textos duplicados no menu** (o clique precisa considerar a seção): "Consultar" (Relatórios
-  Parciais/Finais de IC), "Meus Planos de Trabalho" (Pesquisa/Extensão/Ações Associadas),
-  "Consultar Projetos" (Pesquisa/Monitoria), "Meus Relatórios" (Extensão/Monitoria),
-  "Visualizar Solicitações Enviadas" (Turma Específica/Férias), "Entrar em Contato"
-  (Ouvidoria/CAENE). Os itens de Pesquisa são GET; então, entre os links `jsfcljs`, o primeiro
-  "Consultar Projetos" já é o de Monitoria e o primeiro "Meus Planos de Trabalho" é o de Extensão.
+  `/sigaa/portais/discente/perfil.jsf`), Saldo do RU e Compras de Livro (saltam para o SIPAC).
+- **Textos duplicados no menu** (o clique precisa considerar a seção, `li` do submenu):
+  "Consultar" (Relatórios Parciais/Finais de IC), "Meus Planos de Trabalho"
+  (Pesquisa/Extensão/Ações Associadas), "Consultar Projetos" (Pesquisa/Monitoria), "Meus
+  Relatórios" (Extensão/Monitoria), "Visualizar Solicitações Enviadas" (Turma
+  Específica/Férias), "Entrar em Contato" (Ouvidoria/CAENE). Os itens de Pesquisa são GET;
+  então, entre os links `jsfcljs`, o primeiro "Consultar Projetos" já é o de Monitoria e o
+  primeiro "Meus Planos de Trabalho" é o de Extensão. Ações Associadas usa a grafia
+  "Certificados e Declaracões" (Extensão: "Declarações").
 - **"Sem dados" no portal beta**: muitas funções, quando não há dados ou fora do período,
-  **voltam ao portal** com `#painel-mensagens > div.alert.alert-danger` ("Ops! ...").
-  Ex.: "Ops! Não há resultados liberados para consulta." O aviso de manutenção aparece como
-  `div.alert.alert-warning` e deve ser ignorado. Páginas internas usam `ul.info`/`ul.erros` ou
-  texto dentro da `table.listagem` ("Nenhum item foi encontrado").
+  **voltam ao portal** com `#painel-mensagens > div.alert.alert-danger` cujo conteúdo real é
+  `div.conteudo > p <b>Ops!</b>` + `ul` **sem classe** `> li` (ex.: "Ops! Não há resultados
+  liberados para consulta."). Algumas (Minhas Bolsas, Declaração de Bolsista, buscas sem
+  resultado das Consultas Gerais) põem a mensagem como `li` **no mesmo `div.alert-warning`**
+  do aviso global "O sistema será reiniciado às 22:00..."; só esse aviso deve ser ignorado.
+  `parsers.extract_messages` trata todos esses casos.
+- **Outras mensagens**: `ul.erros|info|warning|sucesso` nas páginas internas; "Nenhum item foi
+  encontrado" em `p.empty-listing`/`p.vazio`; linha em vermelho de tabela vazia
+  (`td[colspan] font color=red`); `td.erro` "Acesso Negado / Usuário Não Autorizado"; e a
+  página de erro "Comportamento Inesperado!" (`#painel-erro`, ex.: Acervo dos Docentes), que
+  vira mensagem de erro do próprio SIGAA. Circulação da biblioteca: `div` solto em vermelho
+  ("Usuário não possui empréstimos ativos").
 - **Páginas internas** (fora do portal) usam o layout clássico: `#conteudo`, título no
-  breadcrumb "Portal do Discente > ...", legenda de ícones (": Visualizar : Emitir ..."),
-  tabelas `table.listagem` (linhas `linhaPar`/`linhaImpar`), `table.formulario`,
-  `table.visualizacao`, `table.subFormulario`.
-- **Documentos** (índices, comprovantes, programa): página de impressão com "Emitido em
-  dd/mm/aaaa hh:mm" e bloco "Para verificar a autenticidade deste documento acesse
-  /sigaa/documentos/ informando o número do documento, a data de emissão e o código de
-  verificação".
+  breadcrumb "Portal do Discente > ...", legenda de ícones (`div.infoAltRem`: ": Visualizar :
+  Emitir ..."), tabelas `table.listagem` (linhas `linhaPar`/`linhaImpar`; às vezes cabeçalho
+  em `td` em vez de `th`), `table.formulario`, `table.visualizacao`, `table.subFormulario`.
+- **Documentos** (índices, comprovantes, programa, atestado): página de impressão com "Emitido
+  em dd/mm/aaaa hh:mm" e bloco de autenticação (número, data de emissão, código de
+  verificação; verificação em `/sigaa/documentos/` ou `/sigaa/public`). Histórico e
+  declaração de vínculo são **PDF** com o código no rodapé (extraído com `pypdf`).
+- **Charset**: as páginas e os POSTs (inclusive AJAX) são ISO-8859-1; enviar UTF-8 corrompe
+  acentos (`SIGAA_CHARSET`).
+- **AJAX (A4J/RichFaces)**: autocompletes (`Richfaces.Suggestion`: destinatários da caixa
+  postal, docente no relatório de CH, assuntos/autores da DSI, políticas de empréstimo) são
+  POSTs com `AJAXREQUEST` e respondem XHTML parcial; os ids vêm do script da página.
 - **Cabeçalho do portal beta** (sempre presente): IEPL, IEA, "CH. obrigatória pendente",
-  "CH. optativa pendente", "CH. total do currículo" e % de integralização.
-- JS da página usa Prototype.js (`Array.prototype.map` sobrescrito) — relevante só para quem
+  "CH. optativa pendente", "CH. total do currículo" e % de integralização. O portal clássico
+  (`GET /sigaa/portais/discente/discente.jsf`, sem trocar a preferência de layout) traz também
+  "CH. Complementar Pendente".
+- **Dados de terceiros**: participantes, linha do tempo, caixa postal, relatório de CH docente
+  e lista de concluintes mostram nomes, matrículas e logins (em geral o CPF, inclusive em
+  links `RedirectDocente?login=...` e `/shared/verFoto?...`): as ferramentas não os devolvem.
+- JS da página usa Prototype.js (`Array.prototype.map` sobrescrito), relevante só para quem
   for inspecionar pelo navegador.
 
 ## Turma virtual (AVA)
 
-Entrada: clique na turma em "Minhas turmas" (`jsfcljs` com `frontEndIdTurma`); navegação
-seguinte em `/sigaa/ava/index.jsf` pelo menu lateral (`div.itemMenu > a`, sempre presente no
-HTML, mesmo recolhido). Todas as páginas abaixo são POST JSF no `formMenu`.
+Entrada: clique na turma em "Minhas turmas" (`jsfcljs` com `frontEndIdTurma`) ou, para
+semestres anteriores, "Acessar Turma Virtual" em `GET /sigaa/portais/discente/turmas.jsf`;
+navegação seguinte em `/sigaa/ava/index.jsf` pelo menu lateral (`div.itemMenu > a`, sempre
+presente no HTML, mesmo recolhido). Todas as páginas abaixo são POST JSF no `formMenu`.
 
 | Funcionalidade | Caminho no menu | O que mostra/faz (estrutura) | Tipo | Status MCP | Prioridade | Notas técnicas |
 |---|---|---|---|:---:|:---:|---|
-| Página principal | Turma > Principal | Tópicos de aula (título com datas, texto, arquivos, links, tarefas) e blocos laterais (Andamento das Aulas, Notícias, Enquete, Atividades, Avaliações, Mensagens dos Fóruns) | consulta | ✅ `turma_virtual` | 1 | `.topico-aula`, `.blocoDireita`; ver `mapeamento-sigaa.md` |
+| Página principal | Turma > Principal | Tópicos de aula (título com datas, texto, arquivos, links, tarefas) e blocos laterais (Andamento das Aulas, Notícias, Enquete, Atividades, Avaliações, Mensagens dos Fóruns) | consulta | ✅ `turma_virtual`, `atividades_pendentes`, `turma_virtual_anterior` | 1 | `.topico-aula`, `.blocoDireita`; ver `mapeamento-sigaa.md` |
 | Frequência | Alunos > Frequência | Mapa de frequências (Data, Situação) + totais e percentuais | consulta | ✅ `consultar_frequencia` | 1 | `table.listing`; texto com regra dos 75% |
-| Tarefas (listar) | Atividades > Tarefas | Seções "Tarefas Individuais" e "Tarefas Em Grupo"; colunas Título, Período de Entrega ("de dd/mm/aaaa às hhhmm a dd/mm/aaaa às hhhmm"), Possui Nota, Envios + ícones (Enviar Tarefa, Visualizar Tarefa Enviada/Corrigida, Tarefa Corrigida); descrição/observações da tarefa logo abaixo da linha | consulta | 🔄 | 1 | `table#tarefas` e `table.listing`; descrição em linhas seguintes |
-| Tarefas (enviar) | Atividades > Tarefas > ícone Enviar Tarefa | Formulário de envio de arquivo/texto | escrita | 🔄 | 1 | ESCRITA com `confirmar` |
-| Arquivos | Materiais > Arquivos | Lista de todos os arquivos publicados: Título, Descrição, Tópico de Aula + "Baixar Arquivo"; link "Baixar todos os arquivos" | consulta + download | 🔄 (materiais) | 1 | `table.listing`; download via `jsfcljs` que devolve binário |
-| Notícias | Turma > Notícias | Lista de notícias (título, data) e texto completo | consulta | 🔄 | 1 | Vazio nesta turma: "Nenhum item foi encontrado" |
-| Plano de Curso | Turma > Plano de Curso | Metodologia, Procedimentos de Avaliação (fórmula da média), Horário de atendimento, Programa, **Cronograma de Aulas** (Início, Fim, Descrição), **Avaliações** (Data, Descrição), Referências Básicas/Complementares (Tipo de material, Descrição) | consulta | ⬜ | 1 | `table.listagem`, `#listaTopicosAula`, `#listaAvaliacoes`; seções com `h3`/`caption` |
-| Avaliações (datas) | Atividades > Avaliações | "Datas de Avaliações": Data, Hora, Descrição + ícone Visualizar | consulta | 🟡 (bloco lateral em `atividades_pendentes`) | 1 | `table.listing`; lista completa, não só as próximas |
-| Ver Notas (por turma) | Alunos > Ver Notas | Notas por unidade/avaliação da turma | consulta | 🟡 via `consultar_notas` | 2 | Sem notas: "Ainda não foram lançadas notas." (página volta com o conteúdo da principal) |
-| Visualizar Programa | Turma > Visualizar Programa | Documento: Componente, CH, Unidade, Tipo, Ementa, Modalidade, Objetivos, Conteúdo, Referências | documento | ⬜ | 2 | Página de impressão (`table.visualizacao`, `table.programaRelatorio`, `#listaIndicacoesBasicas` rich-table) |
-| Fóruns (ler) | Turma > Fóruns | Lista de fóruns da turma, tópicos e mensagens | consulta | ⬜ | 2 | Vazio nesta turma: "Nenhum fórum foi encontrado." |
-| Fóruns (postar) | Turma > Fóruns > tópico | Novo tópico/resposta | escrita | ⛔ | — | |
-| Questionários (ver) | Atividades > Questionários | Lista de questionários, prazos, situação | consulta | ⬜ | 2 | Vazio: "Nenhum item foi encontrado." |
-| Questionários (responder) | idem | Responder questionário | escrita | ⛔ | — | |
-| Participantes | Turma > Participantes | "Docentes (n)" (nome, departamento, formação, e-mail) e "Discentes (n)" (nome, curso, matrícula) | consulta | ⬜ | 3 | Dados de terceiros: expor só docentes/contagem |
-| Conteúdo/Página web | Materiais > Conteúdo/Página web | Páginas de conteúdo criadas pelo docente | consulta | ⬜ | 3 | Vazio nesta turma |
-| Referências | Materiais > Referências | Referências bibliográficas/links indicados | consulta | ⬜ | 3 | Vazio nesta turma |
-| Vídeos | Materiais > Vídeos | Vídeos indicados (título, link) | consulta | ⬜ | 3 | Vazio nesta turma |
-| Enquetes (ver) | Atividades > Enquetes | Enquetes e resultados | consulta | ⬜ | 3 | Vazio nesta turma |
-| Enquetes (votar) | idem | Votar | escrita | ⛔ | — | |
-| Ver Grupo | Alunos > Ver Grupo | Nome do grupo, nº de participantes, membros; botão "Alterar" (nome do grupo) | consulta (+ escrita) | ⬜ (consulta) / ⛔ (alterar) | 3 | `formAva`; também permite enviar mensagem ao grupo (⛔) |
-| Situação dos Discentes | Estatística > Situação dos Discentes | "Estatísticas da Turma" (agregados) | consulta | ⬜ | 4 | Vazio nesta turma |
-| Linha do Tempo | Estatística > Linha do Tempo | Registros de atividades da turma com filtro por período | consulta | ⬜ | 4 | `formAva` com 2 campos de data + "Filtrar" |
-| Gerenciar Perfil | Turma > Gerenciar Perfil | Perfil do aluno na turma | escrita | ⛔ | — | |
-| Trocar de Turma | botão no cabeçalho | Troca a turma aberta | navegação | — | — | Já coberto por `abrir_turma` |
+| Tarefas (listar) | Atividades > Tarefas | "Tarefas Individuais"/"Tarefas Em Grupo": Título, Período de Entrega, Possui Nota, Envios + ícones; descrição logo abaixo da linha | consulta | ✅ `listar_tarefas`, `baixar_envio` | 1 | `/sigaa/ava/TarefaTurma/listar.jsf`; tabelas aninhadas (`jsf.linhas_internas`); a coluna "Envios" não é do aluno |
+| Tarefas (enviar) | Atividades > Tarefas > ícone Enviar Tarefa | Formulário multipart de arquivo + comentário | escrita | ✍️ `enviar_tarefa` | 1 | `/sigaa/ava/TarefaTurma/enviarTarefa.jsf`; **envio real validado** (autorizado): "Operação realizada com sucesso!"; reenvio no prazo **substitui** o anterior; não há como cancelar |
+| Arquivos | Materiais > Arquivos | Título, Descrição, Tópico de Aula + "Baixar Arquivo" | consulta + download | ✅ `listar_materiais`, `baixar_material` | 1 | `/sigaa/ava/ArquivoTurma/listar_discente.jsf`; download via `jsfcljs` ou `/sigaa/verArquivo?idArquivo=..&key=..` |
+| Notícias | Turma > Notícias | Lista (título, data) e texto completo | consulta | ✅ `listar_noticias`, `noticias_recentes` | 1 | `/sigaa/ava/NoticiaTurma/listar.jsf` → `mostrar.jsf` (1 POST por notícia; limites de 15/5) |
+| Plano de Curso | Turma > Plano de Curso | Metodologia, avaliação, atendimento, cronograma, avaliações, referências | consulta | ✅ `plano_de_curso` | 1 | `/sigaa/ava/PlanoCurso/visualizar.jsf` |
+| Avaliações (datas) | Atividades > Avaliações | "Datas de Avaliações": Data, Hora, Descrição + Visualizar | consulta | ✅ `avaliacoes_turma` | 1 | `/sigaa/ava/DataAvaliacao/listar.jsf` |
+| Ver Notas (por turma) | Alunos > Ver Notas | Notas por unidade/avaliação, pesos, média | consulta | ✅ `notas_da_turma` | 2 | Sem notas: "Ainda não foram lançadas notas." (volta com a página principal) |
+| Visualizar Programa | Turma > Visualizar Programa | Componente, CH, Ementa, Objetivos, Conteúdo, Referências | documento | ✅ `programa_componente` | 2 | Página de impressão (`#relatorio-container`, `table.visualizacao`) |
+| Fóruns (ler) | Turma > Fóruns | Fóruns, tópicos e mensagens | consulta | ✅ `foruns_turma`, `topicos_forum_turma`, `ler_topico_turma` | 2 | `/sigaa/ava/ForumTurma/lista.jsf`, `Foruns/view.jsf`, `Foruns/Mensagem/view.jsf`; nenhuma das 41 turmas da conta tinha fórum ("Nenhum fórum foi encontrado.") |
+| Fóruns (postar) | Turma > Fóruns > tópico | Novo tópico/resposta | escrita | ✍️ `postar_topico_turma`, `responder_topico_turma` | 3 | `/sigaa/ava/Foruns/Mensagem/form.jsf` (modelado pelos JSPs públicos) |
+| Questionários (ver) | Atividades > Questionários | Lista, prazos, situação | consulta | ✅ `listar_questionarios` | 2 | `/sigaa/ava/QuestionarioTurma/listarDiscente.jsf`; nunca abre um questionário |
+| Questionários (responder) | idem > Responder | Instruções → "Acessar Questionário" → respostas → Enviar | escrita | ✍️ `responder_questionario` | 3 | Iniciar consome tentativa/cronômetro; fluxo modelado pelos fontes públicos |
+| Participantes | Turma > Participantes | "Docentes (n)" e "Discentes (n)" | consulta | ✅ `participantes_turma` | 3 | `/sigaa/ava/participantes.jsf`; só nome/curso/departamento (sem matrícula, login, e-mail) |
+| Conteúdo/Página web | Materiais > Conteúdo/Página web | Páginas de conteúdo do docente | consulta | ✅ `conteudos_turma` | 3 | `/sigaa/ava/ConteudoTurma/listar.jsf` |
+| Referências | Materiais > Referências | Referências bibliográficas/links | consulta | ✅ `referencias_turma` | 3 | `/sigaa/ava/IndicacaoReferencia/listar.jsf` (bate com o JSP campo a campo) |
+| Vídeos | Materiais > Vídeos | Vídeos (título, link) | consulta | ✅ `videos_turma` | 3 | `/sigaa/ava/VideoTurma/listar_discente.jsf` |
+| Enquetes (ver) | Atividades > Enquetes | Enquetes e resultados | consulta | ✅ `listar_enquetes` | 3 | `/sigaa/ava/Enquete/listar.jsf` |
+| Enquetes (votar) | idem | Votar | escrita | ✍️ `votar_enquete` | 3 | |
+| Ver Grupo | Alunos > Ver Grupo | Nome do grupo, membros | consulta | ✅ `ver_grupo` | 3 | `/sigaa/ava/GrupoDiscentes/ver_grupo.jsf`; enviar mensagem ao grupo: ⛔ |
+| Alterar nome do grupo | Alunos > Ver Grupo > Alterar | Novo nome (AJAX) | escrita | ✍️ `alterar_nome_grupo` | 4 | Só se o docente permitir (não visto na conta) |
+| Situação dos Discentes | Estatística > Situação dos Discentes | "Estatísticas da Turma" (agregados) | consulta | ✅ `situacao_discentes_turma` | 4 | `/sigaa/ava/estatisticas.jsf`: **os números só existem numa imagem** (pizza Cewolf/JFreeChart, `/sigaa/cewolf?img=...`, expira em 5 s); percentuais medidos pelas cores (erro ≤ 0,2 p.p.) |
+| Linha do Tempo | Estatística > Linha do Tempo | Ações na turma, filtro por datas | consulta | ✅ `linha_do_tempo_turma` | 4 | `/sigaa/ava/Relatorios/timeline.jsf`; descrições de correção trazem o nome do discente (removido) |
+| Gerenciar Perfil | Turma > Gerenciar Perfil | Perfil do aluno na turma | consulta / escrita | ✅ `perfil_turma` / ✍️ `atualizar_perfil_turma` | 4 | `/sigaa/ava/PerfilUsuarioAva/form.jsf` |
+| Trocar de Turma | botão no cabeçalho | Troca a turma aberta | navegação | — | — | Coberto por `Navegador.abrir_turma` |
 
 ## Ensino
 
 | Funcionalidade | Caminho no menu | O que mostra/faz (estrutura) | Tipo | Status MCP | Prioridade | Notas técnicas |
 |---|---|---|---|:---:|:---:|---|
-| Minhas turmas do semestre | Portal > Minhas turmas | Código, componente, local, horário + datas, eventos | consulta | ✅ `listar_turmas` | 1 | `table.minhas-turmas` |
+| Minhas turmas do semestre | Portal > Minhas turmas | Código, componente, local, horário + datas | consulta | ✅ `listar_turmas` | 1 | `table.minhas-turmas` |
 | Consultar Minhas Notas | Ensino > Consultar Minhas Notas | Notas de todos os períodos | consulta | ✅ `consultar_notas` | 1 | `table.tabelaRelatorio` por período |
-| Consultar Índices Acadêmicos | Ensino > Consultar Índices Acadêmicos (ou "Detalhar índices" no cabeçalho, GET) | Tabela Sigla/Índice/Valor (MC, IRA, MCN, IECH, IEPL, IEA, IEAN, IECHP), estatísticas do curso (média, desvio, maior/menor, percentil), descrição dos índices | documento | 🔄 (documentos) | 1 | `/sigaa/graduacao/discente/relatorio_indices_discente.jsf`; GET `/sigaa/portal/discente/detalhar_indices` redireciona para lá; tem código de verificação |
-| Emitir Histórico | Ensino > Emitir Histórico / atalho "Histórico acadêmico" | Histórico escolar | documento PDF | 🔄 (documentos) | 1 | Não emitido neste levantamento (gera documento) |
-| Emitir Atestado de Matrícula (+ Período Suplementar) | Ensino > Emitir Atestado... / atalho | Atestado | documento | 🔄 (documentos) | 1 | idem |
-| Emitir Declaração de Vínculo | Ensino > Emitir Declaração de Vínculo / atalho | Declaração | documento | 🔄 (documentos) | 1 | idem |
-| Calendário Acadêmico | Ensino > Calendário Acadêmico / atalho | "Lista de Calendários": uma linha `tr.secao` por período ("Calendário 2027.1"...) seguida de "CALENDÁRIO GERAL" (link) | consulta | 🔄 `calendario_academico` | 1 | `table.listagem` (~185 linhas); o calendário em si abre em outra página/PDF |
-| Ver turmas anteriores | Portal > Ver turmas anteriores | "Todas as Turmas Virtuais (n)": linha de período seguida de Disciplina (código - nome), Turma, CH Total, Horário + "Acessar Turma Virtual" | consulta | 🔄 `turmas_anteriores` | 1 | GET `/sigaa/portais/discente/turmas.jsf`; `table.listagem` |
-| Resumo de integralização | Cabeçalho do portal beta | CH obrigatória pendente, CH optativa pendente, CH total do currículo, % integralizado, IEPL, IEA | consulta | ⬜ | 1 | Já vem no HTML do portal (zero navegação extra) |
-| **AACC – consultar registros** | Ensino > Registro de Atividades Curriculares Complementares | Lista de registros agrupada por grupo de atividade; Data, Tipo, Observação/Descrição, CH, Status; "Carga Horária Total Aprovada" | consulta | ⬜ | 1 | Ver seção **AACC** abaixo |
-| **AACC – registrar nova** | idem > "Cadastrar Novo Registro" | Upload de comprovante + tipo + observação | escrita | ⬜ (ESCRITA com prévia + `confirmar`) | 1 | Ver seção **AACC** abaixo |
-| Ver Comprovante de Matrícula | Ensino > Matrícula On-Line > Ver Comprovante de Matrícula | Documento: nº do comprovante, período, dados do discente (Matrícula, Discente, Curso, Status, Tipo), "Turmas selecionadas" (Componente, Turma, Local, Situação) + horários | documento | ⬜ | 2 | Página de impressão; `table.visualizacao`, `table.listagem`, `table.formulario` (grade de horários). "Ver Resultado do Processamento" devolve a mesma página |
-| Ver Orientações de Matrícula | Ensino > Matrícula On-Line > Ver Orientações de Matrícula | "Solicitações de matrícula analisadas": Componente, Situação, Submetida em, Analisada em, Analisada por + "Orientação geral de matrícula" | consulta | ⬜ | 2 | `table.listagem` |
-| Meu Plano de Matrículas (ver) | Ensino > Matrícula On-Line > Meu Plano de Matrículas | Dados do discente + Turma, Componente, Cadastrada em, Situação, Analisada em, Analisada por | consulta | ⬜ | 2 | `table.listagem`; editar o plano é ⛔ |
-| Comprovante de matrícula em Férias / Suplementares | Ensino > Matrícula On-Line > Ver Comprovante ... Férias/Suplementares | Igual ao comprovante regular | documento | ⬜ | 3 | Sem dados: volta ao portal com "Ops! O discente selecionado não possui matrículas em componentes do período de férias vigente." |
-| Consultar Turmas do Próx. Semestre | Ensino > Consultar Turmas do Próx. Semestre | Turmas solicitadas pela coordenação para o próximo período | consulta | ⬜ | 2 | Sem dados: "Ops! A coordenação de curso ainda não realizou nenhuma solicitação de turma para AAAA.P" |
-| Consultar Componente Curricular | Ensino > Consultas Gerais > Consultar Componente Curricular | Busca (Nível, Código, Nome, Pré/Co-requisito, Equivalência, Unidade, Tipo, Modalidade) → ementa, CH, pré-requisitos | consulta | ⬜ | 2 | `form#formBusca` com checkboxes que habilitam cada filtro |
-| Consultar Estrutura Curricular | Ensino > Consultas Gerais > Consultar Estrutura Curricular | Busca por Curso (select)/Código → matriz curricular (componentes por semestre, obrigatórios/optativos, CH exigidas) | consulta | ⬜ | 2 | `form#busca` |
-| Consultar Turma | Ensino > Consultas Gerais > Consultar Turma | Busca (Nível, Ano-Período, Unidade, Código do componente/turma, Local, Horário, Nome, Docente, Ofertadas ao curso, Situação, Tipo) → turmas ofertadas | consulta | ⬜ | 3 | `form#form` |
-| Consultar Curso | Ensino > Consultas Gerais > Consultar Curso | Busca (Nível, Nome do curso) → cursos | consulta | ⬜ | 4 | `form#busca` |
-| Consultar Unidades Acadêmicas | Ensino > Consultas Gerais > Consultar Unidades Acadêmicas | Busca (Nome, Tipo, Ativa) | consulta | ⬜ | 4 | `form#formBuscaUnidade` |
-| Exibir Solicitações de Reposição de Avaliação | Ensino > Reposição de Avaliação > Exibir Solicitações | Data da Solicitação, Discente, Curso, Avaliação, Data da Avaliação, Status | consulta | ⬜ | 3 | `table.listagem` |
+| Consultar Índices Acadêmicos | Ensino > Consultar Índices Acadêmicos (ou "Detalhar índices", GET) | Sigla/Índice/Valor, estatísticas do curso | documento | ✅ `indices_academicos` | 1 | `/sigaa/graduacao/discente/relatorio_indices_discente.jsf`; geração lenta (10-20 s, `SIGAA_TIMEOUT_INDICES`) |
+| Emitir Histórico | Ensino > Emitir Histórico / atalho | Histórico escolar | documento PDF | ✅ `baixar_historico` | 1 | PDF direto (`attachment`); código de verificação no rodapé |
+| Emitir Atestado de Matrícula | Ensino > Emitir Atestado... / atalho | Atestado | documento | ✅ `baixar_atestado_matricula` | 1 | HTML imprimível ISO-8859-1 (`#relatorio-container`, `#autenticacao`) |
+| Emitir Declaração de Vínculo | Ensino > Emitir Declaração de Vínculo / atalho | Declaração | documento PDF | ✅ `baixar_declaracao_vinculo` | 1 | PDF direto; código de verificação no rodapé |
+| Calendário Acadêmico | Ensino > Calendário Acadêmico / atalho | Lista de calendários → visualização com prazos | consulta | ✅ `calendario_academico` | 1 | `/sigaa/administracao/calendario_academico/consulta.jsf` |
+| Ver turmas anteriores | Portal > Ver turmas anteriores | "Todas as Turmas Virtuais (n)" por período + "Acessar Turma Virtual" | consulta | ✅ `listar_turmas_anteriores`, `turma_virtual_anterior` | 1 | GET `/sigaa/portais/discente/turmas.jsf`; base do `periodo` de todas as ferramentas por turma |
+| Resumo de integralização | Cabeçalho do portal / portal clássico | CH pendentes, CH total, % integralizado | consulta | ✅ `integralizacao`, `componentes_pendentes` | 1 | Portal clássico GET `/sigaa/portais/discente/discente.jsf` (quadro "Integralizações"); pendentes = estrutura curricular × relatório de notas |
+| **AACC – consultar registros** | Ensino > Registro de Atividades Curriculares Complementares | Lista agrupada; Data, Tipo, Observação, CH, Status; total aprovado | consulta | ✅ `listar_aacc`, `detalhar_aacc`, `baixar_comprovante_aacc`, `tipos_aacc` | 1 | Ver seção **AACC** abaixo |
+| **AACC – registrar nova** | idem > "Cadastrar Novo Registro" | Upload de comprovante + tipo + observação | escrita | ✍️ `registrar_aacc` | 1 | Etapa 2 ("Próximo Passo >>") não validada no real |
+| Ver Comprovante de Matrícula | Ensino > Matrícula On-Line > Ver Comprovante de Matrícula | Nº do comprovante, período, turmas, situação, horários | documento | ✅ `comprovante_matricula`, `baixar_comprovante_matricula` | 2 | `/sigaa/graduacao/matricula/comprovante_solicitacoes.jsf`; "Ver Resultado do Processamento" devolve a mesma página |
+| Ver Resultado do Processamento | idem | Comprovante + relatório de cada turma | consulta | ✅ `resultado_processamento_matricula` | 2 | Relatório da turma em `/sigaa/relatorioProcessamento?idTurma=N` |
+| Ver Orientações de Matrícula | idem > Ver Orientações de Matrícula | Solicitações analisadas + orientação geral | consulta | ✅ `orientacoes_matricula` | 2 | `/sigaa/graduacao/matricula/turmas_analisadas.jsf` |
+| Meu Plano de Matrículas (ver) | idem > Meu Plano de Matrículas | Turma, Componente, Situação, análise | consulta | ✅ `plano_matriculas` | 2 | `/sigaa/graduacao/matricula/plano_matricula/`; editar o plano é ⛔ |
+| Comprovante de matrícula em Férias / Suplementares | idem > Ver Comprovante ... Férias/Suplementares | Igual ao comprovante regular | documento | ✅ `comprovante_matricula_ferias`, `comprovante_matricula_suplementar` | 3 | Sem dados: "Ops! O discente selecionado não possui matrículas em componentes do período de férias vigente." |
+| Consultar Turmas do Próx. Semestre | Ensino > Consultar Turmas do Próx. Semestre | Turmas solicitadas pela coordenação | consulta | ✅ `turmas_proximo_semestre` | 2 | Sem dados: "Ops! A coordenação de curso ainda não realizou nenhuma solicitação de turma para AAAA.P" |
+| Consultar Componente Curricular | Ensino > Consultas Gerais > ... | Busca → detalhe (ementa, CH, requisitos) + programa | consulta | ✅ `consultar_componente` | 2 | `/sigaa/geral/componente_curricular/busca_geral.jsf` → `/sigaa/graduacao/componente_graduacao/view.jsf`, `componente_programa/programa_relatorio.jsf` |
+| Consultar Estrutura Curricular | Ensino > Consultas Gerais > ... | Matriz curricular | consulta | ✅ `estrutura_curricular`, `optativas_disponiveis` | 2 | `/sigaa/geral/estrutura_curricular/busca_geral.jsf` → `/sigaa/graduacao/curriculo/lista.jsf` |
+| Consultar Turma | Ensino > Consultas Gerais > Consultar Turma | Turmas ofertadas (filtros) | consulta | ✅ `consultar_turmas_ofertadas` | 3 | `/sigaa/ensino/turma/busca_turma.jsf`; busca sem resultado: `li` no `div.alert-warning` do aviso global |
+| Consultar Curso | Ensino > Consultas Gerais > Consultar Curso | Cursos | consulta | ✅ `consultar_curso` | 4 | `/sigaa/geral/curso/busca_geral.jsf` |
+| Consultar Unidades Acadêmicas | Ensino > Consultas Gerais > ... | Unidades | consulta | ✅ `unidades_academicas` | 4 | `/sigaa/geral/unidade/busca_geral.jsf` |
+| Exibir Solicitações de Reposição de Avaliação | Ensino > Reposição de Avaliação > Exibir Solicitações | Data, Avaliação, Status | consulta | ✅ `andamento_solicitacoes` | 3 | Todas as solicitações abaixo vistas só vazias |
 | Solicitar Reposição de Avaliação | Ensino > Reposição de Avaliação > Solicitar | Solicitação | escrita | ⛔ | — | |
-| Exibir Andamento do Trancamento (Parcial / Suplementar) | Ensino > Trancamento Parcial > Exibir Andamento... | Solicitações de trancamento e situação | consulta | ⬜ | 3 | Sem dados: volta ao portal com alerta |
-| Exibir Solicitações de Trancamento Geral | Ensino > Trancamento Geral > Exibir Solicitações | Dados do discente + lista | consulta | ⬜ | 4 | Sem dados: "Nenhuma Solicitação de Trancamento Geral cadastrada..." |
+| Exibir Andamento do Trancamento (Parcial / Suplementar) | Ensino > Trancamento Parcial > Exibir Andamento... | Solicitações e situação | consulta | ✅ `andamento_solicitacoes` | 3 | |
+| Exibir Solicitações de Trancamento Geral | Ensino > Trancamento Geral > Exibir Solicitações | Lista | consulta | ✅ `andamento_solicitacoes` | 4 | |
 | Trancar / Iniciar Trancamento Geral | Ensino > Trancamento ... | Solicitação de trancamento | escrita | ⛔ | — | |
-| Visualizar Solicitações de Turma Específica / de Férias | Ensino > Solicitar Turmas Específicas / Solicitações de Turma de Férias > Visualizar Solicitações Enviadas | Andamento das solicitações | consulta | ⬜ | 4 | Página com texto explicativo; vazio para esta conta |
-| Solicitar Turma Específica / de Férias, Emitir Comprovante de Solicitações | idem | Solicitação / comprovante | escrita / documento | ⛔ / ⬜ (comprovante) | 4 | |
-| Solicitar Matrícula em Turma de Pós-graduação / Ver Comprovante | Ensino > Solicitar Matrícula em Turma de Pós-graduação | Solicitação / comprovante | escrita / documento | ⛔ / ⬜ (comprovante) | 4 | Comprovante sem dados volta ao portal |
+| Visualizar Solicitações de Turma Específica / de Férias | ... > Visualizar Solicitações Enviadas | Andamento | consulta | ✅ `andamento_solicitacoes` | 4 | Link escolhido dentro do `li` da seção (texto duplicado) |
+| Solicitar Turma Específica / de Férias | idem | Solicitação | escrita | ⛔ | — | |
+| Emitir Comprovante de Solicitações (Turma Específica / Férias) | idem | Comprovante | documento | ⬜ | 4 | Hoje está na lista de "nunca clicar" de `solicitacoes_academicas` (não foi aberto) |
+| Solicitar Matrícula em Turma de Pós-graduação | Ensino > Solicitar Matrícula em Turma de Pós-graduação | Solicitação | escrita | ⛔ | — | |
+| Ver Comprovante (Turma de Pós-graduação) | idem | Comprovante | documento | ⬜ | 4 | Sem dados volta ao portal |
 | Matrícula On-Line (regular, férias, suplementar, extraordinária, flexibilização) | Ensino > Matrícula On-Line > Realizar ... | Matrícula | escrita | ⛔ | — | |
-| Avaliação Institucional: Rever a Avaliação Anterior | Ensino > Avaliação Institucional > Rever... | Lista: Ano-Período, Formulário, Ensino a Distância, Período de Resposta + ícone "Rever" | consulta | ⬜ | 4 | `table.formulario` |
-| Avaliação Institucional: Consultar o Resultado | idem > Consultar o Resultado | Resultados liberados | consulta | ⬜ | 4 | Sem dados: "Ops! Não há resultados liberados para consulta." |
-| Avaliação Institucional: Preencher (+ atalho) | idem > Preencher | Questionário | escrita | ⛔ | — | |
-| Observações sobre as minhas Turmas | Ensino > Avaliação Institucional > Observações... | — | consulta | ⬜ | 4 | "Acesso Negado – Usuário Não Autorizado" para esta conta |
-| Acompanhar Procedimentos após Defesa de TCC | Ensino > Acompanhar Procedimentos após Defesa de TCC | Fluxo pós-defesa | consulta | ⬜ | 4 | Fora do período: "Ops! Não está no Período Oficial de Implantação do Fluxo..." |
-| Produções Acadêmicas: Termo de Autorização | Ensino > Produções Acadêmicas > Termo de Autorização | "Produções Acadêmicas (n)" com emissão do termo | consulta / escrita | ⬜ (lista, 4) / ⛔ (assinar) | 4 | `form#formListaTermosAutorizacaoPublicacoes` |
-| Atividades de Campo | Ensino > Atividades de Campo | Busca de atividades de campo disponíveis (filtros) e inscrição | consulta / escrita | ⬜ (busca, 4) / ⛔ (inscrição) | 4 | `form#formulario`, "Buscar" |
-| Impressão de Diploma Digital | Ensino > Impressão de Diploma Digital | "Diploma Digital Válido" (lista + Visualizar) | documento | ⬜ | 4 | Vazio: "Nenhum diploma digital encontrado." |
-| Alunos Aptos a Colar Grau | Ensino > Alunos Aptos a Colar Grau | Lista de concluintes | consulta | ⬜ | 4 | Fora do período: "Ops! ... Não está no período de divulgação da lista de concluintes..." |
+| Avaliação Institucional: Preencher (+ atalho) | Ensino > Avaliação Institucional > Preencher | Lista → questionário (Salvar/Finalizar) | consulta / escrita | ✅ `formulario_avaliacao_institucional` / ✍️ `preencher_avaliacao_institucional` | 4 | `/sigaa/avaliacao/calendario/lista.jsf` → `/sigaa/avaliacao/discente.jsf`; fora do período o `tbody` vem vazio **sem mensagem** |
+| Avaliação Institucional: Rever a Avaliação Anterior | idem > Rever... | Lista + respostas dadas | consulta | ✅ `rever_avaliacao_anterior` | 4 | `lista_anterior.jsf` → `/sigaa/avaliacao/view_discente.jsf` (campos `disabled`) |
+| Avaliação Institucional: Consultar o Resultado | idem > Consultar o Resultado | Resultados liberados | consulta | ✅ `resultado_avaliacao_institucional` | 4 | Sem dados: "Ops! Não há resultados liberados para consulta." |
+| Observações sobre as minhas Turmas | Ensino > Avaliação Institucional > Observações... | — | consulta | ✅ `observacoes_turmas` | 4 | "Acesso Negado – Usuário Não Autorizado" (`td.erro`) para estudantes |
+| Acompanhar Procedimentos após Defesa de TCC | Ensino > Acompanhar Procedimentos... | Fluxo pós-defesa | consulta | ✅ `procedimentos_pos_tcc` | 4 | Fora do período: "Ops! Não está no Período Oficial de Implantação do Fluxo..." |
+| Produções Acadêmicas: Termo de Autorização | Ensino > Produções Acadêmicas > Termo de Autorização | "Produções Acadêmicas (n)" | consulta / escrita | ✅ `producoes_academicas` / ⛔ (assinar/alterar termo) | 4 | `/sigaa/biblioteca/publicacoes_academicas/listaPublicacoesAcademicasDiscente.jsf` |
+| Atividades de Campo | Ensino > Atividades de Campo | Busca (filtros) e inscrição | consulta / escrita | ✅ `buscar_atividades_campo` / ✍️ `inscrever_atividade_campo` | 4 | `/sigaa/ensino/inscricao_atividade_campo/filtro_atividade.jsf`; nenhuma atividade cadastrada na UNIR (lista e inscrição modeladas) |
+| Impressão de Diploma Digital | Ensino > Impressão de Diploma Digital | "Diploma Digital Válido" + Visualizar | documento | ✅ `diploma_digital`, `baixar_diploma_digital` | 4 | `/sigaa/diplomas/diploma_digital/lista.jsf`; vazio: "Nenhum diploma digital encontrado." |
+| Alunos Aptos a Colar Grau | Ensino > Alunos Aptos a Colar Grau | Lista de concluintes | consulta | ✅ `aptos_colar_grau` | 4 | Fora do período: "Ops! ... Não está no período de divulgação da lista de concluintes..."; devolve só `na_lista`/total |
 | Solicitar Validação de Documentos para Registro de Diploma | Ensino > Solicitar Validação... | Solicitação | escrita | ⛔ | — | |
-| Regulamento da graduação | Atalho do portal | Link externo (PDF genérico em sistemas.ufrn.br) | link externo | ⬜ | 4 | Só devolver a URL |
+| Regulamento da graduação | Atalho do portal | Link externo (PDF genérico da UFRN) | link externo | ✅ `links_uteis` | 4 | Só devolve a URL |
 
 ### AACC (Atividades Curriculares Complementares)
 
 Menu: **Ensino > Registro de Atividades Curriculares Complementares** (`jsfcljs` no portal beta).
+Detalhes e o fluxo da escrita em [`features/aacc.md`](features/aacc.md).
 
-**1. Lista de registros** (resposta do POST; URL base
+**1. Lista de registros** (resposta do POST; `form#form` aponta para
 `/sigaa/graduacao/registro_atividade_autonoma/lista.jsf`, título "Registro da Atividade
 Curricular Complementar"):
 
-- Texto: "Abaixo estão listadas as suas solicitações de registro de atividades curriculares
-  complementares."
 - Legenda de ações: "Cadastrar Novo Registro" (link `jsfcljs`), ícones "Visualizar Registro" e
   "Alterar Registro".
-- Caption/cabeçalho: "Registros de Atividades Curriculares Complementares do Discente (N)".
+- Caption: "Registros de Atividades Curriculares Complementares do Discente (N)".
 - `form#form` > `table.listagem`. Cabeçalho (`th`): **Data | Tipo | Observação / Descrição |
   CH | Status | (ícone) | (ícone)**.
 - Linha de grupo: `td.subFormulario[colspan=7]` com o nome do grupo (ex.: "ATIVIDADES
   ACADÊMICO CIENTÍFICO-CULTURAIS - AACC").
 - Linhas de dados `tr.linhaPar|linhaImpar`: **as 5 primeiras células são `th`** (não `td`):
-  data `dd/mm/aaaa`; tipo (ex.: "ACADÊMICA - PARTICIPAÇÃO EM CURSOS ..."); observação; CH
-  ("10.0h"); status (ex.: "SUBMETIDO PARA ANÁLISE"). 6ª célula: `a[title="Detalhar Anotação"]`
-  (`jsfcljs`, id `form:detalhar…`, `img[src$=view.gif]`). 7ª célula: ação "Alterar"
-  (vazia quando o status é "SUBMETIDO PARA ANÁLISE"; aparece presumivelmente quando o
-  coordenador devolve para adequação).
-- `tfoot`: "Carga Horária Total Aprovada: Nh".
-- Status vistos: "SUBMETIDO PARA ANÁLISE". Pelo texto do formulário a solicitação pode ser
-  **aceita**, **retornada para adequação** ou **rejeitada** (validação pelo coordenador).
-- **Não há** na página total exigido/pendente por categoria; só a CH aprovada total. A CH
-  máxima de cada tipo aparece no select do formulário (ex.: "(10.0h)"). O total exigido do
-  currículo deve vir do histórico/estrutura curricular.
+  data `dd/mm/aaaa`; tipo; observação; CH ("10.0h"); status (ex.: "SUBMETIDO PARA ANÁLISE").
+  6ª célula: `a[title="Detalhar Anotação"]` (`jsfcljs`, `img[src$=view.gif]`). 7ª célula:
+  ação "Alterar" (vazia quando o status é "SUBMETIDO PARA ANÁLISE").
+- `tfoot`: "Carga Horária Total Aprovada: Nh". Não há total exigido por categoria na página;
+  a CH máxima de cada tipo aparece no select do formulário (ex.: "(10.0h)").
 
 **2. Detalhar registro** (ícone "Detalhar Anotação"): `table.visualizacao` com `th`:
-Matrícula, Nome, Tipo da Atividade Curricular Complementar, Comprovante da Atividade (link
-`jsfcljs` "Baixar Arquivo" com o nome do arquivo enviado), Carga Horária Desenvolvida
-("10,00 h"), Observações, Status.
+Matrícula, Nome (não devolvidos), Tipo da Atividade, Comprovante (link `jsfcljs` "Baixar
+Arquivo"), Carga Horária Desenvolvida ("10,00 h"), Observações, Status.
 
-**3. Formulário de novo registro** ("Cadastrar Novo Registro"; só visualizado, **não
-enviado**):
+**3. Formulário de novo registro** ("Cadastrar Novo Registro"):
 
-- Instruções: "Utilize este formulário para solicitar validação de atividades autônomas. A
-  solicitação será enviada ao seu coordenador para validação e poderá ser aceita, retornada
-  para adequação ou rejeitada." / "Selecione um arquivo que comprove a atividade realizada.
-  Por exemplo: bilhete, ingresso, declaração, certificado de curso, etc."
-- `form#form`, `name=form`, **`enctype="multipart/form-data"`**, `method=post`,
+- `form#form`, **`enctype="multipart/form-data"`**,
   `action=/sigaa/graduacao/registro_atividade_autonoma/form.jsf`.
-- `table.formulario` com `td.subFormulario` "Dados do Discente" (Matrícula, Nome, Curso,
-  Currículo — só leitura, `th.rotulo`) e "Dados da Atividade Curricular Complementar".
-- Campos (todos `th.required`, ou seja, obrigatórios):
-
-  | Rótulo | Campo | Tipo | Observações |
-  |---|---|---|---|
-  | Comprovante da Atividade | `form:arquivo` | `input type=file` | sem `accept` nem limite declarado no HTML; limite de tamanho/extensão só validado no servidor (não testado) |
-  | Tipo da Atividade Curricular Complementar | `form:tipoAtividadeAutonoma` | `select` | `0` = "-- SELECIONE --"; sem `onchange` (não há AJAX) |
-  | Observação / Descrição | `form:observacoes` | `input type=text` | `maxlength=80` |
-
-- Ocultos: `form=form`, `javax.faces.ViewState`.
-- Botões: `form:btnCancelar` ("Cancelar", submit) e **`form:submeter` ("Próximo Passo >>",
-  submit)**. Não há campo de carga horária nem de data: a CH vem do tipo escolhido.
-- Fluxo: **mais de uma etapa** ("Próximo Passo >>" leva a uma tela seguinte — presumivelmente
-  de confirmação com os dados e o botão final de cadastro; não foi aberta para não enviar o
-  arquivo). Depois do cadastro o registro aparece na lista como "SUBMETIDO PARA ANÁLISE" e
-  aguarda o coordenador do curso.
-- Opções do select nesta conta (currículo de Ciência da Computação; os valores numéricos são
-  ids internos e **variam por currículo** — ler sempre do HTML): rótulo no formato
-  `"<GRUPO>/<CATEGORIA> - <DESCRIÇÃO> (<CH>h)"`, grupo "ATIVIDADES ACADÊMICO
-  CIENTÍFICO-CULTURAIS - AACC", categorias ACADÊMICA (monitoria 50h; disciplinas em outros
-  cursos 80h; comissão organizadora 10h; competições 20h; cursos a distância 20h;
-  cursos/minicursos 10h; grupos de estudo 10h; oficinas/palestras 10h; maratona de
-  programação 20h; representação discente 10h), CIENTÍFICA (pôster 10h; apresentação oral
-  20h; pesquisa com produto publicado 40h; pesquisa com relatório final 20h; ouvinte em
-  eventos 10h; publicação de resumo 10h), CULTURAL (eventos culturais 5h; lançamento de
-  livros 5h), EXTENSÃO (ouvinte em cursos de extensão 10h; eventos complementares 15h;
-  projetos de extensão 10h; organização de eventos 10h). Total: 22 opções.
+- Campos obrigatórios: `form:arquivo` (`input type=file`, sem `accept` nem limite declarado),
+  `form:tipoAtividadeAutonoma` (`select`, `0` = "-- SELECIONE --", sem AJAX) e
+  `form:observacoes` (texto, `maxlength=80`). Não há campo de CH nem de data: a CH vem do tipo.
+- Botões: `form:btnCancelar` e **`form:submeter` ("Próximo Passo >>")**, que leva a uma
+  segunda etapa **nunca aberta no SIGAA real** (`registrar_aacc` a interpreta de forma
+  tolerante e para se a tela for inesperada).
+- Opções do select: rótulo `"<GRUPO>/<CATEGORIA> - <DESCRIÇÃO> (<CH>h)"`; os valores são ids
+  internos que **variam por currículo** (ler sempre do HTML; `tipos_aacc`). No currículo
+  mapeado: 22 opções em ACADÊMICA, CIENTÍFICA, CULTURAL e EXTENSÃO.
 
 ## Documentos
 
-Itens que geram documento oficial com código de verificação. Os de prioridade 1 estão em
-andamento no módulo `documentos`.
+Itens que geram documento oficial com código de verificação (repetidos de outras áreas).
 
 | Funcionalidade | Caminho no menu | O que mostra/faz (estrutura) | Tipo | Status MCP | Prioridade | Notas técnicas |
 |---|---|---|---|:---:|:---:|---|
-| Histórico acadêmico | Ensino > Emitir Histórico / atalho | Histórico completo | documento PDF | 🔄 | 1 | |
-| Atestado de matrícula | Ensino > Emitir Atestado / atalho | Atestado do período | documento | 🔄 | 1 | |
-| Declaração de vínculo | Ensino > Emitir Declaração de Vínculo / atalho | Declaração | documento | 🔄 | 1 | |
-| Índices acadêmicos | Ensino > Consultar Índices Acadêmicos | ver Ensino | documento | 🔄 | 1 | |
-| Comprovante de matrícula | Ensino > Matrícula On-Line > Ver Comprovante | ver Ensino | documento | ⬜ | 2 | |
-| Programa do componente | Turma virtual > Visualizar Programa | ver Turma virtual | documento | ⬜ | 2 | |
-| Declaração de Discente Prioritário | Bolsas > Cadastro Único > Declaração de Discente Prioritário | PDF direto | documento PDF | ⬜ | 3 | O POST devolve `application/pdf` (~5 KB) |
-| Certificados/declarações de IC, Extensão, Monitoria, Ações Associadas | ver respectivas áreas | listas com "Emitir Declaração"/"Emitir Certificado" | documento | ⬜ | 3 | |
-| Documento de Quitação da biblioteca | Biblioteca > Verificar minha Situação | **Emitir encerra o vínculo com a biblioteca** | escrita | ⛔ | — | Só a consulta da situação é ⬜ |
+| Histórico acadêmico | Ensino > Emitir Histórico / atalho | Histórico completo | documento PDF | ✅ `baixar_historico` | 1 | Rodapé: "... acesse https://sigaa.unir.br/sigaa/public, informando a matrícula, data de emissão e o código de verificação"; nome do arquivo do servidor (com a matrícula) é descartado |
+| Atestado de matrícula | Ensino > Emitir Atestado / atalho | Atestado do período | documento HTML | ✅ `baixar_atestado_matricula` | 1 | Salvo com `<meta charset>` e `<base href>` para abrir no navegador |
+| Declaração de vínculo | Ensino > Emitir Declaração de Vínculo / atalho | Declaração | documento PDF | ✅ `baixar_declaracao_vinculo` | 1 | Como o histórico |
+| Índices acadêmicos | Ensino > Consultar Índices Acadêmicos | ver Ensino | documento | ✅ `indices_academicos` | 1 | |
+| Comprovante de matrícula | Ensino > Matrícula On-Line > Ver Comprovante | ver Ensino | documento | ✅ `baixar_comprovante_matricula` | 2 | |
+| Programa do componente | Turma virtual > Visualizar Programa | ver Turma virtual | documento | ✅ `programa_componente` | 2 | |
+| Declaração de Discente Prioritário | Bolsas > Cadastro Único > Declaração de Discente Prioritário | PDF direto | documento PDF | ✅ `baixar_declaracao_prioritario` | 3 | O POST devolve `application/pdf` (~5 KB) |
+| Certificados/declarações de IC, Extensão, Monitoria, Ações Associadas | ver respectivas áreas | listas com "Emitir Declaração"/"Emitir Certificado" | documento | ✅ `baixar_certificado_ic`, `baixar_certificado_extensao`, `baixar_certificado_monitoria`, `baixar_certificado_acao_associada` | 3 | IC, CIC e extensão: emissão real conferida (PDF) |
+| Documento de Quitação da biblioteca | Biblioteca > Verificar minha Situação | **Emitir encerra o vínculo com a biblioteca** | escrita | ✍️ `emitir_quitacao` | 4 | Exige também `confirmar_encerramento_vinculo=true`; consulta separada em `situacao_biblioteca` |
 
 ## Biblioteca
 
 | Funcionalidade | Caminho no menu | O que mostra/faz (estrutura) | Tipo | Status MCP | Prioridade | Notas técnicas |
 |---|---|---|---|:---:|:---:|---|
-| Visualizar Empréstimos Ativos | Biblioteca > Empréstimos > Visualizar Empréstimos Ativos | Empréstimos em aberto (material, datas, prazo) | consulta | ⬜ | 2 | Vazio: "Usuário não possui empréstimos ativos" |
-| Renovar Meus Empréstimos | Biblioteca > Empréstimos > Renovar | Lista de empréstimos renováveis com seleção + "Renovar Empréstimos Selecionados" | escrita leve | ⬜ (ESCRITA com `confirmar`) | 2 | Vazio: "Você não possui empréstimos ativos renováveis" |
-| Pesquisar Material no Acervo | Biblioteca > Pesquisar Material no Acervo | Busca simples/multicampo/avançada/autoridades (Título, Autor, Assunto, Editora, Ano, Biblioteca, Coleção, Tipo de Material, Ordenação, Registros por página) | consulta | ⬜ | 2 | `form#formBuscaInternaSimples`, `#formBuscaInternaMultiCampo`, `#formBuscaInternaAvancada`, `#formBuscaInternaSimplesAutoridades` |
-| Meu Histórico de Empréstimos | Biblioteca > Empréstimos > Meu Histórico | Formulário com Data Inicial/Final + "Emitir Histórico" (sem período = todos) | documento | ⬜ | 3 | A página mostra dados cadastrais do usuário (`table.tabelaRelatorio`) — não expor |
-| Visualizar Minhas Reservas | Biblioteca > Reservas > Visualizar Minhas Reservas | Reservas | consulta | ⬜ | 3 | Vazio: volta ao portal "Ops! O discente não possui solicitações de reserva de materiais." |
-| Verificar minha Situação | Biblioteca > Verificar minha Situação / Emitir Documento de Quitação | Situação nas bibliotecas, vínculos ativos/inativos | consulta | ⬜ | 3 | Botão "Emitir Quitação" é ⛔ |
-| Visualizar as Políticas de Empréstimo | Biblioteca > Informações ao Usuário > Políticas | Selects Biblioteca e Vínculo → prazos e quantidades | consulta | ⬜ | 3 | `form#formVisualizarPoliticaPolitica` |
+| Visualizar Empréstimos Ativos | Biblioteca > Empréstimos > Visualizar Empréstimos Ativos | Empréstimos em aberto (material, datas, prazo) | consulta | ✅ `emprestimos_ativos` | 2 | `/sigaa/biblioteca/circulacao/visualizaMeusEmprestimos.jsf`; vazio: `div` vermelho "Usuário não possui empréstimos ativos" |
+| Renovar Meus Empréstimos | Biblioteca > Empréstimos > Renovar | Renováveis com seleção + "Renovar Empréstimos Selecionados" | escrita | ✍️ `renovar_emprestimos` | 2 | `/sigaa/biblioteca/circulacao/renovaMeusEmprestimos.jsf`; vazio: "Você não possui empréstimos ativos renováveis" |
+| Pesquisar Material no Acervo | Biblioteca > Pesquisar Material no Acervo | Busca simples/multicampo/avançada/autoridades | consulta | ✅ `pesquisar_acervo` | 2 | `.../pesquisa_interna/buscaInternaAcervo.jsf` (aba Multi Campo); sem resultado: "Ops! Não foram encontrados resultados para a busca com estes parâmetros." |
+| Meu Histórico de Empréstimos | Biblioteca > Empréstimos > Meu Histórico | Data Inicial/Final + "Emitir Histórico" | documento | ✅ `historico_emprestimos` | 3 | `/sigaa/biblioteca/circulacao/emiteHistoricoEmprestimos.jsf`; a página mostra dados cadastrais do usuário (não devolvidos) |
+| Visualizar Minhas Reservas | Biblioteca > Reservas > Visualizar Minhas Reservas | Reservas | consulta | ✅ `minhas_reservas` | 3 | Vazio: volta ao portal "Ops! O discente não possui solitações de reserva de materiais." (grafia do SIGAA) |
+| Solicitar Nova Reserva / Cancelar Reserva | Reservas de Materiais; ficha do título (`linkSolicitarReserva`); ícone "Cancelar Reserva" | Reserva por biblioteca | escrita | ✍️ `solicitar_reserva`, `cancelar_reserva` | 3 | |
+| Verificar minha Situação | Biblioteca > Verificar minha Situação / Emitir Documento de Quitação | Situação nas bibliotecas, vínculos | consulta | ✅ `situacao_biblioteca` | 3 | `/sigaa/biblioteca/circulacao/verificaSituacaoUsuarioBiblioteca.jsf`; botão "Emitir Quitação" só via `emitir_quitacao` |
+| Visualizar as Políticas de Empréstimo | Biblioteca > Informações ao Usuário > Políticas | Selects Biblioteca e Vínculo (AJAX) → prazos e quantidades | consulta | ✅ `politicas_emprestimo` | 3 | `.../circulacao/paginaMostraInformacoesPoliticasEmprestimos.jsf` |
+| Visualizar meus Vínculos no Sistema | Biblioteca > Informações ao Usuário > Vínculos | Nível, Tipo, Status, Permite Empréstimos? | consulta | ✅ `vinculos_biblioteca` | 4 | `.../circulacao/paginaMostraInforamacoesVinculosUsuario.jsf` (grafia do SIGAA) |
+| Agendamento de Empréstimo | Biblioteca > Empréstimos > Agendamento | "Meus Agendamentos" + Novo Agendamento | consulta / escrita | ✅ `meus_agendamentos` / ✍️ `agendar_emprestimo` | 4 | Na conta mapeada não havia "Novo Agendamento" (indisponível) |
+| Cadastrar para Utilizar os Serviços | Biblioteca > Cadastrar... | Termo + senha da biblioteca | escrita | ✍️ `cadastrar_biblioteca` | 4 | Nunca aberto no real (o cadastro pode ser imediato) |
+| Disseminação Seletiva da Informação (DSI) | Biblioteca > DSI > Cadastrar Interesse | Perfil de interesse (assuntos, autores por autocomplete) | consulta / escrita | ✅ `interesses_dsi` / ✍️ `cadastrar_interesse_dsi` | 4 | `/sigaa/biblioteca/disseminacao_seletiva_informacao/listaMeuPerfilDeInteresse.jsf` |
+| Ficha Catalográfica | Serviços ao Usuário > Serviços Diretos > Ficha Catalográfica | Solicitações + formulário multipart | consulta / escrita | ✅ `minhas_fichas_catalograficas` / ✍️ `solicitar_ficha_catalografica` | 4 | Upload do trabalho (restrito por `uploads.py`) |
+| Empréstimo entre Bibliotecas | Serviços ao Usuário > Serviços Diretos > Solicitar Empréstimo entre Bibliotecas | Solicitações + busca no acervo → "Selecionar" | consulta / escrita | ✅ `emprestimos_entre_bibliotecas` / ✍️ `solicitar_emprestimo_entre_bibliotecas` | 4 | `.../informacao_referencia/solicitacao_emprestimo/minhasSolicitacoes.jsf` |
+| Compras de Livro (solicitar e acompanhar) | Biblioteca > Compras de Livro | Requisições no SIPAC + "Cadastrar Nova Requisição" | consulta / escrita | ✅ `solicitacoes_compra_livros` / ✍️ `solicitar_compra_livro` | 4 | GET `/sigaa/entrarSistema.do?sistema=sipac&vinculoDiscente=true&...&url=listaReqBiblioteca.do%3Facao=474` (lista) e `manipulaReqBiblioteca.do%3Facao=480` (acompanhar) → SIPAC |
 | Pesquisar Artigo no Acervo | Biblioteca > Pesquisar Artigo no Acervo | Busca (Título, Autor, Palavra-Chave) | consulta | ⬜ | 3 | `form#formBuscaInternaArtigos` |
-| Visualizar meus Vínculos no Sistema | Biblioteca > Informações ao Usuário > Vínculos | Matrícula, Nível, Tipo, Status, Permite Empréstimos? | consulta | ⬜ | 4 | |
-| Agendamento de Empréstimo | Biblioteca > Empréstimos > Agendamento | "Meus Agendamentos" (Solicitado/Confirmado...) + solicitar | consulta / escrita | ⬜ (ver, 4) / ⛔ | 4 | |
-| Acompanhar Solicitações de Compra de Livros | Biblioteca > Compras de Livro > Acompanhar | "Lista de Materiais Informacionais Atendidos" com filtro (Tipo de Material, Biblioteca de Destino) | consulta | ⬜ | 4 | GET `/sigaa/entrarSistema.do?sistema=sipac&vinculoDiscente=true&url=manipulaReqBiblioteca.do%3Facao=480` → SIPAC |
-| Biblioteca Digital / Repositório Institucional | Biblioteca > ... | Links externos | link externo | ⬜ | 4 | Biblioteca Digital: `sistemas.unir.br/autenticador-colecoes`; Repositório: `jsfcljs` para site externo (timeout no teste) |
-| Cadastrar para Utilizar os Serviços, Solicitar Nova Reserva, Cadastrar Interesse (DSI), Ficha Catalográfica, Empréstimo entre Bibliotecas, Treinamento CAPES, Solicitar Compra de Livros | Biblioteca > ... | Cadastros e solicitações | escrita | ⛔ | — | Não abertos (cadastro pode ser imediato) |
+| Biblioteca Digital / Repositório Institucional | Biblioteca > ... | Links externos | link externo | ✅ `links_uteis` | 4 | Biblioteca Digital: `sistemas.unir.br/autenticador-colecoes`; Repositório: `jsfcljs` cujo POST responde **302** para `http://www.ri.unir.br` (URL não está no HTML; devolvida como "conhecida") |
+| Treinamento CAPES | Biblioteca > ... | Inscrição | escrita | ⛔ | — | |
 
 ## Pesquisa
 
 | Funcionalidade | Caminho no menu | O que mostra/faz (estrutura) | Tipo | Status MCP | Prioridade | Notas técnicas |
 |---|---|---|---|:---:|:---:|---|
-| Certificados e Declarações de IC | Pesquisa > Certificados e Declarações > Iniciação Científica | "Lista dos meus Planos de trabalho": Código, Plano de Trabalho, Orientador, Tipo de Bolsa, Período do Discente + Emitir Declaração/Certificado | consulta + documento | ⬜ | 3 | `table.listagem` |
-| Congresso de IC: Certificados | Pesquisa > Congresso de IC > Certificados | "Trabalhos de Congressos de Iniciação Científica (n)": Código, Título, Minha Participação, Status, agrupados por edição | consulta + documento | ⬜ | 3 | `table#lista-solicitacoes.listagem` |
-| Congresso de IC: Meus Trabalhos | Pesquisa > Congresso de IC > Meus Trabalhos | Código, Título, Minha Participação, Data de Envio, Status, Painel Nº (agrupado por edição do CIC) + Visualizar/Editar | consulta | ⬜ | 3 | GET `/sigaa/pesquisa/resumoCongresso.do?dispatch=listarResumosAutor`; `table.listagem` |
-| Projetos que Participo | Pesquisa > Projeto de Pesquisa > Projetos que Participo | Projeto, Categoria, Função, CH, Início, Fim, Situação + Emitir Declaração | consulta | ⬜ | 3 | `table.listagem` |
-| Meus Planos de Trabalho (IC) | Pesquisa > Plano de Trabalho > Meus Planos de Trabalho | Projeto de Pesquisa, Discente Ativo, Modalidade da Bolsa, Status, agrupado por orientador + Visualizar Plano | consulta | ⬜ | 3 | GET `/sigaa/pesquisa/planoTrabalho/wizard.do?dispatch=listarPorDiscente`; `table.listagem` |
-| Consultar Projetos de Pesquisa | Pesquisa > Projeto de Pesquisa > Consultar Projetos | Busca (Tipo, Código, Ano, Pesquisador, Centro/Unidade, Título, Objetivos...) | consulta | ⬜ | 4 | GET `/sigaa/pesquisa/projetoPesquisa/buscarProjetos.do?dispatch=consulta&popular=true` |
-| Relatórios de IC (Parciais/Finais): Consultar | Pesquisa > Relatórios de IC > ... > Consultar | Finais: Cota, Orientador, Última modificação em, Submetido?, Parecer Emitido? + Visualizar Relatório | consulta | ⬜ | 4 | GET `/sigaa/pesquisa/relatorioBolsaFinal.do?dispatch=listarRelatorios` e `relatorioBolsaParcial.do?dispatch=listarRelatorios` (sem dados: volta ao portal "Ops! Não foram encontrados relatórios parciais...") |
+| Certificados e Declarações de IC | Pesquisa > Certificados e Declarações > Iniciação Científica | Planos + Emitir Declaração/Certificado | consulta + documento | ✅ `certificados_ic`, `baixar_certificado_ic` | 3 | `/sigaa/pesquisa/declaracoesPesquisa/lista_declaracao_bolsista_plano_trabalho.jsf` |
+| Congresso de IC: Certificados | Pesquisa > Congresso de IC > Certificados | Trabalhos por edição + Emitir | consulta + documento | ✅ `certificados_ic`, `baixar_certificado_ic` | 3 | `/sigaa/pesquisa/certificados_CIC/listar_autor_certificado.jsf` |
+| Congresso de IC: Meus Trabalhos | Pesquisa > Congresso de IC > Meus Trabalhos | Código, Título, Participação, Status | consulta | ✅ `trabalhos_cic` | 3 | GET `/sigaa/pesquisa/resumoCongresso.do?dispatch=listarResumosAutor`; "Editar Trabalho" ⛔ |
+| Projetos que Participo | Pesquisa > Projeto de Pesquisa > Projetos que Participo | Projeto, Função, CH, período, situação | consulta | ✅ `projetos_pesquisa(meus=true)` | 3 | `/sigaa/projetos/MembroProjeto/projetos_que_participo.jsf` |
+| Meus Planos de Trabalho (IC) | Pesquisa > Plano de Trabalho > Meus Planos | Planos agrupados por orientador + detalhe | consulta | ✅ `meus_planos_ic` | 3 | GET `/sigaa/pesquisa/planoTrabalho/wizard.do?dispatch=listarPorDiscente` |
+| Consultar Projetos de Pesquisa | Pesquisa > Projeto de Pesquisa > Consultar Projetos | Busca | consulta | ✅ `projetos_pesquisa(meus=false)` | 4 | GET `/sigaa/pesquisa/projetoPesquisa/buscarProjetos.do?dispatch=consulta&popular=true` |
+| Relatórios de IC (Parciais/Finais): Consultar | Pesquisa > Relatórios de IC > ... > Consultar | Cota, Orientador, Submetido?, Parecer? | consulta | ✅ `relatorios_ic` | 4 | GET `relatorioBolsaFinal.do`/`relatorioBolsaParcial.do?dispatch=listarRelatorios`; parciais sem dados voltam ao portal com "Ops!" |
 | Relatórios de IC: Enviar; CIC: Submeter Trabalho, Justificar Ausência | Pesquisa > ... | Envio/submissão | escrita | ⛔ | — | |
 
 ## Extensão
 
 | Funcionalidade | Caminho no menu | O que mostra/faz (estrutura) | Tipo | Status MCP | Prioridade | Notas técnicas |
 |---|---|---|---|:---:|:---:|---|
-| Minhas Ações como Membro da Equipe | Extensão > Minhas Ações como Membro da Equipe | Código, Título, Data Cadastro + Visualizar Ação | consulta | ⬜ | 3 | `table.listagem` |
-| Certificados e Declarações | Extensão > Certificados e Declarações | 3 listas: membro de equipe organizadora (Membro, Projeto, Categoria, Função, Início, Fim), público-alvo (Participante, Categoria, Participação, Data do Cadastro, Frequência), discente de extensão + Emitir | consulta + documento | ⬜ | 3 | Duas `table.listagem` grandes |
-| Consultar Ações | Extensão > Consultar Ações | Busca (Título, Ano, Código, períodos, Edital, Tipo, Área CNPq, Unidade...) | consulta | ⬜ | 4 | `form#formBuscaAtividade` |
-| Meus Planos de Trabalho | Extensão > Meus Planos de Trabalho | Ação de Extensão, Vínculo, Início, Fim, Situação | consulta | ⬜ | 4 | Vazio: "Usuário atual não participa ou participou como discente de ações de extensão." |
-| Meus Relatórios | Extensão > Meus Relatórios | Ação, Data Envio, Parecer + Cadastrar/Editar/Enviar/Cancelar/Ver | consulta (+ escrita ⛔) | ⬜ | 4 | Vazio para esta conta |
-| Visualizar Resultados das Inscrições | Extensão > Visualizar Resultados das Inscrições | Resultado de seleções | consulta | ⬜ | 4 | Sem dados: volta ao portal "Ops! Você não participou de nenhum processo seletivo de extensão..." |
+| Minhas Ações como Membro da Equipe | Extensão > Minhas Ações como Membro da Equipe | Código, Título, Data Cadastro + Visualizar | consulta | ✅ `minhas_acoes_extensao` | 3 | `/sigaa/extensao/DiscenteExtensao/atividades_discente.jsf` |
+| Certificados e Declarações | Extensão > Certificados e Declarações | 3 listas (equipe, público-alvo, discente de extensão) + Emitir | consulta + documento | ✅ `certificados_extensao`, `baixar_certificado_extensao` | 3 | `/sigaa/extensao/DocumentosAutenticados/lista.jsf`; **nunca** abrir "Visualizar Dados do Participante" (mostra CPF, endereço, contato) |
+| Consultar Ações | Extensão > Consultar Ações | Busca | consulta | ✅ `acoes_extensao` | 4 | `/sigaa/extensao/Atividade/lista.jsf` |
+| Meus Planos de Trabalho | Extensão > Meus Planos de Trabalho | Ação, Vínculo, Início, Fim, Situação | consulta | ✅ `planos_trabalho_extensao` | 4 | `/sigaa/extensao/PlanoTrabalho/planos_discente.jsf`; vazio: "Usuário atual não participa ou participou como discente de ações de extensão." |
+| Meus Relatórios | Extensão > Meus Relatórios | Ação, Data Envio, Parecer | consulta (+ escrita ⛔) | ✅ `relatorios_extensao` | 4 | `/sigaa/extensao/RelatorioBolsistaExtensao/lista.jsf`; Cadastrar/Editar/Enviar/Cancelar ⛔ |
+| Visualizar Resultados das Inscrições | Extensão > Visualizar Resultados das Inscrições | Resultado de seleções | consulta | ✅ `resultados_inscricoes_extensao` | 4 | Sem dados: "Ops! Você não participou de nenhum processo seletivo de extensão..." |
 | Inscrição On-line em Ações de Extensão | Extensão > Inscrição On-line | Inscrição | escrita | ⛔ | — | |
 
 ## Monitoria e Ações Associadas
 
 | Funcionalidade | Caminho no menu | O que mostra/faz (estrutura) | Tipo | Status MCP | Prioridade | Notas técnicas |
 |---|---|---|---|:---:|:---:|---|
-| Meus Projetos de Monitoria | Monitoria > Meus Projetos de Monitoria | Projetos em que é monitor + Visualizar Projeto/Monitoria (Cadastrar Dados Bancários e Aceitar/Recusar Monitoria são ⛔) | consulta | ⬜ | 3 | GET `/sigaa/monitoria/DiscenteMonitoria/meus_projetos.jsf`; vazio: "Você não participa de projetos de monitoria." |
-| Meus Relatórios (Monitoria) | Monitoria > Meus Relatórios | "Lista de Projetos do Monitor" + Cadastrar Relatório Final/Desligamento, Alterar/Enviar, Visualizar | consulta (+ escrita ⛔) | ⬜ | 4 | Vazio para esta conta |
-| Certificados de Projetos (Monitoria) | Monitoria > Meus Certificados > Certificados de Projetos | Projeto, Tipo, Vínculo, Situação, Início, Fim + Emitir | consulta + documento | ⬜ | 3 | Vazio: "Usuário atual não possui certificados pendentes de impressão." |
-| Certificados do SID / EIPE | Monitoria > Meus Certificados > Certificados do SID | Participou, Apresentou, Discente, Curso + Emitir Certificado | documento | ⬜ | 4 | Vazio para esta conta |
-| Consultar Projetos (Monitoria/ensino) | Monitoria > Consultar Projetos | Busca (Título, Tipo de Projeto, Servidor, Edital, Ano, Situação, Unidade, Componente) | consulta | ⬜ | 4 | `form#formBusca` |
-| Visualizar Resultado da Seleção | Monitoria > Visualizar Resultado da Seleção | Resultado | consulta | ⬜ | 4 | Sem dados: volta ao portal com alerta |
+| Meus Projetos de Monitoria | Monitoria > Meus Projetos de Monitoria | Projetos + Visualizar Monitoria | consulta | ✅ `meus_projetos_monitoria` | 3 | GET `/sigaa/monitoria/DiscenteMonitoria/meus_projetos.jsf`; Dados Bancários, Aceitar/Recusar ⛔ |
+| Meus Relatórios (Monitoria) | Monitoria > Meus Relatórios | Lista de Projetos do Monitor | consulta (+ escrita ⛔) | ✅ `relatorios_monitoria` | 4 | `/sigaa/monitoria/RelatorioMonitor/lista.jsf` |
+| Certificados de Projetos / do SID (EIPE) | Monitoria > Meus Certificados > ... | Projeto/participação + Emitir | consulta + documento | ✅ `certificados_monitoria`, `baixar_certificado_monitoria` | 3 | `/sigaa/monitoria/DocumentosAutenticados/lista_discentes.jsf`, `/sigaa/monitoria/ResumoSid/lista_participacoes.jsf` |
+| Consultar Projetos (Monitoria/ensino) | Monitoria > Consultar Projetos | Busca | consulta | ✅ `projetos_monitoria` | 4 | `/sigaa/monitoria/ProjetoMonitoria/consultar_projeto.jsf`; nenhum projeto da UNIR na data |
+| Visualizar Resultado da Seleção | Monitoria > Visualizar Resultado da Seleção | Resultado | consulta | ✅ `resultado_selecao_monitoria` | 4 | Sem dados: volta ao portal com alerta |
 | Inscrever-se em Seleção de Monitoria | Monitoria > Inscrever-se | Inscrição | escrita | ⛔ | — | |
-| Ações Associadas: Consultar | Ações Associadas > Consultar Ações Associadas | Busca (Título, Ano, Período, Edital, Área CNPq, Unidade, Coordenador, Situação, Financiamento) | consulta | ⬜ | 4 | `form#form` |
-| Ações Associadas: Meus Planos de Trabalho | Ações Associadas > Meus Planos de Trabalho | Ação, Vínculo, Início, Fim, Situação | consulta | ⬜ | 4 | Vazio para esta conta |
-| Ações Associadas: Certificados e Declarações | Ações Associadas > Certificados e Declaracões | Membro do Projeto (Projeto, Função) e Planos de Trabalho (Ação, Vínculo, Início, Fim, Situação) + Emitir | documento | ⬜ | 4 | `#form:dtAvaliacoes` |
+| Ações Associadas: Consultar | Ações Associadas > Consultar Ações Associadas | Busca | consulta | ✅ `acoes_associadas` | 4 | `/sigaa/projetos/ProjetoBase/lista.jsf` |
+| Ações Associadas: Meus Planos de Trabalho | Ações Associadas > Meus Planos de Trabalho | Ação, Vínculo, Início, Fim, Situação | consulta | ✅ `planos_acoes_associadas` | 4 | `/sigaa/projetos/PlanoTrabalho/planos_discente.jsf` |
+| Ações Associadas: Certificados e Declarações | Ações Associadas > Certificados e Declaracões | Membro/Planos + Emitir | documento | ✅ `certificados_acoes_associadas`, `baixar_certificado_acao_associada` | 4 | `/sigaa/projetos/DeclaracaoCertificado/certificados_declaracoes_discente.jsf` |
 
 ## Bolsas
 
 | Funcionalidade | Caminho no menu | O que mostra/faz (estrutura) | Tipo | Status MCP | Prioridade | Notas técnicas |
 |---|---|---|---|:---:|:---:|---|
-| Cadastro Único: Consultar Adesões | Bolsas > Cadastro Único > Consultar Adesões | "Minhas Adesões (n)": Ano-Período, Data da adesão, Situação (+ parecer) + Detalhes, Editar Documentação | consulta | ⬜ | 3 | `table.listagem` |
-| Acompanhar Solicitação de Bolsa Auxílio | Bolsas > Solicitação de Bolsas > Acompanhar Solicitação de Bolsa Auxílio | "Períodos de divulgação do resultado" + "Solicitações Encontradas" (Ano/Período, Tipo da Bolsa, Data, Situação) + ver parecer/enviar documentos | consulta | ⬜ | 3 | `table.formulario` |
-| Oportunidades de Bolsa (+ atalho "Consultar bolsas") | Bolsas > Oportunidades de Bolsa | Busca (Tipo de bolsa, Ano, filtros) → vagas de monitoria, tutoria, extensão, pesquisa... | consulta | ⬜ | 3 | `form#busca` |
-| Acompanhar Meus Registros de Interesse | Bolsas > Acompanhar Meus Registros de Interesse | Descrição, Tipo da Bolsa, Status + Visualizar Detalhes | consulta | ⬜ | 3 | `table.listagem` |
-| Minhas Bolsas na Instituição | Bolsas > Minhas Bolsas na Instituição | Bolsas ativas/históricas | consulta | ⬜ | 3 | Para esta conta voltou ao portal sem alerta legível |
-| Acompanhar Solicitação de Desbloqueio do RU | Bolsas > Solicitação de Bolsas > Acompanhar... RU | Ano-Período, Nome, Data de Cadastro, Status, Período de Desbloqueio + Justificativa/Baixar Arquivo | consulta | ⬜ | 4 | Vazio: "Não foi encontrado nenhuma solicitação para o calendário atual." |
-| Declaração de Bolsista: Visualizar Assinaturas | Bolsas > Declaração de Bolsista > Visualizar Assinaturas | Assinaturas | consulta | ⬜ | 4 | Voltou ao portal sem alerta |
-| Declaração de Discente Prioritário | Bolsas > Cadastro Único > ... | PDF | documento PDF | ⬜ | 3 | ver Documentos |
+| Cadastro Único: Consultar Adesões | Bolsas > Cadastro Único > Consultar Adesões | Ano-Período, Data, Situação (+ parecer) | consulta | ✅ `cadastro_unico` | 3 | `/sigaa/sae/cadastro_unico/adesao/adesoes_discente.jsf` |
+| Acompanhar Solicitação de Bolsa Auxílio | Bolsas > Solicitação de Bolsas > Acompanhar... | Períodos de divulgação + solicitações | consulta | ✅ `acompanhar_bolsa_auxilio` | 3 | `/sigaa/sae/BolsaAuxilio/acompanhamento.jsf` |
+| Oportunidades de Bolsa (+ atalho) | Bolsas > Oportunidades de Bolsa | Busca por tipo (8 tipos) | consulta | ✅ `oportunidades_bolsa` | 3 | `/sigaa/graduacao/agregador_bolsa/busca.jsf` (1 POST por tipo) |
+| Acompanhar Meus Registros de Interesse | Bolsas > Acompanhar Meus Registros de Interesse | Descrição, Tipo, Status | consulta | ✅ `registros_interesse` | 3 | `/sigaa/graduacao/agregador_bolsa/acompanhamento_interesse/lista.jsf` |
+| Minhas Bolsas na Instituição | Bolsas > Minhas Bolsas na Instituição | Bolsas | consulta | ✅ `minhas_bolsas` | 3 | Sem dados: volta ao portal com `li` no `div.alert-warning` do aviso global ("Não foram encontradas bolsas remuneradas...") |
+| Acompanhar Solicitação de Desbloqueio do RU | Bolsas > Solicitação de Bolsas > Acompanhar... RU | Solicitações e período | consulta | ✅ `acompanhar_desbloqueio_ru` | 4 | `/sigaa/sae/desbloqueioAcessoRU/acompanhar_solicitacao.jsf` |
+| Declaração de Bolsista: Visualizar Assinaturas | Bolsas > Declaração de Bolsista > Visualizar Assinaturas | Assinaturas | consulta | ✅ `declaracao_bolsista` | 4 | Sem dados: como Minhas Bolsas |
+| Declaração de Discente Prioritário | Bolsas > Cadastro Único > ... | PDF | documento PDF | ✅ `baixar_declaracao_prioritario` | 3 | ver Documentos |
 | Aderir ao Cadastro Único, Assinar Declaração, Solicitar/Renovar Bolsa Auxílio, Solicitar Desbloqueio do RU | Bolsas > ... | Solicitações | escrita | ⛔ | — | |
 
 ## Estágio
 
 | Funcionalidade | Caminho no menu | O que mostra/faz (estrutura) | Tipo | Status MCP | Prioridade | Notas técnicas |
 |---|---|---|---|:---:|:---:|---|
-| Mural de Vagas (+ atalho "Vagas de estágio") | Estágio > Mural de Vagas | Ofertas de estágio abertas para o curso | consulta | ⬜ | 3 | Vazio para o curso nesta data (só o texto explicativo) |
-| Gerenciar Estágios | Estágio > Gerenciar Estágios | Estágios cadastrados (consulta) | consulta | ⬜ | 4 | Sem dados: volta ao portal "Ops! Você não possui Estágios Cadastrados." |
+| Mural de Vagas (+ atalho) | Estágio > Mural de Vagas | Ofertas abertas + Visualizar Oferta | consulta | ✅ `vagas_estagio` | 3 | `/sigaa/estagio/oferta_estagio/lista.jsf`; vazio = só o `tfoot` (sem mensagem); "Inscrever-se em Processo Seletivo" ⛔ |
+| Gerenciar Estágios | Estágio > Gerenciar Estágios | Estágios cadastrados | consulta | ✅ `meus_estagios` | 4 | Sem dados: "Ops! Você não possui Estágios Cadastrados." |
 | Pré-cadastro de Estágio | Estágio > Pré-cadastro | Cadastro | escrita | ⛔ | — | |
 
 ## Relações Internacionais
 
 | Funcionalidade | Caminho no menu | O que mostra/faz (estrutura) | Tipo | Status MCP | Prioridade | Notas técnicas |
 |---|---|---|---|:---:|:---:|---|
-| Visualizar Inscrição/Processo de Mobilidade | Relações Internacionais > Mobilidade > Visualizar... | Busca (Programa, Tipo de Mobilidade, Status da Inscrição...) → inscrições | consulta | ⬜ | 4 | `form#busca` |
-| Editais de Mobilidade: Realizar Inscrição | Relações Internacionais > Mobilidade > Editais > Realizar Inscrição | Inscrição | escrita | ⛔ | — | |
+| Visualizar Inscrição/Processo de Mobilidade | Relações Internacionais > Mobilidade > Visualizar... | Busca → inscrições | consulta | ✅ `minha_mobilidade` | 4 | `/sigaa/relacoes_internacionais/inscricao_mobilidade/list.jsf` |
+| Editais de Mobilidade (lista) | ... > Editais de Mobilidade > Realizar Inscrição | Lista de editais | consulta | ✅ `editais_mobilidade` | 4 | `/sigaa/relacoes_internacionais/edital_mobilidade/lista.jsf`; o item de menu só abre a lista |
+| Editais de Mobilidade: Realizar Inscrição | ícone "Realizar Inscrição" do edital | Inscrição | escrita | ⛔ | — | |
 
 ## Outros / Comunicação
 
 | Funcionalidade | Caminho no menu | O que mostra/faz (estrutura) | Tipo | Status MCP | Prioridade | Notas técnicas |
 |---|---|---|---|:---:|:---:|---|
-| Caixa Postal (ler) | Ícone de envelope no cabeçalho (portal beta) / "Caixa Postal" na turma virtual | Caixa de Entrada: Assunto, Remetente, Anexo, Data; paginação ("Pag. N", "N Registro(s) Encontrado(s)") | consulta | ⬜ | 2 | GET `/sigaa/abrirCaixaPostal.jsf` → `/cxpostal/caixa_postal.jsf` (outra aplicação); `table.rich-table`; **abrir uma mensagem a marca como lida** |
-| Fórum do curso (ler) | Portal > Fórum do curso / Outros > Coordenação de Curso > Fórum de Cursos | "Lista dos tópicos ativos": Título, Autor, Respostas, Última postagem + busca por título; mensagens do tópico | consulta | ⬜ | 2 | `table.listagem` em `form#listagem`; o portal mostra os 6 últimos tópicos |
-| Fórum do curso (postar/seguir) | idem > Cadastrar novo tópico | Postar | escrita | ⛔ | — | |
-| Atendimento ao Aluno (perguntas à coordenação) | Outros > Coordenação de Curso > Atendimento ao Aluno | Perguntas anteriores e respostas + formulário de nova pergunta (título, texto, "Enviar") | consulta / escrita | ⬜ (ler, 3) / ⛔ (enviar) | 3 | `form#novaPergunta` |
-| Saldo do Cartão do Restaurante | Outros > Saldo do Cartão do Restaurante | Saldo e operações do cartão do RU (refeição, compra de créditos por GRU/presencial, transferência) | consulta | ⬜ | 3 | GET `/sigaa/entrarSistema.do?sistema=sipac&url=restaurante/vendas/saldo_cartao.jsf?voltar=/sigaa/verPortalDiscente` → `sipac.unir.br/sipac/restaurante/vendas/saldo_cartao.jsf`; a sessão httpx segue o salto sem novo login. Sem cartão: "Você não possui um cartão do restaurante." |
-| Dossiê Eletrônico do Aluno | Outros > Dossiê Eletrônico do Aluno | "Documentos Digitalizados do Discente": Documento, Tipo + Visualizar Arquivo | consulta + download | ⬜ | 3 | `table.listagem` |
-| Minhas Comunidades / Buscar Comunidades Virtuais | Outros > Ambientes Virtuais | Comunidades associadas / busca (Nome, Tipo) | consulta | ⬜ | 4 | |
-| Acompanhar Manifestações (Ouvidoria) | Outros > Ouvidoria > Acompanhar Manifestações | "Manifestações Encontradas (n)" + detalhes/resposta | consulta | ⬜ | 4 | Vazio para esta conta |
-| Consultar Processos do Aluno | Outros > Consultar Processos do Aluno | Processos protocolados | consulta | ⬜ | 4 | Sem dados: volta ao portal "Ops! Não existe nenhum processo..." |
-| Consultar Defesas de Pós-graduação | Outros > Produções Intelectuais > Consultar Defesas | Busca de bancas (Programa, tipo, nível, data...) | consulta | ⬜ | 4 | `form#formulario` |
-| Acervo dos Docentes | Outros > Produções Intelectuais > Acervo dos Docentes | — | consulta | ⬜ | 4 | Página "Comportamento Inesperado!" (erro do SIGAA) |
-| Relatório de Carga Horária Docente | Outros > Relatório de Carga Horária Docente | Busca (Docente, Período) → relatório | consulta | ⬜ | 4 | `form#form` |
-| Dados pessoais | Cabeçalho > Dados pessoais | Formulário "Atualizar dados pessoais de discente" (documentos, endereço, contato, dados bancários, socioeconômicos) | consulta / escrita | ⛔ | — | Dados sensíveis; GET `/sigaa/portal/discente/dados_pessoais` → `/sigaa/graduacao/discente/dados_discente.jsf` |
-| Alterar senha, Alterar foto/perfil, Criar senha de acesso por Celular | Cabeçalho / Outros | Conta | escrita | ⛔ | — | |
-| Avisar Ausência do Professor, Ouvidoria (Entrar em Contato), CAENE (Solicitar Apoio/Contato), Psicologia (Inscrições/Confirmar Presença), Mesário Voluntário, Comprovar Vacinação, Compra de Créditos (RU), Auxílio Financeiro/Assinatura no SIPAC, Abrir Chamado | Outros > ... | Formulários de envio/inscrição ou sistemas externos | escrita | ⛔ | — | Psicologia hoje: "No momento não possui Processo de Inscrição..."; Abrir Chamado abre `sistemas.unir.br/sos` |
+| Caixa Postal (ler) | Ícone de envelope no cabeçalho / "Caixa Postal" na turma virtual | Entrada/Saída: Assunto, Remetente, Anexo, Data; 20 por página | consulta | ✅ `listar_mensagens`, `ler_mensagem` | 2 | GET `/sigaa/abrirCaixaPostal.jsf` → `/cxpostal/caixa_postal.jsf` (`table.rich-table`); `/cxpostal/ver_mensagem.jsf`; **abrir uma mensagem a marca como lida**; o remetente da lista é um login de 11 dígitos (não devolvido) |
+| Caixa Postal (enviar) | idem > Enviar Mensagem | Destinatários (autocomplete A4J), assunto, texto, cópia por e-mail | escrita | ✍️ `enviar_mensagem` (+ `buscar_destinatarios`, `perfil_usuario`) | 3 | `/cxpostal/envia_mensagem.jsf`; "Enviar" nunca clicado no real |
+| Fórum do curso (ler) | Portal > Fórum do curso / Outros > Coordenação de Curso > Fórum de Cursos | Tópicos ativos e mensagens | consulta | ✅ `forum_curso`, `ler_topico_curso` | 2 | `/sigaa/graduacao/ForumCurso/listar.jsf` → `mostrar.jsf`; o portal mostra os 6 últimos tópicos |
+| Fórum do curso (postar/responder) | idem > Cadastrar novo tópico | Postar | escrita | ✍️ `postar_topico_curso`, `responder_topico_curso` | 3 | `/sigaa/graduacao/ForumCurso/novo.jsf` |
+| Atendimento ao Aluno (perguntas à coordenação) | Outros > Coordenação de Curso > Atendimento ao Aluno | Perguntas anteriores e respostas + nova pergunta | consulta / escrita | ✅ `perguntas_coordenacao`, `ler_pergunta_coordenacao` / ⛔ (enviar) | 3 | `/sigaa/geral/atendimento_aluno/form.jsf`; `form#novaPergunta` nunca enviado |
+| Saldo do Cartão do Restaurante | Outros > Saldo do Cartão do Restaurante | Saldo e extrato do cartão do RU | consulta | ✅ `saldo_restaurante` | 3 | GET `/sigaa/entrarSistema.do?sistema=sipac&url=restaurante/vendas/saldo_cartao.jsf?voltar=/sigaa/verPortalDiscente` → SIPAC v5.22.7; sem cartão: "Você não possui um cartão do restaurante." |
+| Dossiê Eletrônico do Aluno | Outros > Dossiê Eletrônico do Aluno | "Documentos Digitalizados do Discente" + Visualizar Arquivo | consulta + download | ✅ `documentos_dossie`, `baixar_documento_dossie` | 3 | `/sigaa/ensino/discente/lista_documentos.jsf` (form multipart nunca enviado); arquivo em `/sigaa/verArquivo?idArquivo=N&key=...` |
+| Minhas Comunidades / Buscar Comunidades Virtuais | Outros > Ambientes Virtuais | Comunidades associadas / busca (Nome, Tipo) | consulta | ✅ `minhas_comunidades`, `buscar_comunidades` | 4 | `/sigaa/cv/visualizar_comunidades.jsf`, `/sigaa/cv/buscar_comunidade.jsf`; botões "Participar"/"Solicitar participação"/"Inativar" ⛔ |
+| Acompanhar Manifestações (Ouvidoria) | Outros > Ouvidoria > Acompanhar Manifestações | Manifestações + detalhes/resposta | consulta | ✅ `manifestacoes_ouvidoria`, `ler_manifestacao` | 4 | `/sigaa/ouvidoria/Manifestacao/discente/acompanhar.jsf`; "Responder Pedido de Esclarecimento" ⛔ |
+| Consultar Processos do Aluno | Outros > Consultar Processos do Aluno | Processos protocolados | consulta | ✅ `processos_aluno` | 4 | Sem dados: "Ops! Não existe nenhum processo..." |
+| Consultar Defesas de Pós-graduação | Outros > Produções Intelectuais > Consultar Defesas | Busca de bancas | consulta | ✅ `defesas_pos_graduacao` | 4 | `/sigaa/stricto/banca_pos/consulta_defesas.jsf` (checkbox por filtro) |
+| Acervo dos Docentes | Outros > Produções Intelectuais > Acervo dos Docentes | — | consulta | ✅ `acervo_docentes` | 4 | Hoje responde "Comportamento Inesperado!" (erro do próprio SIGAA); a ferramenta explica isso |
+| Relatório de Carga Horária Docente | Outros > Relatório de Carga Horária Docente | Docente (autocomplete) + período → relatório por grupos | consulta | ✅ `carga_horaria_docente` | 4 | `/sigaa/extrator/lista_publica.jsf`; Orientações trazem matrícula + nome de estudantes: só o grupo de Aulas é detalhado |
+| Avisar Ausência do Professor | Outros > Avisar Ausência do Professor | Disciplina, docente, data da aula, observação → "Notificar" (anônimo) | escrita | ✅ `turmas_ausencia` / ✍️ `avisar_ausencia_professor` | 4 | `/sigaa/ensino/aviso_falta/discente/form.jsf`; a página recarrega ao escolher a disciplina |
+| Alterar foto do perfil | Cabeçalho > foto > Editar Perfil | Upload JPG/PNG + "Confirme Seus Dados" (senha, data de nascimento ou CPF) | escrita | ✅ `foto_perfil` / ✍️ `alterar_foto` | 4 | `/sigaa/portais/discente/perfil.jsf`; a variante pedida muda a cada carga |
+| Links úteis (Abrir Chamado, Ouvidoria Fala.BR) | Ícones/atalhos do portal | Links externos | link externo | ✅ `links_uteis` | 4 | `sistemas.unir.br/sos`; `sistema.ouvidorias.gov.br` |
+| Dados pessoais | Cabeçalho > Dados pessoais | "Atualizar dados pessoais de discente" | consulta / escrita | ⛔ | — | Dados sensíveis; GET `/sigaa/portal/discente/dados_pessoais` → `/sigaa/graduacao/discente/dados_discente.jsf` |
+| Alterar senha, Criar senha de acesso por Celular | Cabeçalho / Outros | Conta | escrita | ⛔ | — | |
+| Ouvidoria (Entrar em Contato), CAENE (Solicitar Apoio/Contato), Psicologia (Inscrições/Confirmar Presença), Mesário Voluntário, Comprovar Vacinação, Compra de Créditos (RU), Auxílio Financeiro/Assinatura no SIPAC | Outros > ... | Formulários de envio/inscrição ou sistemas externos | escrita | ⛔ | — | Psicologia hoje: "No momento não possui Processo de Inscrição..." |
 
 ## Resumo
 
-Contagem das 142 linhas das tabelas acima (cada linha = uma funcionalidade ou grupo; linhas
-mistas, como "⬜ consulta / ⛔ escrita", contam nos dois status; a tabela Documentos repete
-alguns itens de Ensino/Turma virtual).
+Contagem das 155 linhas das tabelas acima (cada linha = uma funcionalidade ou grupo;
+linhas mistas, como "✅ consulta / ✍️ escrita", contam nos dois status; a tabela Documentos
+repete alguns itens de outras áreas).
 
 | Status | Linhas |
 |---|---:|
-| ✅ já existe | 4 |
-| 🔄 em andamento | 14 |
-| 🟡 parcial | 2 |
-| ⬜ não faz | 100 |
-| ⛔ fora do escopo | 28 |
-
-| Prioridade das linhas ⬜ | Linhas |
-|---|---:|
-| 1 | 4 (Plano de Curso, resumo de integralização, AACC consultar, AACC registrar) |
-| 2 | 16 |
-| 3 | 36 |
-| 4 | 44 |
+| ✅ existe (consulta/download) | 123 |
+| ✍️ escrita existente | 22 |
+| ⬜ não implementado | 3 |
+| ⛔ fora do escopo | 18 |
+| — não se aplica | 1 |
 
 ## Fila de implementação
 
-Itens ⬜ agrupados em módulos (`features/<nome>.py`), ordenados por prioridade. Itens já em
-andamento nesta onda: `tarefas` (listar + enviar), `noticias`, `materiais` (listar/baixar
-arquivos), `documentos` (índices, histórico, atestado, declaração de vínculo),
-`calendario_academico`, `turmas_anteriores` — **em andamento**, não repetidos abaixo.
+### Concluído
 
-### Prioridade 1
+Todos os módulos da fila original foram implementados (`src/sigaa_mcp/features/<nome>.py`,
+com `docs/features/<nome>.md`):
 
-1. **`aacc`** — (a) consultar ACCs registradas: lista agrupada (data, tipo, categoria,
-   observação, CH, status), detalhe de cada registro e "Carga Horária Total Aprovada"; somar
-   horas por grupo/categoria e por status. (b) `registrar_acc(arquivo, tipo, observacao,
-   confirmar=False)`: ESCRITA em duas etapas ("Próximo Passo >>" + confirmação), com prévia
-   (lista de tipos válidos lidos do select, CH do tipo) e só envia com `confirmar=True`.
-2. **`plano_curso`** — Plano de Curso da turma: metodologia, critérios/fórmula de avaliação,
-   horário de atendimento, cronograma de aulas (início, fim, descrição), datas de avaliações
-   (Plano de Curso + Atividades > Avaliações) e referências.
-3. **`integralizacao`** — resumo do cabeçalho do portal: CH obrigatória/optativa pendente, CH
-   total do currículo, % integralizado (complementa `documentos`/índices; sem navegação extra).
+- **Prioridade 1**: `tarefas`, `noticias`, `materiais`, `documentos`, `calendario`,
+  `turmas_anteriores`, `aacc` (consultar e registrar), `plano_curso`, `integralizacao`.
+- **Prioridade 2**: `caixa_postal` (ler e enviar), `foruns` (turma e curso, ler e postar),
+  `questionarios` (questionários e enquetes, inclusive responder/votar), `notas_turma`,
+  programa do componente (em `plano_curso`), `matricula` (inclui turmas do próximo semestre),
+  `consultas_gerais`, `biblioteca` (empréstimos, renovação e acervo).
+- **Prioridade 3**: `materiais_extras`, `participantes`, `grupo_perfil_turma`,
+  `biblioteca_conta`, `biblioteca_solicitacoes`, `solicitacoes_academicas`, `bolsas`,
+  `pesquisa_ic`, `extensao`, `monitoria`, `estagio`, `atendimento_coordenacao`,
+  `restaurante`, `dossie`.
+- **Prioridade 4**: `estatisticas_turma`, `avaliacao_institucional`, `atividades_campo`,
+  `ausencia_professor`, `foto_perfil`, `diploma`, `acoes_associadas`, `mobilidade`,
+  `comunidades`, `ouvidoria`, `buscas_institucionais`, `links_externos`.
 
-### Prioridade 2
+### Pendente
 
-4. **`caixa_postal`** — listar mensagens da Caixa de Entrada (assunto, remetente, anexo,
-   data); ler uma mensagem avisando que ela será marcada como lida.
-5. **`forum_curso`** — ler o fórum do curso: tópicos ativos (título, autor, respostas, última
-   postagem) e mensagens de um tópico. Somente leitura.
-6. **`foruns_turma`** — fóruns da turma virtual: lista de fóruns, tópicos e mensagens.
-7. **`questionarios`** — listar questionários da turma (título, prazo, situação), sem responder.
-8. **`notas_turma`** — Ver Notas por turma (avaliações e pesos detalhados), com fallback para
-   a mensagem "Ainda não foram lançadas notas."
-9. **`programa_componente`** — Visualizar Programa: ementa, objetivos, conteúdo, CH,
-   referências do componente.
-10. **`matricula`** (somente consulta) — comprovante de matrícula (nº, turmas, situação,
-    horários), orientações/análises da matrícula, plano de matrículas e resultado do
-    processamento; comprovantes de férias/suplementar com mensagem de "sem dados".
-11. **`turmas_proximo_semestre`** — turmas solicitadas pela coordenação para o próximo
-    período (trata a mensagem "ainda não realizou nenhuma solicitação").
-12. **`consultas_gerais`** — consultar componente curricular (ementa, pré/co-requisitos,
-    equivalências) e estrutura curricular do curso (matriz, CH exigidas); depois turmas
-    ofertadas (Consultar Turma).
-13. **`biblioteca_emprestimos`** — empréstimos ativos (material, datas, prazo) e
-    `renovar_emprestimos(ids, confirmar=False)` como ESCRITA leve com prévia.
-14. **`biblioteca_acervo`** — pesquisa simples no acervo (título/autor/assunto, biblioteca) com
-    disponibilidade dos exemplares.
-
-### Prioridade 3
-
-15. **`materiais_extras`** — Conteúdo/Página web, Referências e Vídeos da turma virtual.
-16. **`enquetes`** — ver enquetes e resultados (sem votar).
-17. **`participantes`** — docentes da turma (nome, departamento, e-mail) e contagem de
-    discentes; Ver Grupo (membros do grupo do aluno). Cuidar de dados de terceiros.
-18. **`biblioteca_conta`** — histórico de empréstimos, reservas, situação nas bibliotecas
-    (sem emitir quitação), políticas de empréstimo, pesquisa de artigos.
-19. **`solicitacoes_academicas`** (consulta) — andamento de trancamentos, solicitações de
-    reposição de avaliação, turmas específicas/férias.
-20. **`bolsas`** — Cadastro Único (adesões), acompanhamento de bolsa auxílio, oportunidades de
-    bolsa, registros de interesse, minhas bolsas, declaração de discente prioritário (PDF).
-21. **`pesquisa_ic`** — planos de trabalho de IC, projetos que participa, trabalhos do CIC e
-    certificados/declarações de IC/CIC.
-22. **`extensao`** — minhas ações como membro de equipe, certificados e declarações de
-    extensão.
-23. **`monitoria`** — meus projetos de monitoria e certificados de monitoria.
-24. **`estagio`** — mural de vagas de estágio do curso.
-25. **`atendimento_coordenacao`** — ler perguntas/respostas do Atendimento ao Aluno (sem
-    enviar).
-26. **`restaurante`** — saldo do cartão do RU (salta para o SIPAC; exige mapear o fluxo
-    `entrarSistema.do`).
-27. **`dossie`** — listar e baixar documentos do Dossiê Eletrônico do Aluno.
-
-### Prioridade 4
-
-28. **`estatisticas_turma`** — Situação dos Discentes e Linha do Tempo da turma virtual.
-29. **`avaliacao_institucional`** (consulta) — avaliações anteriores e resultados liberados.
-30. **`diploma`** — diploma digital, alunos aptos a colar grau, procedimentos pós-defesa de
-    TCC (todos dependentes de período).
-31. **`acoes_associadas`** — planos de trabalho e certificados de Ações Associadas.
-32. **`mobilidade`** — inscrições em mobilidade (Relações Internacionais).
-33. **`comunidades`** — comunidades virtuais do usuário.
-34. **`ouvidoria`** — acompanhar manifestações; consultar processos do aluno.
-35. **`buscas_institucionais`** — consultar cursos, unidades, ações de extensão, projetos de
-    pesquisa/monitoria, defesas de pós-graduação, relatório de CH docente, atividades de campo,
-    acervo dos docentes (hoje com erro), produções acadêmicas (lista de termos).
-36. **`links_externos`** — regulamento da graduação, Biblioteca Digital, Repositório
-    Institucional (só devolver URLs).
+1. **Pesquisar Artigo no Acervo** (biblioteca, prioridade 3): `form#formBuscaInternaArtigos`
+   (Título, Autor, Palavra-Chave); pode reaproveitar `features/biblioteca.py`.
+2. **Comprovantes de solicitações** (prioridade 4): "Emitir Comprovante de Solicitações"
+   (turma específica/férias) e "Ver Comprovante" de matrícula em turma de pós-graduação;
+   abrir só a página de impressão, sem tocar em "Solicitar".
+3. **Validação real** das telas vistas só vazias ou modeladas e das escritas nunca
+   executadas: veja [roadmap.md](roadmap.md#pendente).

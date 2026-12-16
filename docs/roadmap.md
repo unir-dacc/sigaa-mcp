@@ -1,67 +1,183 @@
 # Roadmap
 
-## v0.1 (atual)
+Estado em 15/12/2026: **160 ferramentas** (120 de consulta, 15 de download local e 25 de
+escrita). A lista por área está no [README](../README.md#ferramentas) e o status de cada
+funcionalidade do portal, no [inventário](inventario-sigaa.md).
 
-- [x] Mapeamento do portal do discente e da turma virtual
-- [x] Login, sessão, re-login automático, limite de taxa
-- [x] Navegação JSF genérica (`jsfcljs` + ViewState)
-- [x] `listar_turmas`, `consultar_notas`, `consultar_frequencia`, `turma_virtual`,
-      `atividades_pendentes`
-- [x] Testes: unitários, integração (SIGAA falso), protocolo MCP (stdio) e e2e (SIGAA real)
-- [x] Validar contra o SIGAA real (login, turmas, notas, frequência, turma virtual) — 15/12/2026
+## Concluído
 
-## v0.2
+### Núcleo
 
-- [x] `aacc`: consultar AACC e horas por categoria
-- [x] `aacc`: registrar nova AACC com upload do comprovante (escrita: prévia + `confirmar=true`; etapa final pendente de validação real)
+- [x] Mapeamento do portal do discente e da turma virtual; inventário de todos os menus
+- [x] Login, sessão, re-login automático, limite de taxa, navegação sequencial (lock)
+- [x] Navegação JSF genérica (`jsfcljs` + ViewState) e `Navegador` (turmas de outros
+      semestres via `periodo`, timeout por requisição)
+- [x] `@ferramenta` em todas as ferramentas (erros centralizados, sem stack trace para o
+      cliente; teste que percorre todas com o SIGAA lento/fora do ar)
+- [x] Mensagens do SIGAA no núcleo (`extract_messages`: "Ops!" real do portal beta,
+      `p.vazio`, linha vermelha, "Acesso Negado", "Comportamento Inesperado!", avisos
+      globais ignorados) e helpers de datas/períodos/links-ícone
+- [x] `downloads.py` (nomes seguros, nunca sobrescreve) e código de verificação dos PDFs
+      (histórico, declaração de vínculo) via `pypdf`
+- [x] Segurança das escritas (`app.acao_escrita`): prévia, `token_confirmacao` de uso único
+      amarrado à ferramenta e aos parâmetros, `resultado_incerto` em timeout durante o envio,
+      timeouts maiores para escrita/upload
+- [x] Uploads restritos (`uploads.py`, `SIGAA_UPLOAD_DIRS`, `SIGAA_UPLOAD_MAX`; token amarrado
+      ao SHA-256 do arquivo)
+- [x] Privacidade: retornos sem matrícula/CPF/e-mail/login; logs do httpx em WARNING (URLs do
+      SIPAC levam o login)
+- [x] Charset ISO-8859-1 nos formulários (`SIGAA_CHARSET`)
+- [x] Testes: unitários, integração (`FakeSigaa`), protocolo MCP (stdio e HTTP, anotações por
+      categoria) e e2e (SIGAA real, só formato); pre-commit e CI no GitHub Actions
+- [x] Transporte HTTP (Streamable HTTP, só localhost sem `--permitir-rede`); guia para
+      qualquer cliente MCP ([clientes.md](clientes.md))
 
-- [x] `listar_tarefas(turma)`: página Tarefas, com prazos e status de envio
-- [x] `enviar_tarefa(turma, tarefa, arquivo, confirmar)`: escrita com confirmação explícita
-- [x] `listar_noticias(turma)`: texto completo das notícias (validado no real em turmas antigas)
-- [x] `baixar_material(turma, arquivo)`: download para uma pasta local
-- [x] `turmas_anteriores` (`/sigaa/portais/discente/turmas.jsf`)
-- [x] `calendario_academico`
-- [x] Núcleo consolidado: `@ferramenta` (erros centralizados), `acao_escrita` (padrão de
-      escrita), `downloads`, helpers de mensagens/datas/links-ícone, timeout por requisição
-- [x] `periodo` nas ferramentas por turma (turmas de semestres anteriores)
-- [x] pre-commit (ruff lint + format)
-- [x] Segurança das escritas: `token_confirmacao` da prévia (uso único, amarrado aos
-      parâmetros), `resultado_incerto` em timeout durante o envio, uploads restritos
-      (`uploads.py`, `SIGAA_UPLOAD_DIRS`) e `@ferramenta` em todas as ferramentas (teste que
-      percorre todas com o SIGAA fora do ar)
-- [x] Código de verificação dos PDFs (histórico, declaração de vínculo) via `pypdf`
-- [ ] Datas normalizadas (ISO 8601) em todas as ferramentas e prazos calculados ("vence em 2 dias")
+### Funcionalidades (consulta)
 
-## Ações de escrita (decididas em 15/12/2026)
+- [x] Turma virtual: página principal, frequência, notas da turma, tarefas, materiais
+      (arquivos, conteúdo, referências, vídeos), notícias, plano de curso, programa,
+      avaliações, fóruns, questionários, enquetes, participantes, grupo, perfil, situação
+      dos discentes, linha do tempo; turmas anteriores
+- [x] Ensino: notas, índices, histórico, atestado, declaração de vínculo, calendário,
+      integralização e componentes pendentes, matrícula (comprovantes, orientações,
+      processamento, plano, próximo semestre), andamento de solicitações, avaliação
+      institucional, atividades de campo, consultas gerais (componente, estrutura, optativas,
+      turmas, cursos, unidades), diploma, aptos a colar grau, pós-TCC, produções acadêmicas
+- [x] AACC: listar, detalhar, comprovante, tipos
+- [x] Biblioteca: empréstimos, histórico, acervo, situação, reservas, agendamentos,
+      políticas, vínculos, DSI, fichas catalográficas, empréstimo entre bibliotecas, compras
+- [x] Caixa postal (listar, ler, destinatários, perfil), fórum do curso
+- [x] Pesquisa (IC, CIC, projetos, relatórios, certificados), extensão, monitoria, ações
+      associadas (com download de certificados)
+- [x] Bolsas, RU (saldo via SIPAC), estágio, mobilidade
+- [x] Atendimento à coordenação, ouvidoria, processos, dossiê, comunidades, defesas de
+      pós-graduação, acervo dos docentes, CH docente, links úteis
 
-Todas com prévia + `confirmar=true`, testes de integração cobrindo a recusa sem confirmação, e
-execução real só com autorização explícita do usuário para aquela ação específica.
+### Ações de escrita (decididas em 15/12/2026)
 
-- [ ] Fóruns: postar tópico e responder (turma e curso)
-- [ ] Questionários: responder (cuidado: iniciar pode consumir tentativa / iniciar cronômetro)
-- [ ] Enquetes: votar
-- [ ] Turma: alterar nome do grupo; Gerenciar Perfil (perfil na turma)
-- [ ] Avaliação Institucional: preencher
-- [ ] Atividades de Campo: inscrever-se
-- [ ] Biblioteca: cadastro nos serviços, reservas, agendamento, interesse (DSI), ficha
-      catalográfica, empréstimo entre bibliotecas, compra de livros, documento de quitação
-      (**encerra o vínculo**: prévia com aviso destacado)
-- [ ] Alterar foto do perfil
-- [ ] Avisar ausência do professor
+Todas com prévia + `token_confirmacao` + `confirmar=true` e testes de integração cobrindo a
+prévia, a recusa sem token, os problemas, o envio confirmado e o timeout.
 
-## v0.3
+- [x] Tarefas: `enviar_tarefa` (**validado no SIGAA real** com autorização do usuário)
+- [x] AACC: `registrar_aacc`
+- [x] Fóruns: postar tópico e responder (turma e curso)
+- [x] Caixa postal: `enviar_mensagem`
+- [x] Questionários: `responder_questionario`; enquetes: `votar_enquete`
+- [x] Turma: `alterar_nome_grupo`, `atualizar_perfil_turma`
+- [x] Avaliação Institucional: `preencher_avaliacao_institucional`
+- [x] Atividades de Campo: `inscrever_atividade_campo`
+- [x] Biblioteca: renovação, cadastro, reservas (solicitar/cancelar), agendamento, DSI,
+      ficha catalográfica, empréstimo entre bibliotecas, compra de livros, documento de
+      quitação (com confirmação extra de encerramento do vínculo)
+- [x] `alterar_foto`, `avisar_ausencia_professor`
 
-- [x] Transporte HTTP (Streamable HTTP) além de stdio; guia para qualquer cliente MCP
-- [ ] Autenticação (OAuth) no modo HTTP, para uso remoto seguro (ChatGPT/clientes web)
+## Pendente
 
-- [ ] Senha no keyring do sistema operacional
-- [ ] Recursos MCP (`resources`) para materiais e histórico
-- [ ] Prompts MCP prontos ("resumo da semana", "risco de reprovação por falta")
-- [x] CI no GitHub Actions (lint + testes)
+### (a) Validação real das escritas
+
+Só `enviar_tarefa` foi executada no SIGAA real. As demais foram validadas no real **só na
+prévia**; a execução (`confirmar=true`) foi testada contra o `FakeSigaa`, com páginas
+modeladas pelos JSPs públicos do SIGAA. Cada validação depende de **autorização explícita do
+usuário para aquela ação** e, em vários casos, de haver dados na conta ou período aberto:
+
+- [ ] `registrar_aacc`: tela da etapa 2 ("Próximo Passo >>"), botão final, mensagem de
+      sucesso, limites do arquivo, registro aparecendo como "SUBMETIDO PARA ANÁLISE"
+- [ ] `votar_enquete` e `responder_questionario`: nenhuma turma da conta tinha enquete ou
+      questionário (listagens com itens, formulário, "uma questão por vez", resposta do envio)
+- [ ] Fóruns (`postar_topico_*`, `responder_topico_*`): mensagem de sucesso e página de
+      retorno; fóruns da turma nunca vistos com dados (nenhuma turma da conta tem fórum)
+- [ ] `enviar_mensagem`: resposta do "Enviar" (a busca de destinatários foi validada ao vivo)
+- [ ] `renovar_emprestimos`: tabela, checkboxes e confirmação (conta sem empréstimos)
+- [ ] `alterar_foto`: resposta do "Gravar perfil", erros de "Confirme Seus Dados", limites do
+      servidor
+- [ ] `avisar_ausencia_professor`: resposta do "Notificar", caso sem turmas, opção "Outro
+      professor"
+- [ ] `alterar_nome_grupo` (o docente não permitia na conta) e `atualizar_perfil_turma`
+      (resposta AJAX/página após "Cadastrar"; perfil existente)
+- [ ] `preencher_avaliacao_institucional`: lista com avaliação disponível, tela
+      intermediária, tipo dos campos de múltipla escolha, Salvar/Finalizar (só no período)
+- [ ] `inscrever_atividade_campo`: lista com atividades, tela "Visualizar" e inscrição (a UNIR
+      não tinha atividades cadastradas)
+- [ ] Biblioteca (`biblioteca_conta`): termo/formulário de cadastro, confirmação da reserva
+      (e tela de volumes), cancelamento, formulário de agendamento (AJAX), documento de
+      quitação
+- [ ] Biblioteca (`biblioteca_solicitacoes`): inclusão no perfil DSI, envio multipart da
+      ficha, tela após "Selecionar" do empréstimo entre bibliotecas, passos 2+ do assistente
+      do SIPAC
+
+### (b) Autenticação no modo HTTP
+
+- [ ] OAuth no transporte HTTP, para uso remoto seguro (ChatGPT e clientes web); hoje o
+      modo HTTP só escuta em localhost
+
+### (c) Distribuição
+
 - [ ] Publicação no PyPI (`uvx sigaa-mcp`)
 
-## Pesquisa
+### (d) Consolidar helpers duplicados no núcleo
 
-- [ ] Avaliar com estudantes a utilidade das ferramentas
-- [ ] Comparar scraping vs. eventual API oficial da DTI
-- [ ] Documentar como adaptar para outras instituições que usam o SIGAA
+Implementados localmente nas features durante as ondas paralelas; mover para
+`jsf.py`/`parsers.py`/`client.py` com testes e trocar os usos:
+
+- [ ] link de menu dentro da seção (`li`) do portal: `_consultas_portal.link_na_secao`,
+      `solicitacoes_academicas.link_na_secao`, `pesquisa_ic.link_menu`,
+      `monitoria.link_no_menu`, `extensao.link_menu_extensao`
+- [ ] leitura de tabelas (`table.listagem` com cabeçalho dinâmico, linhas de dados, colunas
+      pessoais descartadas, pares rótulo/valor): `_cabecalho`/`_linhas` repetidos em
+      `_outros`, `_consultas_portal`, `bolsas`, `monitoria`, `pesquisa_ic`, `extensao`,
+      `biblioteca`, `biblioteca_conta`, `biblioteca_solicitacoes`, `consultas_gerais`,
+      `solicitacoes_academicas`, `matricula`, `questionarios`, `foruns`...
+- [ ] autocomplete/submissão A4J (RichFaces): `caixa_postal.a4j_submission`,
+      `biblioteca_conta.submissao_a4j`, `biblioteca_solicitacoes.a4j_parametros`/
+      `a4j_submissao` e os leitores de sugestões (`parse_sugestoes` de `caixa_postal` e
+      `biblioteca_solicitacoes`, `buscas_institucionais.parse_sugestoes_docente`)
+- [ ] detecção de "voltou ao portal" (`eh_portal` em `_outros`, `_consultas_portal`, `bolsas`,
+      `monitoria`, `extensao`, `solicitacoes_academicas`) e lista de ações proibidas
+      (`monitoria.ACOES_PROIBIDAS` e as recusas equivalentes de `_outros`, `extensao`,
+      `diploma`, `solicitacoes_academicas`)
+
+### (e) Consultas vistas só no estado vazio ou modeladas
+
+Formato com dados inferido do cabeçalho real, dos JSPs públicos ou de manuais de outras
+instituições; conferir quando houver dados (salvar com `sigaa-debug` e ajustar as fixtures):
+
+- [ ] Turma virtual: Conteúdo/Página web e Vídeos com itens; fóruns da turma; questionários e
+      enquetes com itens; tipos de evento da linha do tempo além de tópicos/arquivos/tarefas
+- [ ] Biblioteca: empréstimos ativos, reservas e agendamentos com itens; situação com
+      pendências; listas de DSI, fichas, empréstimo entre bibliotecas e compras com dados
+- [ ] Matrícula: comprovantes de férias/suplementar, turmas do próximo semestre, orientação
+      negativa, telas durante o período de matrícula
+- [ ] Solicitações acadêmicas (trancamentos, reposição, turma específica/férias) com dados
+- [ ] Avaliação institucional: resultado liberado
+- [ ] Pesquisa: "Projetos que Participo" e relatórios parciais com dados; "Emitir
+      Declaração" de IC
+- [ ] Extensão: planos, relatórios, resultados de inscrições e certificado de discente de
+      extensão
+- [ ] Monitoria e ações associadas: tudo com dados (a conta não participa; a UNIR não tinha
+      projetos de monitoria cadastrados)
+- [ ] Bolsas: minhas bolsas, declaração de bolsista, bolsa auxílio e desbloqueio do RU com
+      dados; Cadastro Único sem adesão
+- [ ] RU: página com cartão (saldo e extrato)
+- [ ] Estágio: mural com ofertas e estágios do estudante
+- [ ] Diploma digital, lista de aptos divulgada, fluxo pós-TCC em período, produções
+      acadêmicas com itens; mobilidade com editais/inscrições
+- [ ] Atendimento à coordenação, ouvidoria e processos com dados; comunidades do usuário;
+      dossiê vazio; acervo dos docentes quando o SIGAA corrigir o erro
+- [ ] Consultas gerais: componente com co-requisito, sem programa ou com programa em arquivo;
+      filtro "Ofertadas ao curso" com resultados
+- [ ] Repositório Institucional: o destino (`http://www.ri.unir.br`, via 302) é fixo no
+      código; atualizar se a UNIR mudar
+
+### Funcionalidades ainda não implementadas
+
+- [ ] Biblioteca: Pesquisar Artigo no Acervo
+- [ ] Comprovantes de solicitações (turma específica/férias; turma de pós-graduação)
+
+## Ideias (sem compromisso)
+
+- Datas ISO 8601 em todas as ferramentas e prazos calculados ("vence em 2 dias")
+- Senha no keyring do sistema operacional
+- Recursos MCP (`resources`) para materiais e histórico; prompts MCP prontos ("resumo da
+  semana", "risco de reprovação por falta")
+- Avaliar com estudantes a utilidade das ferramentas; comparar scraping vs. eventual API
+  oficial da DTI; documentar como adaptar para outras instituições que usam o SIGAA

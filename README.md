@@ -4,205 +4,253 @@ Servidor [MCP (Model Context Protocol)](https://modelcontextprotocol.io) para o 
 Funciona com **qualquer IA compatível com MCP**: Claude, ChatGPT/Codex, Gemini, GitHub Copilot,
 Cursor, Windsurf, Continue, Cline, LM Studio, modelos locais (Ollama) e apps próprios. A IA
 consulta, em nome do próprio estudante, turmas, notas, frequência, tarefas, materiais,
-documentos e o conteúdo da turma virtual.
+documentos, biblioteca, bolsas, pesquisa/extensão/monitoria e o conteúdo da turma virtual, e
+faz algumas ações (enviar tarefa, postar em fórum, renovar livro...) sempre com confirmação.
 
 > Projeto do Departamento Acadêmico de Ciência da Computação (DACC/UNIR).
 
 O SIGAA da UNIR não oferece API pública, então o acesso é feito por **scraping** da interface
 web, com as credenciais do próprio estudante. O servidor roda **localmente** na máquina do
-estudante. A maioria das ferramentas é de consulta; as de escrita (enviar tarefa, postar em
-fórum, reservar livro, alterar foto...) só agem depois de uma prévia e da confirmação explícita
-(`confirmar=true` com o `token_confirmacao` da prévia).
+estudante. A maioria das ferramentas é de consulta; as de escrita só agem depois de uma prévia
+e da confirmação explícita (`confirmar=true` com o `token_confirmacao` da prévia).
 
-## Ferramentas disponíveis
+## Ferramentas
 
-| Ferramenta | O que faz |
-|---|---|
-| `listar_turmas` | Turmas do semestre atual (código, nome, local, horário) |
-| `consultar_notas` | Relatório de notas de todos os períodos (filtro opcional por período) |
-| `consultar_frequencia` | Mapa de frequência de uma turma, com totais e percentuais |
-| `turma_virtual` | Tópicos de aula, materiais, links, notícias, atividades e avaliações de uma turma |
-| `atividades_pendentes` | Atividades e avaliações de todas as turmas do semestre |
-| `calendario_academico` | Calendário acadêmico (período atual ou outro), com filtro de eventos futuros |
-| `listar_turmas_anteriores` | Todas as turmas já cursadas, por período |
-| `turma_virtual_anterior` | Conteúdo da turma virtual de uma turma antiga |
-| `listar_tarefas` | Tarefas da turma: prazos, se está aberta, se foi enviada, nota/comentário |
-| `enviar_tarefa` | Envia arquivo como resposta de tarefa (**escrita**: prévia e só envia com `confirmar=true`) |
-| `listar_materiais` | Arquivos, links e vídeos da turma (tópicos + menu Arquivos) |
-| `baixar_material` | Baixa um arquivo da turma para `SIGAA_DOWNLOAD_DIR` |
-| `indices_academicos` | MC, IRA, IECH, IEPL etc. com estatísticas |
-| `baixar_historico` | Histórico escolar (PDF) |
-| `baixar_declaracao_vinculo` | Declaração de vínculo (PDF) |
-| `baixar_atestado_matricula` | Atestado de matrícula (HTML imprimível, com código de verificação) |
-| `listar_aacc`, `detalhar_aacc`, `baixar_comprovante_aacc` | AACC registradas, horas por categoria/status e comprovantes |
-| `tipos_aacc`, `registrar_aacc` | Tipos de AACC do currículo e registro de nova AACC (**escrita**: prévia + `confirmar=true`) |
-| `plano_de_curso`, `programa_componente`, `avaliacoes_turma` | Plano de curso (cronograma, avaliação, atendimento), ementa/programa e datas de avaliações |
-| `integralizacao`, `componentes_pendentes` | Progresso no curso e disciplinas obrigatórias que faltam |
-| `emprestimos_ativos`, `historico_emprestimos`, `pesquisar_acervo` | Biblioteca: empréstimos, histórico e busca no acervo com disponibilidade |
-| `renovar_emprestimos` | Renova empréstimos (**escrita**: prévia + `confirmar=true`) |
-| `listar_noticias` | Notícias de uma turma, com texto completo |
-| `noticias_recentes` | Notícias mais recentes de todas as turmas do semestre |
+São **160 ferramentas** (lista gerada do código, `features/` + `server.py`):
 
-As consultas aceitam `atualizar=true` para ignorar o cache (padrão: 5 minutos). As
-ferramentas por turma (`consultar_frequencia`, `turma_virtual`, `listar_tarefas`,
-`listar_materiais`, `baixar_material`, `listar_noticias`) aceitam `periodo` (ex.: `2025.1`)
-para turmas de semestres anteriores; sem ele, usam a turma do semestre atual (ou a única
-turma com aquele código no histórico).
+| Categoria | Anotação MCP | Quantas | O que significa |
+|---|---|---:|---|
+| Somente leitura | `readOnlyHint=true` | 120 | Consultas; não alteram nada no SIGAA nem no disco |
+| Download local | `readOnlyHint=false`, `idempotentHint=true` | 15 | Salvam um arquivo no seu computador (PDF, comprovante, material...); não alteram o SIGAA. `ler_mensagem` também está aqui porque abrir a mensagem a marca como lida |
+| Escrita ✍️ | `readOnlyHint=false`, `idempotentHint=false` | 25 | Alteram dados no SIGAA; sempre com prévia + `token_confirmacao` + `confirmar=true` |
 
-## Funcionalidades do SIGAA × o que o MCP faz
+Convenções:
+- consultas aceitam `atualizar=true` para ignorar o cache (padrão: 5 minutos);
+- ferramentas por turma recebem `turma` (código, ex.: `DIN00059`, ou nome) e, em geral,
+  `periodo` (ex.: `2025.1`) para turmas de semestres anteriores; sem `periodo`, usam a turma do
+  semestre atual (ou a única com aquele código no histórico). As escritas de turma
+  (`enviar_tarefa`, `alterar_nome_grupo`, `atualizar_perfil_turma`) valem só para o semestre
+  atual;
+- downloads salvam em `pasta` (se informada) ou em `SIGAA_DOWNLOAD_DIR/<área>` e **nunca
+  sobrescrevem** (`nome (1).ext`, `nome (2).ext`...);
+- "sem dados" é um resultado válido: a ferramenta devolve a mensagem do SIGAA (ex.: "Ops! Não
+  há resultados liberados para consulta.") em vez de falhar;
+- os retornos omitem matrícula, CPF, e-mail pessoal e login (seus e de terceiros), mesmo
+  quando a página do SIGAA os mostra (os arquivos baixados ficam como o SIGAA os emite).
 
-Lista tirada do portal do discente do SIGAA da UNIR (v4.19.16, dez/2026).
-
-**Legenda:** ✅ implementado · 🟡 parcial · ⬜ ainda não implementado · ✍️ ação de escrita (sempre com prévia + `confirmar=true` e `token_confirmacao`) · ⛔ fora do escopo
-(ação de escrita sensível ou irreversível, que o MCP não deve fazer sozinho)
-
-### Resumo
-
-**O que o MCP faz hoje**
-- [x] Login, sessão e re-login automático
-- [x] Listar as turmas do semestre
-- [x] Notas de todos os períodos
-- [x] Frequência por turma (aulas, faltas e percentuais)
-- [x] Conteúdo da turma virtual (tópicos, materiais, links)
-- [x] Atividades e avaliações agendadas de todas as turmas
-- [x] Calendário acadêmico (qualquer período, datas ISO, só eventos futuros)
-- [x] Turmas de semestres anteriores e as turmas virtuais delas
-- [x] Tarefas: listar (prazos, situação, nota) e **enviar** com prévia + confirmação
-- [x] Materiais da turma: listar e baixar arquivos
-- [x] Índices acadêmicos (MC, IRA, IECH, IEPL...)
-- [x] Baixar histórico (PDF), declaração de vínculo (PDF) e atestado de matrícula
-- [x] AACC (atividades complementares): consultar, detalhar, baixar comprovante, tipos e **registrar** com confirmação
-- [x] Plano de curso, programa do componente e datas de avaliações
-- [x] Integralização (CH pendente, % integralizado) e componentes obrigatórios pendentes
-- [x] Biblioteca: empréstimos ativos, histórico, pesquisa no acervo e **renovação** com confirmação
-- [x] Fóruns (turma e curso): ler e **postar/responder** com confirmação
-- [x] Notas detalhadas por turma (avaliações e pesos), questionários (listar) e enquetes (listar e **votar**)
-- [x] Notícias da turma (inclusive de semestres anteriores) e notícias recentes de todas as turmas, com texto completo
-
-**O que o MCP ainda não faz**
-- [ ] Biblioteca (empréstimos, renovação)
-- [ ] Pesquisa, extensão, monitoria, bolsas, estágio
-
-**Ações de escrita planejadas** (todas com prévia e `confirmar=true`): postar em fóruns, responder
-questionários, votar em enquetes, alterar nome do grupo e perfil na turma, preencher a avaliação
-institucional, inscrição em atividades de campo, serviços da biblioteca (cadastro, reservas,
-agendamento, interesses, ficha catalográfica, empréstimo entre bibliotecas, compra de livros,
-documento de quitação), alterar foto e avisar ausência do professor.
-
-**O que o MCP não vai fazer:** matrícula, trancamento, solicitações oficiais (turmas, reposição,
-diploma), inscrições em extensão/monitoria/mobilidade/estágio, bolsas e RU, relatórios de IC,
-dados pessoais e senha, ouvidoria, compra de créditos e assinaturas de documentos.
+**Legenda:** ✍️ escrita (prévia + confirmação) · ⬇️ download local.
 
 ### Turma virtual
 
-| Funcionalidade | Status | Ferramenta |
-|---|:---:|---|
-| Página principal: tópicos de aula, materiais e links | ✅ | `turma_virtual` |
-| Blocos laterais: Atividades, Avaliações, Notícias, Andamento das aulas | ✅ | `turma_virtual`, `atividades_pendentes` |
-| Frequência (mapa de frequências e percentuais) | ✅ | `consultar_frequencia` |
-| Ver Notas (por turma, com avaliações e pesos) | ✅ | `notas_da_turma` |
-| Tarefas: listar, prazos, status de envio | ✅ | `listar_tarefas` |
-| Tarefas: **enviar atividade** | ✅ | `enviar_tarefa` (prévia + `confirmar=true`) |
-| Arquivos: listar e baixar materiais | ✅ | `listar_materiais`, `baixar_material` |
-| Notícias (texto completo) | ✅ | `listar_noticias`, `noticias_recentes` |
-| Fóruns: ler | ✅ | `foruns_turma`, `topicos_forum_turma`, `ler_topico_turma` |
-| Fóruns: postar tópico e responder | ✅ ✍️ | `postar_topico_turma`, `responder_topico_turma` (envio ainda não validado no real) |
-| Questionários: listar | ✅ | `listar_questionarios` |
-| Questionários: responder | ⬜ ✍️ | planejado |
-| Enquetes: listar/resultado e **votar** | ✅ ✍️ | `listar_enquetes`, `votar_enquete` (voto ainda não validado no real) |
-| Plano de Curso, Visualizar Programa, Referências | ✅ | `plano_de_curso`, `programa_componente` |
-| Participantes, Ver Grupo | ⬜ | |
-| Alterar nome do grupo | ⬜ ✍️ | planejado |
-| Conteúdo/Página web, Vídeos | ⬜ | |
-| Avaliações (lista completa) | ✅ | `avaliacoes_turma` |
-| Situação dos Discentes, Linha do Tempo | ⬜ | |
-| Gerenciar Perfil (perfil na turma) | ⬜ ✍️ | planejado |
+| Ferramenta | O que faz |
+|---|---|
+| `listar_turmas` | Turmas do semestre (código, nome, local, horário) |
+| `turma_virtual` | Página principal: tópicos de aula, materiais, links, notícias, atividades e avaliações |
+| `atividades_pendentes` | Atividades e avaliações de todas as turmas do semestre |
+| `consultar_frequencia` | Mapa de frequência: presenças/faltas por aula e percentuais |
+| `notas_da_turma` | Notas detalhadas da turma (avaliações, pesos, média) |
+| `listar_turmas_anteriores`, `turma_virtual_anterior` | Turmas já cursadas, por período, e a turma virtual de cada uma |
+| `listar_tarefas` | Tarefas: prazos, se está aberta, se foi enviada, nota e comentário |
+| `baixar_envio` ⬇️ | Baixa o arquivo que você enviou numa tarefa |
+| `enviar_tarefa` ✍️ | Envia um arquivo como resposta de tarefa (reenvio no prazo substitui o anterior) |
+| `listar_materiais`, `baixar_material` ⬇️ | Arquivos, links e vídeos da turma; baixa um arquivo |
+| `conteudos_turma`, `referencias_turma`, `videos_turma` | Materiais > Conteúdo/Página web, Referências e Vídeos |
+| `listar_noticias`, `noticias_recentes` | Notícias de uma turma / as mais recentes de todas as turmas, com texto completo |
+| `plano_de_curso`, `programa_componente`, `avaliacoes_turma` | Plano de curso (cronograma, avaliação, atendimento), programa/ementa e datas de avaliações |
+| `listar_questionarios`, `responder_questionario` ✍️ | Questionários da turma; responder e enviar (consome tentativa) |
+| `listar_enquetes`, `votar_enquete` ✍️ | Enquetes e resultados; votar |
+| `participantes_turma`, `ver_grupo` | Docentes e discentes da turma (só nome/curso/departamento) e o seu grupo |
+| `alterar_nome_grupo` ✍️ | Altera o nome do seu grupo (se o docente permitir) |
+| `perfil_turma`, `atualizar_perfil_turma` ✍️ | Seu perfil na turma; cadastra/substitui o texto |
+| `situacao_discentes_turma` | Situação dos discentes em percentuais agregados (lidos do gráfico) |
+| `linha_do_tempo_turma` | Ações do docente na turma por período (sem nomes de terceiros) |
 
-### Ensino
+### Notas e documentos
 
-| Funcionalidade | Status | Ferramenta |
-|---|:---:|---|
-| Consultar Minhas Notas | ✅ | `consultar_notas` |
-| Minhas turmas do semestre | ✅ | `listar_turmas` |
-| Consultar Índices Acadêmicos | ✅ | `indices_academicos` |
-| Emitir Histórico | ✅ | `baixar_historico` |
-| Emitir Atestado de Matrícula | ✅ | `baixar_atestado_matricula` |
-| Emitir Declaração de Vínculo | ✅ | `baixar_declaracao_vinculo` |
-| Calendário Acadêmico | ✅ | `calendario_academico` |
-| Ver turmas anteriores (lista e turma virtual) | ✅ | `listar_turmas_anteriores`, `turma_virtual_anterior` |
-| Consultar Turmas do Próx. Semestre | ⬜ | |
-| Consultas Gerais: Curso, Componente Curricular, Estrutura Curricular, Turma, Unidades | ⬜ | |
-| Ver Comprovante de Matrícula / Orientações / Resultado do Processamento | ⬜ | |
-| AACC: consultar registros, detalhar e baixar comprovante | ✅ | `listar_aacc`, `detalhar_aacc`, `baixar_comprovante_aacc` |
-| AACC: **registrar** nova atividade com comprovante | ✅ ✍️ | `tipos_aacc`, `registrar_aacc` (etapa final ainda não validada no real) |
-| Acompanhar Procedimentos após Defesa de TCC | ⬜ | |
-| Impressão de Diploma Digital, Alunos Aptos a Colar Grau | ⬜ | |
-| Matrícula On-Line (regular, férias, suplementar, extraordinária, flexibilização) | ⛔ | |
-| Meu Plano de Matrículas | ⛔ | |
-| Solicitar Turma Específica / de Férias / de Pós-graduação | ⛔ | |
-| Trancamento Parcial e Geral | ⛔ | |
-| Reposição de Avaliação (solicitar) | ⛔ | |
-| Avaliação Institucional (preencher) | ⬜ ✍️ | planejado |
-| Produções Acadêmicas (Termo de Autorização) | ⛔ | |
-| Solicitar Validação de Documentos para Diploma | ⛔ | |
-| Atividades de Campo (buscar) | ⬜ | |
-| Atividades de Campo (inscrever-se) | ⬜ ✍️ | planejado |
+| Ferramenta | O que faz |
+|---|---|
+| `consultar_notas` | Relatório de notas de todos os períodos (filtro opcional por período) |
+| `indices_academicos` | MC, IRA, IECH, IEPL etc. com estatísticas do curso |
+| `integralizacao` | CH obrigatória/optativa/complementar pendente e % integralizado |
+| `componentes_pendentes` | Componentes obrigatórios que faltam para concluir o curso |
+| `baixar_historico` ⬇️ | Histórico escolar (PDF), com o código de verificação extraído |
+| `baixar_declaracao_vinculo` ⬇️ | Declaração de vínculo (PDF), com o código de verificação |
+| `baixar_atestado_matricula` ⬇️ | Atestado de matrícula (HTML imprimível, com código de verificação) |
+
+### Ensino e matrícula
+
+| Ferramenta | O que faz |
+|---|---|
+| `calendario_academico` | Calendário acadêmico (período atual ou outro), datas ISO, opção só eventos futuros |
+| `comprovante_matricula`, `comprovante_matricula_ferias`, `comprovante_matricula_suplementar` | Comprovantes de matrícula (regular, férias, suplementar) |
+| `baixar_comprovante_matricula` ⬇️ | Salva um dos comprovantes de matrícula |
+| `orientacoes_matricula`, `resultado_processamento_matricula`, `plano_matriculas` | Orientações/análises, resultado do processamento e plano de matrículas (só consulta) |
+| `turmas_proximo_semestre` | Turmas solicitadas pela coordenação para o próximo semestre |
+| `andamento_solicitacoes` | Andamento de trancamentos, reposição de avaliação e turmas específicas/de férias |
+| `formulario_avaliacao_institucional`, `rever_avaliacao_anterior`, `resultado_avaliacao_institucional`, `observacoes_turmas` | Avaliação Institucional: formulário disponível, avaliações anteriores, resultado e observações |
+| `preencher_avaliacao_institucional` ✍️ | Preenche (Salvar) ou finaliza a Avaliação Institucional |
+| `buscar_atividades_campo`, `inscrever_atividade_campo` ✍️ | Busca atividades de campo; inscreve-se numa delas |
+| `turmas_ausencia`, `avisar_ausencia_professor` ✍️ | O que o formulário oferece; avisa (anonimamente) a ausência do professor numa aula |
+
+### AACC (atividades complementares)
+
+| Ferramenta | O que faz |
+|---|---|
+| `listar_aacc` | Registros de AACC, horas por status e categoria, total aprovado |
+| `detalhar_aacc` | Detalhe de um registro (tipo, teto de horas, comprovante, status) |
+| `baixar_comprovante_aacc` ⬇️ | Baixa o comprovante enviado num registro |
+| `tipos_aacc` | Tipos de AACC aceitos pelo seu currículo (para registrar) |
+| `registrar_aacc` ✍️ | Registra nova AACC com comprovante (vai para validação da coordenação) |
 
 ### Biblioteca
 
-| Funcionalidade | Status |
-|---|:---:|
-| Visualizar Empréstimos Ativos / Histórico | ✅ `emprestimos_ativos`, `historico_emprestimos` |
-| Renovar Meus Empréstimos | ✅ ✍️ `renovar_emprestimos` |
-| Pesquisar Material no Acervo | ✅ `pesquisar_acervo` |
-| Reservas: visualizar | ⬜ |
-| Reservas: solicitar, Agendamento de Empréstimo | ⬜ ✍️ |
-| Situação na biblioteca | ⬜ |
-| Emitir Documento de Quitação (**encerra o vínculo com a biblioteca**) | ⬜ ✍️ |
-| Cadastro nos serviços, Disseminação Seletiva (interesse), Ficha Catalográfica, Empréstimo entre Bibliotecas, Compra de Livros | ⬜ ✍️ |
-| Biblioteca Digital, Repositório Institucional (links externos) | ⬜ |
+| Ferramenta | O que faz |
+|---|---|
+| `emprestimos_ativos`, `historico_emprestimos` | Empréstimos em aberto (prazos) e histórico |
+| `renovar_emprestimos` ✍️ | Renova empréstimos |
+| `pesquisar_acervo` | Busca no acervo, com disponibilidade dos exemplares |
+| `situacao_biblioteca`, `vinculos_biblioteca`, `politicas_emprestimo` | Situação nas bibliotecas, vínculos e políticas de empréstimo |
+| `cadastrar_biblioteca` ✍️ | Cadastro para usar os serviços da biblioteca |
+| `minhas_reservas`, `solicitar_reserva` ✍️, `cancelar_reserva` ✍️ | Reservas: ver, solicitar e cancelar |
+| `meus_agendamentos`, `agendar_emprestimo` ✍️ | Agendamentos de empréstimo: ver e solicitar |
+| `emitir_quitacao` ✍️ | Documento de quitação (**encerra o vínculo com a biblioteca**; exige confirmação extra) |
+| `interesses_dsi`, `cadastrar_interesse_dsi` ✍️ | Perfil de interesse da Disseminação Seletiva da Informação |
+| `minhas_fichas_catalograficas`, `solicitar_ficha_catalografica` ✍️ | Fichas catalográficas: ver e solicitar (com o arquivo do trabalho) |
+| `emprestimos_entre_bibliotecas`, `solicitar_emprestimo_entre_bibliotecas` ✍️ | Empréstimo entre bibliotecas da UNIR: ver e solicitar |
+| `solicitacoes_compra_livros`, `solicitar_compra_livro` ✍️ | Requisições de compra de livros (SIPAC): ver e solicitar |
 
-### Pesquisa, Extensão, Monitoria e Ações Associadas
+### Caixa postal e fóruns
 
-| Funcionalidade | Status |
-|---|:---:|
-| Pesquisa: Consultar Projetos, Projetos que Participo, Meus Planos de Trabalho | ⬜ |
-| Pesquisa: Relatórios de IC (consultar) | ⬜ |
-| Pesquisa: Relatórios de IC (enviar), Congresso de IC (submeter, justificar ausência) | ⛔ |
-| Pesquisa: Certificados e Declarações | ⬜ |
-| Extensão: Consultar Ações, Minhas Ações, Planos, Relatórios, Certificados, Resultados | ⬜ |
-| Extensão: Inscrição On-line | ⛔ |
-| Monitoria: Consultar Projetos, Meus Projetos, Relatórios, Certificados, Resultado da Seleção | ⬜ |
-| Monitoria: Inscrever-se em Seleção | ⛔ |
-| Ações Associadas: Consultar, Planos, Certificados | ⬜ |
+| Ferramenta | O que faz |
+|---|---|
+| `listar_mensagens` | Mensagens da caixa postal (entrada/saída), sem abrir |
+| `ler_mensagem` ⬇️ | Texto completo de uma mensagem (**marca como lida**) |
+| `buscar_destinatarios`, `perfil_usuario` | Busca pessoas para enviar mensagem; perfil visível de quem participa das suas turmas |
+| `enviar_mensagem` ✍️ | Envia mensagem pela caixa postal |
+| `foruns_turma`, `topicos_forum_turma`, `ler_topico_turma` | Fóruns da turma: lista, tópicos e mensagens |
+| `postar_topico_turma` ✍️, `responder_topico_turma` ✍️ | Novo tópico / resposta num fórum da turma (mensagem pública) |
+| `forum_curso`, `ler_topico_curso` | Fórum do curso: tópicos ativos e mensagens |
+| `postar_topico_curso` ✍️, `responder_topico_curso` ✍️ | Novo tópico / resposta no fórum do curso (mensagem pública) |
 
-### Bolsas, Estágio e Relações Internacionais
+### Pesquisa, extensão, monitoria e ações associadas (só consulta e certificados)
 
-| Funcionalidade | Status |
-|---|:---:|
-| Oportunidades de Bolsa, Minhas Bolsas, Acompanhar Registros de Interesse | ⬜ |
-| Acompanhar Solicitação de Bolsa Auxílio / Desbloqueio do RU | ⬜ |
-| Cadastro Único, Declaração de Bolsista, Solicitar/Renovar Bolsa, Desbloqueio do RU | ⛔ |
-| Estágio: Mural de Vagas, Gerenciar Estágios (consulta) | ⬜ |
-| Estágio: Pré-cadastro | ⛔ |
-| Mobilidade: Visualizar Inscrição/Processo | ⬜ |
-| Mobilidade: Realizar Inscrição | ⛔ |
+| Ferramenta | O que faz |
+|---|---|
+| `meus_planos_ic`, `projetos_pesquisa` | Planos de trabalho de IC; projetos que participa ou busca de projetos |
+| `relatorios_ic`, `trabalhos_cic` | Relatórios de IC (parciais/finais) e trabalhos no Congresso de IC |
+| `certificados_ic`, `baixar_certificado_ic` ⬇️ | Certificados/declarações de IC e do CIC |
+| `acoes_extensao`, `minhas_acoes_extensao` | Busca ações de extensão; ações em que é membro da equipe |
+| `planos_trabalho_extensao`, `relatorios_extensao`, `resultados_inscricoes_extensao` | Planos, relatórios e resultados de seleções de extensão |
+| `certificados_extensao`, `baixar_certificado_extensao` ⬇️ | Certificados e declarações de extensão (com CH opcional) |
+| `projetos_monitoria`, `meus_projetos_monitoria` | Busca projetos de monitoria; projetos em que é monitor |
+| `relatorios_monitoria`, `resultado_selecao_monitoria` | Relatórios de monitoria e resultado das seleções |
+| `certificados_monitoria`, `baixar_certificado_monitoria` ⬇️ | Certificados/declarações de monitoria |
+| `acoes_associadas`, `planos_acoes_associadas` | Busca ações associadas; seus planos de trabalho |
+| `certificados_acoes_associadas`, `baixar_certificado_acao_associada` ⬇️ | Certificados/declarações de ações associadas |
 
-### Outros
+### Bolsas e RU (só consulta)
 
-| Funcionalidade | Status |
-|---|:---:|
-| Caixa postal (ler mensagens) | ⬜ |
-| Fórum do curso: ler | ✅ `forum_curso`, `ler_topico_curso` |
-| Fórum do curso: postar/responder | ✅ ✍️ `postar_topico_curso`, `responder_topico_curso` |
-| Saldo do Cartão do Restaurante | ⬜ |
-| Consultar Processos do Aluno, Dossiê Eletrônico do Aluno | ⬜ |
-| Acompanhar Manifestações (Ouvidoria) | ⬜ |
-| Comunidades Virtuais (consultar) | ⬜ |
-| Produções Intelectuais: Acervo dos Docentes, Defesas de Pós-graduação | ⬜ |
-| Avisar Ausência do Professor | ⬜ ✍️ |
-| Alterar foto do perfil | ⬜ ✍️ |
-| Compra de Créditos, Ouvidoria (contato), CAENE, Psicologia, Mesário Voluntário, Comprovar Vacinação, Senha por Celular, Assinatura no SIPAC | ⛔ |
+| Ferramenta | O que faz |
+|---|---|
+| `oportunidades_bolsa` | Vagas de bolsa abertas, por tipo |
+| `minhas_bolsas`, `registros_interesse` | Bolsas do vínculo atual; registros de interesse e andamento |
+| `cadastro_unico`, `baixar_declaracao_prioritario` ⬇️ | Adesões ao Cadastro Único; Declaração de Discente Prioritário (PDF) |
+| `acompanhar_bolsa_auxilio`, `acompanhar_desbloqueio_ru` | Solicitações de bolsa/auxílio e de desbloqueio do RU |
+| `declaracao_bolsista` | Declarações de bolsista (não acúmulo) já assinadas |
+| `saldo_restaurante` | Saldo e extrato do cartão do Restaurante Universitário (SIPAC) |
+
+### Estágio (só consulta)
+
+| Ferramenta | O que faz |
+|---|---|
+| `vagas_estagio` | Ofertas abertas no Mural de Vagas |
+| `meus_estagios` | Estágios cadastrados no SIGAA |
+
+### Coordenação, ouvidoria, dossiê e perfil
+
+| Ferramenta | O que faz |
+|---|---|
+| `perguntas_coordenacao`, `ler_pergunta_coordenacao` | Perguntas enviadas à coordenação (Atendimento ao Aluno) e respostas |
+| `manifestacoes_ouvidoria`, `ler_manifestacao` | Manifestações à Ouvidoria e respostas |
+| `processos_aluno` | Processos protocolados em seu nome |
+| `documentos_dossie`, `baixar_documento_dossie` ⬇️ | Documentos do Dossiê Eletrônico do Aluno |
+| `minhas_comunidades`, `buscar_comunidades` | Comunidades virtuais (só consulta) |
+| `foto_perfil`, `alterar_foto` ✍️ | Situação da foto do perfil; troca por uma imagem JPG/PNG local |
+| `links_uteis` | Links externos do portal (regulamento, Biblioteca Digital, Repositório, Ouvidoria...) |
+
+### Diploma e mobilidade
+
+| Ferramenta | O que faz |
+|---|---|
+| `diploma_digital`, `baixar_diploma_digital` ⬇️ | Diploma digital (quando houver) |
+| `aptos_colar_grau` | Se a lista de aptos a colar grau foi divulgada e se você está nela |
+| `procedimentos_pos_tcc` | Procedimentos após a defesa do TCC |
+| `producoes_academicas` | Produções acadêmicas cadastradas (termo de autorização, só consulta) |
+| `editais_mobilidade`, `minha_mobilidade` | Editais de mobilidade e suas inscrições/processos (só consulta) |
+
+### Consultas institucionais
+
+| Ferramenta | O que faz |
+|---|---|
+| `consultar_componente` | Dados oficiais de um componente (ementa, CH, pré/co-requisitos, programa) |
+| `estrutura_curricular` | Matriz curricular do seu curso (ou de outro currículo) |
+| `optativas_disponiveis` | Optativas do currículo que você ainda pode cursar (e se há oferta) |
+| `consultar_turmas_ofertadas` | Turmas ofertadas num período (docente, horário, local, vagas) |
+| `consultar_curso`, `unidades_academicas` | Cursos de graduação e unidades acadêmicas |
+| `defesas_pos_graduacao` | Bancas de qualificação e defesa de mestrado/doutorado |
+| `acervo_docentes` | Acervo de produções dos docentes (hoje com erro no próprio SIGAA) |
+| `carga_horaria_docente` | Relatório público de carga horária de um docente (só o grupo de aulas em detalhe) |
+
+## Ações de escrita: como funcionam
+
+Toda proteção fica **no servidor** (não depende do cliente nem do prompt):
+
+1. **Prévia.** Sem `confirmar=true`, a ferramenta não envia nada: devolve a prévia (o que será
+   feito, já resolvido: turma, tarefa, arquivo, prazo, avisos), a lista de `problemas` e um
+   `token_confirmacao`. Com problemas, não há token.
+2. **Confirmação.** A IA mostra a prévia ao usuário e, só depois do "sim" explícito, chama de
+   novo com os **mesmos parâmetros**, `confirmar=true` e o `token_confirmacao`. O token é de uso
+   único, vale 10 min (`SIGAA_CONFIRMACAO_VALIDADE`) e é amarrado à ferramenta e aos
+   parâmetros (um HMAC com segredo do processo): mudar qualquer valor, reutilizar ou esperar
+   demais devolve uma prévia nova, sem executar.
+3. **Resultado.** A resposta diz se foi executado (`enviado`, `publicado`...) e se o SIGAA
+   confirmou (`confirmado_pelo_sigaa`); quando possível a ferramenta confere na lista
+   correspondente.
+4. **Resultado incerto.** Se o SIGAA não responder **durante** o envio (timeout, rede, HTTP
+   5xx), a resposta traz `resultado_incerto: true`: **não repita**; confira antes com a
+   consulta indicada (ex.: `listar_tarefas(atualizar=true)`). Os envios usam timeout maior
+   (`SIGAA_TIMEOUT_ESCRITA`, 90 s; com arquivo, `SIGAA_TIMEOUT_UPLOAD`, 120 s).
+
+**Uploads** (`enviar_tarefa`, `registrar_aacc`, `alterar_foto`, `solicitar_ficha_catalografica`)
+são validados antes de qualquer acesso ao SIGAA: recusam arquivos/pastas ocultos, `.env*`,
+chaves e credenciais, pastas do sistema e a pasta do próprio sigaa-mcp; o token fica amarrado
+ao SHA-256 do arquivo (se ele mudar depois da prévia, a confirmação é recusada). Com
+`SIGAA_UPLOAD_DIRS`, só são aceitos arquivos dessas pastas.
+
+Ações com efeito irreversível têm aviso destacado na prévia (ex.: `emitir_quitacao` exige
+também `confirmar_encerramento_vinculo=true`; `responder_questionario` consome uma tentativa).
+
+## O que é coberto e o que fica de fora
+
+**Coberto:** praticamente todas as consultas do portal do discente (turma virtual completa,
+notas, frequência, documentos com código de verificação, matrícula, calendário, AACC,
+biblioteca, caixa postal, fóruns, pesquisa, extensão, monitoria, ações associadas, bolsas,
+RU, estágio, diploma, mobilidade, ouvidoria, dossiê, consultas gerais) e as escritas
+decididas em 15/12/2026: tarefas, fóruns, caixa postal, questionários, enquetes, grupo e
+perfil da turma, avaliação institucional, atividades de campo, AACC, serviços da biblioteca,
+foto do perfil e aviso de ausência do professor.
+
+**Fora do escopo** (o MCP só consulta; nunca envia): matrícula (regular, férias, suplementar,
+extraordinária, plano de matrículas), trancamento, solicitações oficiais (turma
+específica/de férias, reposição de avaliação, validação de documentos para diploma),
+inscrições em extensão, monitoria, mobilidade e estágio (e pré-cadastro), bolsas e RU
+(Cadastro Único, solicitação/renovação de bolsa, desbloqueio do RU, declaração de bolsista),
+envio de relatórios de IC e trabalhos do CIC, dados pessoais e senha, envio para
+ouvidoria/coordenação/CAENE, participação em comunidades, compra de créditos do RU e
+assinaturas de documentos (termo de autorização, SIPAC).
+
+O status de cada funcionalidade do portal, com caminho no menu e notas técnicas, está em
+[docs/inventario-sigaa.md](docs/inventario-sigaa.md).
 
 ## Instalação
 
@@ -259,13 +307,11 @@ ChatGPT, SDKs...): [docs/clientes.md](docs/clientes.md).
 | `SIGAA_UPLOAD_MAX` | `52428800` | Tamanho máximo (bytes) de um arquivo enviado |
 | `SIGAA_CONFIRMACAO_VALIDADE` | `600` | Validade (s) do `token_confirmacao` devolvido na prévia de uma escrita |
 | `SIGAA_TIMEOUT_ESCRITA` / `SIGAA_TIMEOUT_UPLOAD` | `90` / `120` | Timeout (s) dos envios de escrita / com arquivo (as consultas usam 30 s) |
+| `SIGAA_TIMEOUT_INDICES` | `90` | Timeout (s) da página de índices acadêmicos (o SIGAA leva 10-20 s para gerá-la) |
+| `SIGAA_CHARSET` | `iso-8859-1` | Charset dos formulários enviados (o SIGAA da UNIR decodifica os POSTs em ISO-8859-1) |
 
-**Escritas** (enviar tarefa, registrar AACC, postar em fórum, mensagem, voto, renovação,
-questionário, avaliação institucional, foto, grupo/perfil da turma, biblioteca...):
-a primeira chamada só devolve uma **prévia** com `token_confirmacao`; a ação só acontece numa
-segunda chamada com `confirmar=true` e esse token (uso único, válido por 10 min e amarrado aos
-mesmos parâmetros). Se o SIGAA não responder durante o envio, a resposta traz
-`resultado_incerto: true`: **não repita**, confira primeiro com a consulta indicada.
+O fluxo de escrita (prévia, token, resultado incerto) está em
+[Ações de escrita: como funcionam](#ações-de-escrita-como-funcionam).
 
 ## Exemplos de uso
 
@@ -273,6 +319,8 @@ mesmos parâmetros). Se o SIGAA não responder durante o envio, a resposta traz
 - "Quantas faltas eu tenho em Transmissão de Dados? Estou em risco de reprovar por falta?"
 - "Quais atividades eu tenho para entregar essa semana?"
 - "Resuma os materiais da turma de Processamento de Imagens."
+- "Quanto falta de AACC e de disciplinas obrigatórias para eu me formar?"
+- "Renove meus livros da biblioteca." (a IA mostra a prévia e pede sua confirmação)
 
 ## Desenvolvimento
 
@@ -300,6 +348,8 @@ uv run --env-file .env sigaa-debug menu DIN00059 "Frequência"
 - [Usando com qualquer IA (guia de clientes)](docs/clientes.md)
 - [Arquitetura](docs/arquitetura.md)
 - [Mapeamento do SIGAA da UNIR](docs/mapeamento-sigaa.md) — páginas, formulários e seletores
+- [Inventário de funcionalidades](docs/inventario-sigaa.md) — tudo o que o portal do discente oferece e o status no MCP
+- [docs/features/](docs/features/) — mapeamento de cada funcionalidade e o que ficou sem validação real
 - [Segurança e LGPD](docs/seguranca-lgpd.md)
 - [Roadmap](docs/roadmap.md)
 - [CLAUDE.md](CLAUDE.md) — boas práticas de código e regras para contribuir

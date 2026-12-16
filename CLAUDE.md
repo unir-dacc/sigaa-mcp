@@ -39,8 +39,8 @@ menu lateral completo, `turma_virtual(codigo, nome, periodo)`, `TURMAS_ANTERIORE
 Antes de concluir uma tarefa:
 - `uv run ruff check . && uv run ruff format --check . && uv run pytest` precisam passar;
 - se existir `.env`, rode também `uv run --env-file .env pytest -m e2e`;
-- atualize `README.md` (checklist de funcionalidades), `docs/mapeamento-sigaa.md` (páginas e
-  seletores novos) e `docs/roadmap.md`.
+- atualize `README.md` (tabela de ferramentas da área), `docs/inventario-sigaa.md` (status),
+  `docs/mapeamento-sigaa.md` (índice de páginas) e `docs/roadmap.md`.
 
 ## Fluxo para uma nova funcionalidade
 
@@ -53,7 +53,7 @@ Antes de concluir uma tarefa:
 4. Escreva o parser (função pura) e o teste unitário, reaproveitando os helpers do núcleo.
 5. Escreva a navegação com o `Navegador` e o teste de integração (`FakeSigaa`).
 6. Exponha a ferramenta com `@ferramenta` e escreva o teste e2e.
-7. Marque o item no checklist do README.
+7. Acrescente a ferramenta à tabela da área no README e marque o item no inventário.
 
 ## Como adicionar uma feature (padrão obrigatório)
 
