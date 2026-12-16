@@ -22,6 +22,11 @@ Matrícula", "Visualizar Solicitações Enviadas" (consulta do módulo `solicita
 confere o texto do link encontrado: tem de começar com "Emitir Comprovante"/"Ver Comprovante"
 e não conter solicitar/realizar/cancelar/excluir/remover/confirmar (`conferir_link`).
 
+As solicitações em si (turma específica, de férias e de pós-graduação) existem desde
+16/12/2026 como **escritas com prévia + confirmação** em outro módulo (`solicitar_turma`,
+`cancelar_solicitacao_turma`: [solicitar_turmas.md](solicitar_turmas.md)); este módulo de
+consulta continua sem clicar nesses itens.
+
 ## Menu
 
 Submenus `<li><a href="#">Seção</a><ul>...</ul></li>` do menu Ensino. "Emitir Comprovante de

@@ -24,6 +24,11 @@ do mural, Assinar Termo, Gerir Aditivo, Pendência de Preenchimento/Validação 
 Renovar/Rescindir. `ACOES_PROIBIDAS` recusa esses rótulos; o teste de integração falha se o
 POST de inscrição aparecer.
 
+Desde 16/12/2026 o pré-cadastro existe como **escrita com prévia + confirmação** em outro
+módulo (`pre_cadastrar_estagio`: [pre_cadastro_estagio.md](pre_cadastro_estagio.md)). A
+inscrição em processo seletivo do mural, assinaturas, aditivos e rescisão continuam fora do
+escopo; este módulo de consulta continua sem clicar em nenhum desses itens.
+
 ## Menu (portal beta)
 
 ```

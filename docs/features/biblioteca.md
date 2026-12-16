@@ -31,6 +31,12 @@ renovação/quitação/reserva:
   **Solicitar Nova Reserva**, **Agendamento de Empréstimo**, Cadastrar Interesse (DSI),
   Ficha Catalográfica, Empréstimo entre Bibliotecas, Solicitar Compra de Livros.
 
+Todas essas ações existem, desde 15/12/2026, como **escritas com prévia + confirmação** em
+outros módulos: cadastro, reservas, agendamento e quitação (esta com segundo confirmador) em
+[biblioteca_conta.md](biblioteca_conta.md); DSI, ficha catalográfica, empréstimo entre
+bibliotecas e compra de livros em [biblioteca_solicitacoes.md](biblioteca_solicitacoes.md).
+Este módulo só faz a renovação.
+
 ## Menu Biblioteca no portal
 
 Todos são `<a href="#" onclick="jsfcljs(document.getElementById('form'), {...}, '')">` do
@@ -38,27 +44,27 @@ Todos são `<a href="#" onclick="jsfcljs(document.getElementById('form'), {...},
 
 ```
 Biblioteca
-├─ Cadastrar para Utilizar os Serviços da Biblioteca      ⛔
+├─ Cadastrar para Utilizar os Serviços da Biblioteca      ⛔ aqui (cadastrar_biblioteca)
 ├─ Pesquisar Material no Acervo                            → pesquisar_acervo
 ├─ Pesquisar Artigo no Acervo
 ├─ Empréstimos
 │  ├─ Visualizar Empréstimos Ativos                       → emprestimos_ativos
 │  ├─ Renovar Meus Empréstimos                            → renovar_emprestimos
 │  ├─ Meu Histórico de Empréstimos                        → historico_emprestimos
-│  └─ Agendamento de Empréstimo                           ⛔ (escrita futura)
+│  └─ Agendamento de Empréstimo                           ⛔ aqui (escrita em outro módulo)
 ├─ Disseminação Seletiva da Informação
-│  └─ Cadastrar Interesse                                 ⛔ (escrita futura)
-├─ Verificar minha Situação / Emitir Documento de Quitação ⛔
+│  └─ Cadastrar Interesse                                 ⛔ aqui (escrita em outro módulo)
+├─ Verificar minha Situação / Emitir Documento de Quitação ⛔ aqui (situacao_biblioteca, emitir_quitacao)
 ├─ Informações ao Usuário
 │  ├─ Visualizar meus Vínculos no Sistema
 │  └─ Visualizar as Políticas de Empréstimo
 ├─ Reservas de Materiais
 │  ├─ Visualizar Minhas Reservas
-│  └─ Solicitar Nova Reserva                              ⛔ (escrita futura)
+│  └─ Solicitar Nova Reserva                              ⛔ aqui (escrita em outro módulo)
 ├─ Serviços ao Usuário
 │  ├─ Serviços Diretos
-│  │  ├─ Ficha Catalográfica                              ⛔ (escrita futura)
-│  │  └─ Solicitar Empréstimo entre Bibliotecas           ⛔ (escrita futura)
+│  │  ├─ Ficha Catalográfica                              ⛔ aqui (escrita em outro módulo)
+│  │  └─ Solicitar Empréstimo entre Bibliotecas           ⛔ aqui (escrita em outro módulo)
 │  └─ Serviços Agendados                                  (sem itens nesta conta)
 ├─ Biblioteca Digital           GET https://sistemas.unir.br/autenticador-colecoes
 ├─ Repositório Institucional    jsfcljs → site externo
@@ -180,10 +186,12 @@ Biblioteca
   Reservado, Fora de Empréstimo, Danificado, Perdido, Restauração, BAIXADO. Status
   "CONSULTA LOCAL"/coleção "Consulta Local" = só consulta (`consulta_local`).
 
-## Ações de escrita para uma onda futura (só entrada; nada foi clicado)
+## Ações de escrita: levantamento inicial (histórico)
 
-O usuário colocou no escopo futuro: cadastro nos serviços, reservas, agendamento, DSI, ficha
-catalográfica, empréstimo entre bibliotecas, compra de livros e documento de quitação. O que
+Levantamento feito antes da onda de escritas de 15/12/2026, que implementou essas ações em
+[biblioteca_conta.md](biblioteca_conta.md) e [biblioteca_solicitacoes.md](biblioteca_solicitacoes.md)
+(o mapeamento atualizado está lá). Cadastro, reservas, agendamento, DSI, ficha catalográfica,
+empréstimo entre bibliotecas, compra de livros e documento de quitação. O que
 se sabe **sem clicar** (menu do portal + inventário):
 
 | Função | Entrada | O que já se sabe | Cuidado |

@@ -30,6 +30,12 @@ Desligamento, Alterar/Enviar/Remover Relatório. `ACOES_PROIBIDAS` recusa qualqu
 `link_icone`. Os ícones disponíveis numa linha aparecem só como informação
 (`acoes_no_sigaa`).
 
+Desde 16/12/2026, inscrever-se na seleção e aceitar/recusar a convocação existem como
+**escritas com prévia + confirmação** em outro módulo (`inscrever_selecao_monitoria`,
+`responder_convocacao_monitoria`: [inscricao_monitoria.md](inscricao_monitoria.md)). Dados
+bancários, frequência e relatórios continuam fora do escopo; este módulo de consulta continua
+sem clicar em nenhum desses itens.
+
 ## Menu (portal beta)
 
 ```

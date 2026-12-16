@@ -14,11 +14,18 @@ v4.19.16, portal do discente (graduação), fora do período de matrícula (2026
 | `plano_matriculas(atualizar=False)` | `SOMENTE_LEITURA` | ... > Meu Plano de Matrículas |
 | `turmas_proximo_semestre(componente=None, atualizar=False)` | `SOMENTE_LEITURA` | Ensino > Consultar Turmas do Próx. Semestre |
 
-**Fora do escopo:** "Realizar Matrícula" (regular, férias, suplementar, extraordinária,
-flexibilização de pré-requisito), confirmar/solicitar e editar o plano. O módulo só abre os
-itens de `ITENS` e recusa qualquer texto começado por Realizar/Confirmar/Solicitar/Cancelar/
-Trancar/Excluir/Alterar (`_conferir_item_leitura`); os testes de integração e o e2e conferem
-que nenhum desses itens é clicado.
+**Nunca clicar (neste módulo):** "Realizar Matrícula" (regular, férias, suplementar,
+extraordinária, flexibilização de pré-requisito), confirmar/solicitar e editar o plano. O
+módulo só abre os itens de `ITENS` e recusa qualquer texto começado por Realizar/Confirmar/
+Solicitar/Cancelar/Trancar/Excluir/Alterar (`_conferir_item_leitura`); os testes de
+integração e o e2e conferem que nenhum desses itens é clicado.
+
+**Escrita em outros módulos (decisão de 16/12/2026):** a matrícula on-line (regular,
+suplementar e extraordinárias) é feita por `realizar_matricula`
+([matricula_online.md](matricula_online.md)) e a edição do plano por `adicionar_ao_plano`/
+`remover_do_plano` ([plano_matriculas_escrita.md](plano_matriculas_escrita.md)), sempre com
+prévia + `token_confirmacao`. Matrícula em turma de férias e com flexibilização de
+pré-requisito continuam só consulta.
 
 ## Menu
 

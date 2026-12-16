@@ -15,38 +15,52 @@ de cada página está em [`docs/features/`](features/).
 **Tipo**: consulta · documento (HTML de impressão ou PDF com código de verificação) ·
 download (binário) · escrita (altera dados no SIGAA).
 
-**Status MCP**: ✅ existe (com o nome da ferramenta) · ✍️ escrita existente, sempre com prévia
-+ `token_confirmacao` + `confirmar=true` · ⬜ ainda não implementado · ⛔ fora do escopo
-(escrita sensível/irreversível que o MCP não faz) · — não se aplica.
-
-> **Decisão de escopo (15/12/2026):** passaram a ser ações de escrita com prévia + confirmação:
-> postar em fóruns (turma e curso), responder questionários, votar em enquetes, alterar nome do
-> grupo, Gerenciar Perfil, preencher Avaliação Institucional, inscrição em Atividades de Campo,
-> serviços da biblioteca (cadastro, reservas, agendamento, DSI, ficha catalográfica,
-> empréstimo entre bibliotecas, compra de livros, documento de quitação), alterar foto e
-> avisar ausência do professor (além de enviar tarefa, registrar AACC, renovar empréstimos e
-> enviar mensagem na caixa postal). Os demais ⛔ continuam fora do escopo.
->
-> **Decisão de escopo (16/12/2026):** as solicitações do menu Ensino também passaram a ser
-> escritas com prévia + confirmação, entre elas: solicitar reposição de avaliação, solicitar
-> validação de documentos para registro de diploma e assinar o termo de autorização de
-> produção acadêmica.
->
-> **Decisão de escopo (16/12/2026):** também passaram a ser escrita com prévia + confirmação as
-> inscrições em ações de extensão, em seleção de monitoria (e aceitar/recusar a convocação),
-> em editais de mobilidade e o pré-cadastro de estágio.
->
-> **Decisão de escopo (16/12/2026):** também passaram a ser escritas com prévia + confirmação
-> as solicitações da assistência estudantil: aderir ao Cadastro Único, solicitar/renovar bolsa
-> auxílio, solicitar desbloqueio do RU, assinar a declaração de bolsista e registrar interesse
-> em oportunidade de bolsa (`features/bolsas_escrita.py`). Compra de créditos do RU continua ⛔.
+**Status MCP**: ✅ existe (com o nome da ferramenta; inclui downloads e as leituras que mudam
+estado de forma idempotente, `ler_mensagem` e `ler_pergunta_coordenacao`) · ✍️ escrita
+existente, sempre com prévia + `token_confirmacao` + `confirmar=true` · ⬜ ainda não
+implementado · ⛔ fora do escopo (o MCP não faz) · — não se aplica.
 
 **Prioridade**: 1 = básico, comum a todo SIGAA e a qualquer estudante · 2 = útil e frequente ·
 3 = específico · 4 = nichado.
 
-**Validação real**: várias ferramentas só foram vistas no estado vazio da conta usada, e
-nenhuma escrita além de `enviar_tarefa` foi executada no SIGAA real. O que ficou sem validação
-está na seção "Sem validação real" de cada `docs/features/<nome>.md` e resumido no
+## Decisões de escopo
+
+- **15/12/2026**: passaram a ser escritas com prévia + confirmação, além de enviar tarefa,
+  registrar AACC, renovar empréstimos e enviar mensagem na caixa postal: postar em fóruns
+  (turma e curso), responder questionários, votar em enquetes, alterar nome do grupo,
+  Gerenciar Perfil, preencher a Avaliação Institucional, inscrição em Atividades de Campo,
+  serviços da biblioteca (cadastro, reservas, agendamento, DSI, ficha catalográfica,
+  empréstimo entre bibliotecas, compra de livros e documento de quitação), alterar foto e
+  avisar ausência do professor.
+- **16/12/2026**: também passaram a ser escritas com prévia + confirmação:
+  - **Ensino**: matrícula on-line (regular, suplementar e extraordinárias; férias e
+    flexibilização de pré-requisito continuam **só consulta**), plano de matrículas,
+    solicitação de turma específica/de férias/de pós-graduação, trancamento parcial e geral
+    (este com segundo confirmador) e cancelamento, reposição de avaliação, validação de
+    documentos para o registro do diploma e termo de autorização de produção acadêmica;
+  - **Inscrições**: seleção de monitoria (e aceitar/recusar a convocação), editais de
+    mobilidade e pré-cadastro de estágio; a inscrição em ações de extensão existe, mas na UNIR
+    redireciona para o gov.br, então a ferramenta só consulta e explica;
+  - **Assistência estudantil**: aderir ao Cadastro Único, solicitar/renovar bolsa auxílio,
+    desbloqueio do RU, assinar a declaração/termo de bolsista e registrar interesse em bolsa;
+  - **Pesquisa**: relatórios de IC, trabalho completo do CIC e justificativa de ausência;
+  - **Comunicação**: pergunta e esclarecimento à coordenação e esclarecimento à Ouvidoria
+    (nova manifestação: na UNIR redireciona ao Fala.BR, então a ferramenta devolve o link).
+- **Continuam ⛔**: alterar dados pessoais e senha, senha de acesso por celular, compra de
+  créditos do RU, dados bancários da monitoria, CAENE, Psicologia, mesário voluntário,
+  comprovação de vacinação, auxílio financeiro/assinaturas no SIPAC, participação em
+  comunidades virtuais, matrícula de férias e com flexibilização, inscrição em processo
+  seletivo do mural de estágio, relatórios de extensão e de monitoria, treinamento CAPES e
+  mensagem ao grupo da turma.
+
+Ações acadêmicas oficiais só são confirmadas pelo próprio estudante, depois de ler a prévia;
+o e2e nunca confirma escritas, e a execução real depende de autorização explícita do usuário
+para aquela ação.
+
+**Validação real**: várias ferramentas só foram vistas no estado vazio da conta usada, e só
+`enviar_tarefa` e `enviar_mensagem` foram executadas no SIGAA real (com autorização do
+usuário); as demais escritas foram validadas no real só até a prévia. O que ficou sem
+validação está na seção "Sem validação real" de cada `docs/features/<nome>.md` e resumido no
 [roadmap](roadmap.md#pendente).
 
 ## Observações gerais de navegação (valem para todas as áreas)
@@ -283,9 +297,9 @@ Itens que geram documento oficial com código de verificação (repetidos de out
 | Meus Planos de Trabalho (IC) | Pesquisa > Plano de Trabalho > Meus Planos | Planos agrupados por orientador + detalhe | consulta | ✅ `meus_planos_ic` | 3 | GET `/sigaa/pesquisa/planoTrabalho/wizard.do?dispatch=listarPorDiscente` |
 | Consultar Projetos de Pesquisa | Pesquisa > Projeto de Pesquisa > Consultar Projetos | Busca | consulta | ✅ `projetos_pesquisa(meus=false)` | 4 | GET `/sigaa/pesquisa/projetoPesquisa/buscarProjetos.do?dispatch=consulta&popular=true` |
 | Relatórios de IC (Parciais/Finais): Consultar | Pesquisa > Relatórios de IC > ... > Consultar | Cota, Orientador, Submetido?, Parecer? | consulta | ✅ `relatorios_ic` | 4 | GET `relatorioBolsaFinal.do`/`relatorioBolsaParcial.do?dispatch=listarRelatorios`; parciais sem dados voltam ao portal com "Ops!" |
-| Relatórios de IC (Parciais/Finais): Enviar | Pesquisa > Relatórios de IC > ... > Enviar | Planos → formulário (textos com limite; final: tipo/progresso da pesquisa e ODS) → "Apenas Gravar (Rascunho)" ou "Gravar e Enviar" (ao orientador) | escrita | ✅ ✍️ `formulario_relatorio_ic`, `enviar_relatorio_ic` | 4 | GET `relatorioBolsa{Parcial,Final}.do?dispatch=listarPlanos` → `popularEnvio`; POST `dispatch=gravar`/`enviar` (modelado pelos JSPs públicos; conta sem plano em andamento: "Ops! Não foram encontrados planos...") |
-| CIC: Submeter Trabalho Completo | Pesquisa > Congresso de IC > Submeter Trabalho Completo | Planos → seta (abre o formulário preenchido com o relatório final) → vídeo MP4 → "Avançar >>" → termo de imagem → "Submeter Resumo" | escrita | ✅ ✍️ `formulario_trabalho_cic`, `submeter_trabalho_cic` | 4 | `/sigaa/pesquisa/congresso_iniciacao_cientifica/lista_plano_trabalho.jsf` (lista vista no real) → `submeter_trabalho_completo.jsf` → `view.jsf` (modelados pelos JSPs públicos) |
-| CIC: Justificar Ausência - Autor | Pesquisa > Congresso de IC > Justificar Ausência - Autor | Justificativa (até 1000) + arquivo → "Cadastrar" | escrita | ✅ ✍️ `justificar_ausencia_cic` | 4 | `/sigaa/pesquisa/justificativa_ausencia_cic/formDiscente.jsf`; fora do período: "Ops! Não é permitido realizar justificativa de ausência fora do período..." |
+| Relatórios de IC (Parciais/Finais): Enviar | Pesquisa > Relatórios de IC > ... > Enviar | Planos → formulário (textos com limite; final: tipo/progresso da pesquisa e ODS) → "Apenas Gravar (Rascunho)" ou "Gravar e Enviar" (ao orientador) | consulta / escrita | ✅ `formulario_relatorio_ic` / ✍️ `enviar_relatorio_ic` | 4 | GET `relatorioBolsa{Parcial,Final}.do?dispatch=listarPlanos` → `popularEnvio`; POST `dispatch=gravar`/`enviar` (modelado pelos JSPs públicos; conta sem plano em andamento: "Ops! Não foram encontrados planos...") |
+| CIC: Submeter Trabalho Completo | Pesquisa > Congresso de IC > Submeter Trabalho Completo | Planos → seta (abre o formulário preenchido com o relatório final) → vídeo MP4 → "Avançar >>" → termo de imagem → "Submeter Resumo" | consulta / escrita | ✅ `formulario_trabalho_cic` / ✍️ `submeter_trabalho_cic` | 4 | `/sigaa/pesquisa/congresso_iniciacao_cientifica/lista_plano_trabalho.jsf` (lista vista no real) → `submeter_trabalho_completo.jsf` → `view.jsf` (modelados pelos JSPs públicos) |
+| CIC: Justificar Ausência - Autor | Pesquisa > Congresso de IC > Justificar Ausência - Autor | Justificativa (até 1000) + arquivo → "Cadastrar" | escrita | ✍️ `justificar_ausencia_cic` | 4 | `/sigaa/pesquisa/justificativa_ausencia_cic/formDiscente.jsf`; fora do período: "Ops! Não é permitido realizar justificativa de ausência fora do período..." |
 
 ## Extensão
 
@@ -298,7 +312,7 @@ Itens que geram documento oficial com código de verificação (repetidos de out
 | Meus Relatórios | Extensão > Meus Relatórios | Ação, Data Envio, Parecer | consulta (+ escrita ⛔) | ✅ `relatorios_extensao` | 4 | `/sigaa/extensao/RelatorioBolsistaExtensao/lista.jsf`; Cadastrar/Editar/Enviar/Cancelar ⛔ |
 | Visualizar Resultados das Inscrições | Extensão > Visualizar Resultados das Inscrições | Resultado de seleções | consulta | ✅ `resultados_inscricoes_extensao` | 4 | Sem dados: "Ops! Você não participou de nenhum processo seletivo de extensão..." |
 | Cursos e eventos com inscrição aberta (lista pública) | (público) `/sigaa/public/extensao/paginaListaPeriodosInscricoesAtividadesPublico.jsf` | Título, Tipo, Inscrições até, Vagas | consulta | ✅ `acoes_com_inscricao_aberta` | 3 | GET sem formulário; cabeçalho em 2 linhas (Vagas com `colspan`) |
-| Inscrição On-line em Ações de Extensão | Extensão > Inscrição On-line | Lista de períodos abertos > Inscrever-se > formulário (instituição, arquivo, questionário) > Confirmar Inscrição | escrita | ✅ ✍️ `inscrever_acao_extensao` | 3 | Na UNIR (16/12/2026) o menu leva ao login **gov.br** da Área de Inscritos: a prévia explica e não gera token; taxa/termos ou campo desconhecido também impedem. [inscricao_extensao.md](features/inscricao_extensao.md) |
+| Inscrição On-line em Ações de Extensão | Extensão > Inscrição On-line | Lista de períodos abertos > Inscrever-se > formulário (instituição, arquivo, questionário) > Confirmar Inscrição | escrita | ✍️ `inscrever_acao_extensao` | 3 | Na UNIR (16/12/2026) o menu leva ao login **gov.br** da Área de Inscritos: a prévia explica e não gera token; taxa/termos ou campo desconhecido também impedem. [inscricao_extensao.md](features/inscricao_extensao.md) |
 
 ## Monitoria e Ações Associadas
 
@@ -310,7 +324,7 @@ Itens que geram documento oficial com código de verificação (repetidos de out
 | Consultar Projetos (Monitoria/ensino) | Monitoria > Consultar Projetos | Busca | consulta | ✅ `projetos_monitoria` | 4 | `/sigaa/monitoria/ProjetoMonitoria/consultar_projeto.jsf`; nenhum projeto da UNIR na data |
 | Visualizar Resultado da Seleção | Monitoria > Visualizar Resultado da Seleção | Resultado | consulta | ✅ `resultado_selecao_monitoria` | 4 | Sem dados: volta ao portal com alerta |
 | Inscrever-se em Seleção de Monitoria | Monitoria > Inscrever-se | Busca de oportunidades (tipo MONITORIA) > Inscrever-se neste projeto > Inscrever-se na Seleção | consulta + escrita | ✅ `selecoes_monitoria_abertas` / ✍️ `inscrever_selecao_monitoria` | 3 | `/sigaa/graduacao/agregador_bolsa/busca.jsf` > `monitoria/DiscenteMonitoria/inscricao_discente.jsf`; sem seleções na UNIR em 16/12/2026. [inscricao_monitoria.md](features/inscricao_monitoria.md) |
-| Aceitar ou Recusar Monitoria | Monitoria > Meus Projetos > ícone (só convocados) | Aceitar SIM/NÃO + justificativa | escrita | ✅ ✍️ `responder_convocacao_monitoria` | 3 | `aceitar_recusar_monitoria.jsp`; dados bancários fora do escopo |
+| Aceitar ou Recusar Monitoria | Monitoria > Meus Projetos > ícone (só convocados) | Aceitar SIM/NÃO + justificativa | escrita | ✍️ `responder_convocacao_monitoria` | 3 | `aceitar_recusar_monitoria.jsp`; dados bancários fora do escopo |
 | Ações Associadas: Consultar | Ações Associadas > Consultar Ações Associadas | Busca | consulta | ✅ `acoes_associadas` | 4 | `/sigaa/projetos/ProjetoBase/lista.jsf` |
 | Ações Associadas: Meus Planos de Trabalho | Ações Associadas > Meus Planos de Trabalho | Ação, Vínculo, Início, Fim, Situação | consulta | ✅ `planos_acoes_associadas` | 4 | `/sigaa/projetos/PlanoTrabalho/planos_discente.jsf` |
 | Ações Associadas: Certificados e Declarações | Ações Associadas > Certificados e Declaracões | Membro/Planos + Emitir | documento | ✅ `certificados_acoes_associadas`, `baixar_certificado_acao_associada` | 4 | `/sigaa/projetos/DeclaracaoCertificado/certificados_declaracoes_discente.jsf` |
@@ -355,14 +369,14 @@ Itens que geram documento oficial com código de verificação (repetidos de out
 | Funcionalidade | Caminho no menu | O que mostra/faz (estrutura) | Tipo | Status MCP | Prioridade | Notas técnicas |
 |---|---|---|---|:---:|:---:|---|
 | Caixa Postal (ler) | Ícone de envelope no cabeçalho / "Caixa Postal" na turma virtual | Entrada/Saída: Assunto, Remetente, Anexo, Data; 20 por página | consulta | ✅ `listar_mensagens`, `ler_mensagem` | 2 | GET `/sigaa/abrirCaixaPostal.jsf` → `/cxpostal/caixa_postal.jsf` (`table.rich-table`); `/cxpostal/ver_mensagem.jsf`; **abrir uma mensagem a marca como lida**; o remetente da lista é um login de 11 dígitos (não devolvido) |
-| Caixa Postal (enviar) | idem > Enviar Mensagem | Destinatários (autocomplete A4J), assunto, texto, cópia por e-mail | escrita | ✍️ `enviar_mensagem` (+ `buscar_destinatarios`, `perfil_usuario`) | 3 | `/cxpostal/envia_mensagem.jsf`; "Enviar" nunca clicado no real |
+| Caixa Postal (enviar) | idem > Enviar Mensagem | Destinatários (autocomplete A4J), assunto, texto, cópia por e-mail | escrita | ✍️ `enviar_mensagem` (+ `buscar_destinatarios`, `perfil_usuario`) | 3 | `/cxpostal/envia_mensagem.jsf`; **envio real validado** (autorizado, 15/12/2026) |
 | Fórum do curso (ler) | Portal > Fórum do curso / Outros > Coordenação de Curso > Fórum de Cursos | Tópicos ativos e mensagens | consulta | ✅ `forum_curso`, `ler_topico_curso` | 2 | `/sigaa/graduacao/ForumCurso/listar.jsf` → `mostrar.jsf`; o portal mostra os 6 últimos tópicos |
 | Fórum do curso (postar/responder) | idem > Cadastrar novo tópico | Postar | escrita | ✍️ `postar_topico_curso`, `responder_topico_curso` | 3 | `/sigaa/graduacao/ForumCurso/novo.jsf` |
-| Atendimento ao Aluno (perguntas à coordenação) | Outros > Coordenação de Curso > Atendimento ao Aluno | Perguntas anteriores e respostas + nova pergunta | consulta / escrita | ✅ `perguntas_coordenacao`, `ler_pergunta_coordenacao` / ✍️ `enviar_pergunta_coordenacao`, `responder_esclarecimento_coordenacao` | 3 | `/sigaa/geral/atendimento_aluno/form.jsf`; `form#novaPergunta` (título < 110 caracteres); "Enviar" nunca clicado no real; o SIGAA padrão não tem pedido de esclarecimento aqui |
+| Atendimento ao Aluno (perguntas à coordenação) | Outros > Coordenação de Curso > Atendimento ao Aluno | Perguntas anteriores e respostas + nova pergunta | consulta / escrita | ✅ `perguntas_coordenacao`, `ler_pergunta_coordenacao` (muda estado, idempotente) / ✍️ `enviar_pergunta_coordenacao`, `responder_esclarecimento_coordenacao` | 3 | `/sigaa/geral/atendimento_aluno/form.jsf`; resposta por GET AJAX `tela_aluno.jsf?id=N` (com vínculo de servidor, abrir grava "lida pelo atendente": por isso `ler_pergunta_coordenacao` não é consulta pura); `form#novaPergunta` (título < 110 caracteres); "Enviar" nunca clicado no real; o SIGAA padrão não tem pedido de esclarecimento aqui |
 | Saldo do Cartão do Restaurante | Outros > Saldo do Cartão do Restaurante | Saldo e extrato do cartão do RU | consulta | ✅ `saldo_restaurante` | 3 | GET `/sigaa/entrarSistema.do?sistema=sipac&url=restaurante/vendas/saldo_cartao.jsf?voltar=/sigaa/verPortalDiscente` → SIPAC v5.22.7; sem cartão: "Você não possui um cartão do restaurante." |
 | Dossiê Eletrônico do Aluno | Outros > Dossiê Eletrônico do Aluno | "Documentos Digitalizados do Discente" + Visualizar Arquivo | consulta + download | ✅ `documentos_dossie`, `baixar_documento_dossie` | 3 | `/sigaa/ensino/discente/lista_documentos.jsf` (form multipart nunca enviado); arquivo em `/sigaa/verArquivo?idArquivo=N&key=...` |
 | Minhas Comunidades / Buscar Comunidades Virtuais | Outros > Ambientes Virtuais | Comunidades associadas / busca (Nome, Tipo) | consulta | ✅ `minhas_comunidades`, `buscar_comunidades` | 4 | `/sigaa/cv/visualizar_comunidades.jsf`, `/sigaa/cv/buscar_comunidade.jsf`; botões "Participar"/"Solicitar participação"/"Inativar" ⛔ |
-| Acompanhar Manifestações (Ouvidoria) | Outros > Ouvidoria > Acompanhar Manifestações | Manifestações + detalhes/resposta + responder esclarecimento | consulta / escrita | ✅ `manifestacoes_ouvidoria`, `ler_manifestacao` / ✍️ `responder_esclarecimento_ouvidoria` | 4 | `/sigaa/ouvidoria/Manifestacao/discente/acompanhar.jsf`; ícone `email_go.png` → `responder_esclarecimento.jsp` (modelado pelo JSP; conta sem manifestações) |
+| Acompanhar Manifestações (Ouvidoria) | Outros > Ouvidoria > Acompanhar Manifestações | Manifestações + detalhes/resposta + responder esclarecimento | consulta / escrita | ✅ `manifestacoes_ouvidoria`, `ler_manifestacao` / ✍️ `responder_esclarecimento_ouvidoria` | 4 | `/sigaa/ouvidoria/Manifestacao/discente/acompanhar.jsf` (com dados: `table.listagem` aninhada por grupo, linhas de `th`); ícone `email_go.png` → `responder_esclarecimento.jsp` (modelado pelo JSP; conta sem manifestações) |
 | Consultar Processos do Aluno | Outros > Consultar Processos do Aluno | Processos protocolados | consulta | ✅ `processos_aluno` | 4 | Sem dados: "Ops! Não existe nenhum processo..." |
 | Consultar Defesas de Pós-graduação | Outros > Produções Intelectuais > Consultar Defesas | Busca de bancas | consulta | ✅ `defesas_pos_graduacao` | 4 | `/sigaa/stricto/banca_pos/consulta_defesas.jsf` (checkbox por filtro) |
 | Acervo dos Docentes | Outros > Produções Intelectuais > Acervo dos Docentes | — | consulta | ✅ `acervo_docentes` | 4 | Hoje responde "Comportamento Inesperado!" (erro do próprio SIGAA); a ferramenta explica isso |
@@ -377,47 +391,48 @@ Itens que geram documento oficial com código de verificação (repetidos de out
 
 ## Resumo
 
-Contagem das 156 linhas das tabelas acima (cada linha = uma funcionalidade ou grupo;
-linhas mistas, como "✅ consulta / ✍️ escrita", contam nos dois status; a tabela Documentos
-repete alguns itens de outras áreas).
+Contagem das 167 linhas das tabelas acima pela coluna "Status MCP" (cada linha = uma
+funcionalidade ou grupo; linhas mistas, como "✅ consulta / ✍️ escrita", contam nos dois
+status; a tabela Documentos repete alguns itens de outras áreas). Ações ⛔ citadas só nas
+notas técnicas de uma linha (ex.: dados bancários da monitoria) não entram na contagem.
 
 | Status | Linhas |
 |---|---:|
-| ✅ existe (consulta/download) | 127 |
-| ✍️ escrita existente | 25 |
+| ✅ existe (consulta/download) | 143 |
+| ✍️ escrita existente | 48 |
 | ⬜ não implementado | 0 |
-| ⛔ fora do escopo | 17 |
+| ⛔ fora do escopo | 5 |
 | — não se aplica | 1 |
 
-## Fila de implementação
+No código: **209 ferramentas** (137 de consulta, 18 de download local ou leitura que muda
+estado de forma idempotente e 54 de escrita), listadas por área no
+[README](../README.md#ferramentas).
 
-### Concluído
+## Módulos
 
-Todos os módulos da fila original foram implementados (`src/sigaa_mcp/features/<nome>.py`,
-com `docs/features/<nome>.md`):
+Todos os itens do inventário estão implementados em `src/sigaa_mcp/features/<nome>.py`, com o
+mapeamento em `docs/features/<nome>.md` (índice em
+[mapeamento-sigaa.md](mapeamento-sigaa.md#índice-das-demais-páginas)):
 
-- **Prioridade 1**: `tarefas`, `noticias`, `materiais`, `documentos`, `calendario`,
-  `turmas_anteriores`, `aacc` (consultar e registrar), `plano_curso`, `integralizacao`.
-- **Prioridade 2**: `caixa_postal` (ler e enviar), `foruns` (turma e curso, ler e postar),
-  `questionarios` (questionários e enquetes, inclusive responder/votar), `notas_turma`,
-  programa do componente (em `plano_curso`), `matricula` (inclui turmas do próximo semestre),
-  `consultas_gerais`, `biblioteca` (empréstimos, renovação e acervo).
-- **Prioridade 3**: `materiais_extras`, `participantes`, `grupo_perfil_turma`,
-  `biblioteca_conta`, `biblioteca_solicitacoes`, `solicitacoes_academicas`, `bolsas`,
-  `pesquisa_ic`, `extensao`, `monitoria`, `estagio`, `atendimento_coordenacao`,
-  `restaurante`, `dossie`.
-- **Prioridade 4**: `estatisticas_turma`, `avaliacao_institucional`, `atividades_campo`,
-  `ausencia_professor`, `foto_perfil`, `diploma`, `acoes_associadas`, `mobilidade`,
-  `comunidades`, `ouvidoria`, `buscas_institucionais`, `links_externos`,
-  `comunicacao_escrita` (pergunta à coordenação, manifestação e esclarecimentos à Ouvidoria;
-  16/12/2026).
-- **Últimos itens**: `biblioteca_artigos` (Pesquisar Artigo no Acervo, prioridade 3) e
-  `comprovantes_solicitacoes` (comprovantes de turma específica/férias e de matrícula em turma
-  de pós-graduação, prioridade 4; só a página de impressão, nunca "Solicitar").
-- **Escritas de Ensino (decisão de 16/12/2026)**: `solicitar_turmas` (turma específica, de
-  férias e de pós-graduação) e `trancamento` (parcial, suplementar e geral, com cancelamento).
+- **Consulta (por prioridade)**: 1 — `tarefas`, `noticias`, `materiais`, `documentos`,
+  `calendario`, `turmas_anteriores`, `aacc`, `plano_curso`, `integralizacao`; 2 —
+  `caixa_postal`, `foruns`, `questionarios`, `notas_turma`, `matricula`, `consultas_gerais`,
+  `biblioteca`; 3 — `materiais_extras`, `participantes`, `grupo_perfil_turma`,
+  `biblioteca_conta`, `biblioteca_solicitacoes`, `biblioteca_artigos`,
+  `solicitacoes_academicas`, `bolsas`, `pesquisa_ic`, `extensao`, `monitoria`, `estagio`,
+  `atendimento_coordenacao`, `restaurante`, `dossie`; 4 — `estatisticas_turma`,
+  `avaliacao_institucional`, `atividades_campo`, `ausencia_professor`, `foto_perfil`,
+  `diploma`, `acoes_associadas`, `mobilidade`, `comunidades`, `ouvidoria`,
+  `buscas_institucionais`, `links_externos`, `comprovantes_solicitacoes`.
+- **Escrita (decisão de 15/12/2026)**, dentro dos próprios módulos: `tarefas`, `aacc`,
+  `caixa_postal`, `foruns`, `questionarios`, `grupo_perfil_turma`, `avaliacao_institucional`,
+  `atividades_campo`, `ausencia_professor`, `foto_perfil`, `biblioteca`, `biblioteca_conta`,
+  `biblioteca_solicitacoes`.
+- **Escrita (decisões de 16/12/2026)**, em módulos próprios: `matricula_online`,
+  `plano_matriculas_escrita`, `solicitar_turmas`, `trancamento`, `reposicao_avaliacao`,
+  `validacao_diploma`, `termo_autorizacao`, `inscricao_extensao`, `inscricao_monitoria`,
+  `inscricao_mobilidade`, `pre_cadastro_estagio`, `bolsas_escrita`, `pesquisa_ic_escrita`,
+  `comunicacao_escrita`.
 
-### Pendente
-
-1. **Validação real** das telas vistas só vazias ou modeladas e das escritas nunca
-   executadas: veja [roadmap.md](roadmap.md#pendente).
+Pendências (validação real das telas vistas só vazias ou modeladas e das escritas nunca
+executadas): [roadmap.md](roadmap.md#pendente).

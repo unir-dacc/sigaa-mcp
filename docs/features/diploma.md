@@ -23,6 +23,12 @@ Acadêmicas, os ícones "Assinar Termo de Autorização" (`check.png`) e "Altera
 Autorização" (`alterar.gif`). O download só aceita o ícone "Visualizar"; links com
 "assinar/alterar/solicitar/cadastrar/excluir/remover" são recusados.
 
+Desde 16/12/2026, solicitar a validação de documentos e assinar o termo de autorização
+existem como **escritas com prévia + confirmação** em outros módulos
+([validacao_diploma.md](validacao_diploma.md), [termo_autorizacao.md](termo_autorizacao.md));
+este módulo de consulta continua sem clicar nesses itens ("Alterar Termo" não é usado em
+nenhum módulo).
+
 ## Páginas (estado real visto)
 
 - **Impressão de Diploma Digital**: página interna, h2 "Portal do Discente > Registros de

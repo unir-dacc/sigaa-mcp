@@ -17,6 +17,10 @@ Mobilidade" (`_consultas_portal.link_na_secao`).
 O ícone "Realizar Inscrição" (`seta.gif`) de cada edital. O item de menu de mesmo nome só
 **abre a lista** de editais (nada é criado); apenas o formulário de busca é enviado.
 
+Desde 16/12/2026 a inscrição em edital existe como **escrita com prévia + confirmação** em
+outro módulo (`inscrever_edital_mobilidade`: [inscricao_mobilidade.md](inscricao_mobilidade.md));
+este módulo de consulta continua sem clicar no ícone.
+
 ## Páginas
 
 - **Lista de editais** (`/sigaa/relacoes_internacionais/edital_mobilidade/lista.jsf`, h2

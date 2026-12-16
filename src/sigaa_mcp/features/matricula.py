@@ -21,8 +21,10 @@ Mapeamento em ``docs/features/matricula.md``. Todas as páginas são abertas por
   Próx. Semestre": fora do período / sem dados, o SIGAA volta ao portal com
   ``#painel-mensagens .alert-danger`` ("Ops!" + ``ul > li``).
 
-Realizar/confirmar/solicitar matrícula está FORA DO ESCOPO: este módulo nunca clica nesses
-itens (``_conferir_item_leitura``).
+Este módulo é só de consulta: nunca clica em realizar/confirmar/solicitar matrícula
+(``_conferir_item_leitura``). Essas escritas ficam em ``features/matricula_online.py``
+(``realizar_matricula``) e ``features/plano_matriculas_escrita.py`` (``adicionar_ao_plano``/
+``remover_do_plano``), sempre com prévia + confirmação.
 """
 
 from __future__ import annotations

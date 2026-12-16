@@ -3,6 +3,28 @@
 Guia para agentes (Claude Code) e pessoas que contribuem com o **sigaa-mcp**: um servidor MCP
 que acessa o SIGAA da UNIR por scraping, em nome do próprio estudante (DACC/UNIR).
 
+## Escopo
+
+- **Consultas**: praticamente todo o portal do discente (lista por área no `README.md`).
+- **Escritas** (sempre prévia + `token_confirmacao` + `confirmar=true`, decididas pelo
+  mantenedor em 15 e 16/12/2026): turma virtual (tarefa, fóruns, questionários, enquetes,
+  grupo/perfil), AACC, avaliação institucional, atividades de campo, ausência do professor,
+  foto, biblioteca, caixa postal, matrícula on-line (regular/suplementar/extraordinárias;
+  férias e flexibilização só consulta), plano de matrículas, solicitação de turmas,
+  trancamento, reposição de avaliação, validação de documentos do diploma, termo de
+  autorização, inscrições (monitoria, mobilidade, pré-cadastro de estágio; extensão só
+  explica, pois a UNIR exige gov.br), bolsas e RU, relatórios/CIC de IC e comunicação com a
+  coordenação/Ouvidoria (na UNIR a nova manifestação é o Fala.BR: devolve o link).
+- **Fora do escopo** (não implemente sem nova decisão do mantenedor): dados pessoais e senha,
+  senha por celular, compra de créditos do RU, dados bancários da monitoria, CAENE,
+  Psicologia, mesário voluntário, vacinação, assinaturas do SIPAC, participação em
+  comunidades virtuais. A lista completa, com o status de cada item, está em
+  `docs/inventario-sigaa.md` ("Decisões de escopo").
+- **Ações acadêmicas oficiais** (matrícula, trancamento, solicitações, inscrições, bolsas...):
+  o e2e **nunca** confirma; a validação real depende de autorização explícita do usuário para
+  aquela ação. Na ferramenta, a docstring e o `aviso` da prévia devem deixar claro que só o
+  próprio estudante confirma, depois de ler a prévia.
+
 ## Comandos
 
 ```bash
@@ -297,6 +319,10 @@ modelos locais...), não só para o Claude:
 **Ferramentas MCP**
 - Consultas: `annotations=SOMENTE_LEITURA`. Downloads para o disco local: `DOWNLOAD_LOCAL`
   (salve com `downloads.salvar_sem_sobrescrever` em `downloads.pasta_destino(pasta, ...)`).
+  Leitura que muda um estado no SIGAA de forma idempotente (ex.: `ler_mensagem` marca como
+  lida; `ler_pergunta_coordenacao` pode marcar a pergunta como lida) também não é
+  `SOMENTE_LEITURA`: use `readOnlyHint=False, idempotentHint=True` (categoria
+  `DOWNLOAD_LOCAL` no teste de protocolo).
 - Docstring da ferramenta = descrição para o modelo: diga o que retorna e explique os
   argumentos.
 - Use `@ferramenta(...)`: erros viram `{"erro": "..."}` legível e nenhum stack trace vaza.
@@ -399,7 +425,17 @@ Regras obrigatórias:
   (`tests/e2e/conftest.py`: qualquer `Navegador.enviar` falha o teste);
 - **execução real (`confirmar=true` no SIGAA real) só com autorização explícita do usuário
   para aquela ação específica**, nunca por iniciativa do agente, nem para "testar". Agentes
-  validam no real apenas a prévia.
+  validam no real apenas a prévia;
+- **ações acadêmicas oficiais** (matrícula, plano, trancamento, solicitações, inscrições,
+  bolsas, termos/declarações): o e2e nunca confirma, e a validação real depende de
+  autorização explícita do usuário para aquela ação (a mesma regra vale para quem integra:
+  nada de "validar" uma matrícula ou um trancamento sem esse pedido);
+- confirmação extra para o irreversível: um segundo parâmetro booleano obrigatório além de
+  `confirmar` (ex.: `emitir_quitacao` com `confirmar_encerramento_vinculo`,
+  `trancamento_geral` com `confirmar_trancamento_geral`);
+- "Confirme Seus Dados": a senha vem do servidor (`SIGAA_SENHA`, nunca na prévia/log nem
+  pedida ao usuário); data de nascimento/CPF são parâmetros opcionais, usados só se a tela
+  pedir (reaproveite `foto_perfil.valores_confirmacao`).
 - Retornos em dataclasses → `to_dict`; campos vazios como `None`, não `"--"`.
 
 **Uso responsável do SIGAA**

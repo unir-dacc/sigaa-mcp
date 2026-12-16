@@ -19,6 +19,14 @@ Solicitação de Trancamento Geral, Solicitar Reposição de Avaliação, Tranca
 "Cancelar Solicitação" das listas. O módulo só conhece os 6 links abaixo e recusa qualquer
 texto com "solicitar/trancar/iniciar/cancelar/remover/excluir".
 
+Desde 16/12/2026 essas ações existem como **escritas com prévia + confirmação** em outros
+módulos: turma específica/de férias/de pós-graduação em
+[solicitar_turmas.md](solicitar_turmas.md), trancamento parcial/geral e cancelamento em
+[trancamento.md](trancamento.md), reposição de avaliação em
+[reposicao_avaliacao.md](reposicao_avaliacao.md); os comprovantes ficam em
+[comprovantes_solicitacoes.md](comprovantes_solicitacoes.md). Este módulo de consulta continua
+sem clicar nesses itens.
+
 ## Menu e tipos
 
 Os itens ficam em submenus `<li><a href="#">Seção</a><ul>...</ul></li>` do menu Ensino.

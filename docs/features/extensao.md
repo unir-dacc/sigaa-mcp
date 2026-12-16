@@ -27,6 +27,11 @@ Também **nunca** é aberta a tela "Visualizar" de participação como **públic
 ("Visualizar Dados do Participante"): ela mostra CPF, nome, nome social, data de nascimento,
 endereço completo, CEP, e-mail e celular do estudante. Não tem dado da ação nem a CH.
 
+A inscrição on-line existe desde 16/12/2026 como escrita com prévia + confirmação em outro
+módulo, `inscrever_acao_extensao` ([inscricao_extensao.md](inscricao_extensao.md)); na UNIR o
+menu leva ao login gov.br, então a ferramenta só explica (prévia sem token). Os relatórios de
+extensão continuam fora do escopo; este módulo de consulta continua sem clicar nesses itens.
+
 ## Menu
 
 `<li><a href="#">Extensão</a><ul>` no menu do portal, todos `jsfcljs` no `form#form`:

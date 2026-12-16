@@ -23,6 +23,12 @@ Relatórios Parciais/Finais > **Enviar** (`dispatch=listarPlanos`), Congresso de
 de "Meus Trabalhos". O módulo só conhece os links listados abaixo; o teste de integração
 falha se algum POST desses itens for feito.
 
+Desde 16/12/2026, enviar relatório, submeter trabalho completo ao CIC e justificar ausência
+existem como **escritas com prévia + confirmação** em outro módulo (`enviar_relatorio_ic`,
+`submeter_trabalho_cic`, `justificar_ausencia_cic`:
+[pesquisa_ic_escrita.md](pesquisa_ic_escrita.md)); "Editar Trabalho" continua fora do escopo.
+Este módulo de consulta continua sem clicar nesses itens.
+
 ## Menu (portal beta)
 
 Seção `Pesquisa`, com submenus `<li><a href="#">Submenu</a><ul>...</ul></li>`. Itens GET

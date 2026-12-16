@@ -156,8 +156,8 @@ portal ou do menu da turma, não por GET direto; "GET" indica acesso direto).
 | Área | Documento | Páginas |
 |---|---|---|
 | Caixa postal | [caixa_postal.md](features/caixa_postal.md) | GET `/sigaa/abrirCaixaPostal.jsf` → `/cxpostal/caixa_postal.jsf`, `/cxpostal/ver_mensagem.jsf`, `/cxpostal/envia_mensagem.jsf` |
-| Atendimento à coordenação | [atendimento_coordenacao.md](features/atendimento_coordenacao.md) | `/sigaa/geral/atendimento_aluno/form.jsf` |
-| Ouvidoria e processos | [ouvidoria.md](features/ouvidoria.md) | `/sigaa/ouvidoria/Manifestacao/discente/acompanhar.jsf` |
+| Atendimento à coordenação (consulta) | [atendimento_coordenacao.md](features/atendimento_coordenacao.md) | `/sigaa/geral/atendimento_aluno/form.jsf`, resposta por GET AJAX `/sigaa/geral/atendimento_aluno/tela_aluno.jsf?id=N` |
+| Ouvidoria e processos (consulta) | [ouvidoria.md](features/ouvidoria.md) | `/sigaa/ouvidoria/Manifestacao/discente/acompanhar.jsf` (tabela aninhada por grupo) |
 | Pergunta à coordenação, manifestação e esclarecimentos (escrita) | [comunicacao_escrita.md](features/comunicacao_escrita.md) | `/sigaa/geral/atendimento_aluno/form.jsf` (`form#novaPergunta`); Ouvidoria > Entrar em Contato = `redirectManual()` → Fala.BR (`sistema.ouvidorias.gov.br`); formulário interno `/sigaa/ouvidoria/Manifestacao/discente/form.jsf` e `/sigaa/ouvidoria/Esclarecimento/responder_esclarecimento.jsf` (pelos JSPs) |
 | Dossiê | [dossie.md](features/dossie.md) | `/sigaa/ensino/discente/lista_documentos.jsf`, arquivo em `/sigaa/verArquivo?idArquivo=N&key=...` |
 | Comunidades | [comunidades.md](features/comunidades.md) | `/sigaa/cv/visualizar_comunidades.jsf`, `/sigaa/cv/buscar_comunidade.jsf` |
@@ -187,7 +187,7 @@ portal ou do menu da turma, não por GET direto; "GET" indica acesso direto).
 ### Ainda não mapeado
 
 Todos os itens do inventário estão mapeados. As páginas com dados que só foram vistas vazias
-estão listadas no [roadmap](roadmap.md#e-consultas-vistas-só-no-estado-vazio-ou-modeladas).
+estão listadas no [roadmap](roadmap.md#b-consultas-vistas-só-no-estado-vazio-ou-modeladas).
 
 ## Convenções do núcleo
 
