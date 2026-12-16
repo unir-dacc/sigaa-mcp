@@ -5,7 +5,7 @@ Permite que assistentes de IA (Claude Desktop, Claude Code e outros clientes MCP
 nome do próprio estudante, informações acadêmicas como turmas, notas, frequência e o conteúdo da
 turma virtual.
 
-> Projeto de PIBIT — Departamento Acadêmico de Ciência da Computação (DACC/UNIR).
+> Projeto do Departamento Acadêmico de Ciência da Computação (DACC/UNIR).
 
 O SIGAA da UNIR não oferece API pública, então o acesso é feito por **scraping** da interface
 web, com as credenciais do próprio estudante. O servidor roda **localmente** na máquina do

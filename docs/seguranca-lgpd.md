@@ -35,5 +35,4 @@ documentação para usuários finais.
 - Limite de taxa (`SIGAA_INTERVALO`, padrão 1 s entre requisições) e cache (`SIGAA_CACHE_TTL`).
 - `User-Agent` identificando o projeto.
 - Sem varreduras em massa, sem acesso a dados de terceiros.
-- **Recomendado**: apresentar o projeto à DTI/UNIR e pedir ciência/autorização formal,
-  registrando isso no relatório do PIBIT.
+- **Recomendado**: apresentar o projeto à DTI/UNIR e pedir ciência/autorização formal.

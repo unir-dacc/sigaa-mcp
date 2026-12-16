@@ -1,8 +1,7 @@
 # CLAUDE.md
 
 Guia para agentes (Claude Code) e pessoas que contribuem com o **sigaa-mcp**: um servidor MCP
-que acessa o SIGAA da UNIR por scraping, em nome do próprio estudante. Projeto de PIBIT
-(DACC/UNIR).
+que acessa o SIGAA da UNIR por scraping, em nome do próprio estudante (DACC/UNIR).
 
 ## Comandos
 

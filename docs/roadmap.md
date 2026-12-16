@@ -28,7 +28,7 @@
 - [x] CI no GitHub Actions (lint + testes)
 - [ ] Publicação no PyPI (`uvx sigaa-mcp`)
 
-## Pesquisa (PIBIT)
+## Pesquisa
 
 - [ ] Avaliar com estudantes a utilidade das ferramentas
 - [ ] Comparar scraping vs. eventual API oficial da DTI
