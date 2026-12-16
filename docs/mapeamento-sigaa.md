@@ -128,6 +128,7 @@ portal ou do menu da turma, não por GET direto; "GET" indica acesso direto).
 | AACC | [aacc.md](features/aacc.md) | `/sigaa/graduacao/registro_atividade_autonoma/lista.jsf`, `.../form.jsf` (multipart) |
 | Matrícula (consulta) | [matricula.md](features/matricula.md) | `/sigaa/graduacao/matricula/comprovante_solicitacoes.jsf`, `/sigaa/relatorioProcessamento?idTurma=N`, `/sigaa/graduacao/matricula/turmas_analisadas.jsf`, `/sigaa/graduacao/matricula/plano_matricula/` |
 | Solicitações acadêmicas | [solicitacoes_academicas.md](features/solicitacoes_academicas.md) | `/sigaa/graduacao/solicitacao_ensino_individual/lista.jsf` e as listas de trancamento/reposição |
+| Comprovantes de solicitações | [comprovantes_solicitacoes.md](features/comprovantes_solicitacoes.md) | Itens "Emitir Comprovante de Solicitações" (turma específica/férias) e "Ver Comprovante de Solicitação de Matrícula" (pós-graduação); sem dados, voltam ao portal com a mensagem |
 | Consultas gerais | [consultas_gerais.md](features/consultas_gerais.md) | `/sigaa/geral/componente_curricular/busca_geral.jsf`, `/sigaa/graduacao/componente_graduacao/view.jsf`, `/sigaa/graduacao/componente_programa/programa_relatorio.jsf`, `/sigaa/ensino/turma/busca_turma.jsf`, `/sigaa/geral/curso/busca_geral.jsf`, `/sigaa/geral/unidade/busca_geral.jsf` |
 | Avaliação institucional | [avaliacao_institucional.md](features/avaliacao_institucional.md) | `/sigaa/avaliacao/calendario/lista.jsf`, `lista_anterior.jsf`, `/sigaa/avaliacao/discente.jsf`, `/sigaa/avaliacao/view_discente.jsf` |
 | Atividades de campo | [atividades_campo.md](features/atividades_campo.md) | `/sigaa/ensino/inscricao_atividade_campo/filtro_atividade.jsf` |
@@ -139,6 +140,7 @@ portal ou do menu da turma, não por GET direto; "GET" indica acesso direto).
 | Área | Documento | Páginas |
 |---|---|---|
 | Empréstimos, renovação, acervo | [biblioteca.md](features/biblioteca.md) | `/sigaa/biblioteca/circulacao/visualizaMeusEmprestimos.jsf`, `renovaMeusEmprestimos.jsf`, `emiteHistoricoEmprestimos.jsf`, `/sigaa/biblioteca/processos_tecnicos/pesquisas_acervo/pesquisa_interna/buscaInternaAcervo.jsf` |
+| Pesquisar artigo no acervo | [biblioteca_artigos.md](features/biblioteca_artigos.md) | `/sigaa/biblioteca/processos_tecnicos/pesquisas_acervo/pesquisa_interna/buscaInternaAcervoArtigos.jsf` (busca + "Mostrar Detalhes" A4J) |
 | Situação, reservas, agendamento, políticas, vínculos, cadastro, quitação | [biblioteca_conta.md](features/biblioteca_conta.md) | `/sigaa/biblioteca/circulacao/verificaSituacaoUsuarioBiblioteca.jsf`, `paginaMostraInformacoesPoliticasEmprestimos.jsf`, `paginaMostraInforamacoesVinculosUsuario.jsf` |
 | DSI, ficha catalográfica, empréstimo entre bibliotecas, compra de livros | [biblioteca_solicitacoes.md](features/biblioteca_solicitacoes.md) | `/sigaa/biblioteca/disseminacao_seletiva_informacao/listaMeuPerfilDeInteresse.jsf`, `/sigaa/biblioteca/informacao_referencia/solicitacao_emprestimo/minhasSolicitacoes.jsf`; compras no SIPAC via GET `/sigaa/entrarSistema.do?sistema=sipac&...&url=listaReqBiblioteca.do%3Facao=474` (e `manipulaReqBiblioteca.do%3Facao=480`) |
 
@@ -170,9 +172,7 @@ portal ou do menu da turma, não por GET direto; "GET" indica acesso direto).
 
 ### Ainda não mapeado
 
-Só o que continua pendente no [inventário](inventario-sigaa.md#pendente): Pesquisar Artigo no
-Acervo (`form#formBuscaInternaArtigos`) e os comprovantes de solicitações (turma
-específica/férias e turma de pós-graduação). As páginas com dados que só foram vistas vazias
+Todos os itens do inventário estão mapeados. As páginas com dados que só foram vistas vazias
 estão listadas no [roadmap](roadmap.md#e-consultas-vistas-só-no-estado-vazio-ou-modeladas).
 
 ## Convenções do núcleo

@@ -4,7 +4,7 @@ Levantamento feito em **15/12/2026** navegando por todos os menus do portal do d
 com uma conta de estudante de graduação. Versão: **SIGAA v4.19.16** (rodapé "SigBoss1 -
 v4.19.16"), portal **beta** (`/sigaa/portais/discente/beta/discente.jsf`). Stack: JSF 1.2 +
 RichFaces 3.3.3, Prototype.js. Status atualizado conforme as ferramentas existentes no código
-(160 ferramentas; lista por área no [README](../README.md#ferramentas)). O mapeamento detalhado
+(164 ferramentas; lista por área no [README](../README.md#ferramentas)). O mapeamento detalhado
 de cada página está em [`docs/features/`](features/).
 
 > Nenhum dado pessoal foi registrado aqui: só a **estrutura** (campos, colunas, mensagens).
@@ -160,9 +160,9 @@ presente no HTML, mesmo recolhido). Todas as páginas abaixo são POST JSF no `f
 | Trancar / Iniciar Trancamento Geral | Ensino > Trancamento ... | Solicitação de trancamento | escrita | ⛔ | — | |
 | Visualizar Solicitações de Turma Específica / de Férias | ... > Visualizar Solicitações Enviadas | Andamento | consulta | ✅ `andamento_solicitacoes` | 4 | Link escolhido dentro do `li` da seção (texto duplicado) |
 | Solicitar Turma Específica / de Férias | idem | Solicitação | escrita | ⛔ | — | |
-| Emitir Comprovante de Solicitações (Turma Específica / Férias) | idem | Comprovante | documento | ⬜ | 4 | Hoje está na lista de "nunca clicar" de `solicitacoes_academicas` (não foi aberto) |
+| Emitir Comprovante de Solicitações (Turma Específica / Férias) | idem | Comprovante | documento | ✅ `comprovante_solicitacoes_turmas`, `baixar_comprovante_solicitacoes` | 4 | Link escolhido dentro do `li` da seção (texto duplicado); sem dados volta ao portal: "Ops! O Discente não possui nenhuma solicitação de Específica pendente." (com dados: modelado) |
 | Solicitar Matrícula em Turma de Pós-graduação | Ensino > Solicitar Matrícula em Turma de Pós-graduação | Solicitação | escrita | ⛔ | — | |
-| Ver Comprovante (Turma de Pós-graduação) | idem | Comprovante | documento | ⬜ | 4 | Sem dados volta ao portal |
+| Ver Comprovante (Turma de Pós-graduação) | idem | Comprovante | documento | ✅ `comprovante_solicitacao_pos_graduacao`, `baixar_comprovante_solicitacoes` | 4 | Sem dados volta ao portal com `div.alert-warning` "Você ainda não solicitou matrícula no semestre AAAA.P" (com dados: modelado) |
 | Matrícula On-Line (regular, férias, suplementar, extraordinária, flexibilização) | Ensino > Matrícula On-Line > Realizar ... | Matrícula | escrita | ⛔ | — | |
 | Avaliação Institucional: Preencher (+ atalho) | Ensino > Avaliação Institucional > Preencher | Lista → questionário (Salvar/Finalizar) | consulta / escrita | ✅ `formulario_avaliacao_institucional` / ✍️ `preencher_avaliacao_institucional` | 4 | `/sigaa/avaliacao/calendario/lista.jsf` → `/sigaa/avaliacao/discente.jsf`; fora do período o `tbody` vem vazio **sem mensagem** |
 | Avaliação Institucional: Rever a Avaliação Anterior | idem > Rever... | Lista + respostas dadas | consulta | ✅ `rever_avaliacao_anterior` | 4 | `lista_anterior.jsf` → `/sigaa/avaliacao/view_discente.jsf` (campos `disabled`) |
@@ -252,7 +252,7 @@ Itens que geram documento oficial com código de verificação (repetidos de out
 | Ficha Catalográfica | Serviços ao Usuário > Serviços Diretos > Ficha Catalográfica | Solicitações + formulário multipart | consulta / escrita | ✅ `minhas_fichas_catalograficas` / ✍️ `solicitar_ficha_catalografica` | 4 | Upload do trabalho (restrito por `uploads.py`) |
 | Empréstimo entre Bibliotecas | Serviços ao Usuário > Serviços Diretos > Solicitar Empréstimo entre Bibliotecas | Solicitações + busca no acervo → "Selecionar" | consulta / escrita | ✅ `emprestimos_entre_bibliotecas` / ✍️ `solicitar_emprestimo_entre_bibliotecas` | 4 | `.../informacao_referencia/solicitacao_emprestimo/minhasSolicitacoes.jsf` |
 | Compras de Livro (solicitar e acompanhar) | Biblioteca > Compras de Livro | Requisições no SIPAC + "Cadastrar Nova Requisição" | consulta / escrita | ✅ `solicitacoes_compra_livros` / ✍️ `solicitar_compra_livro` | 4 | GET `/sigaa/entrarSistema.do?sistema=sipac&vinculoDiscente=true&...&url=listaReqBiblioteca.do%3Facao=474` (lista) e `manipulaReqBiblioteca.do%3Facao=480` (acompanhar) → SIPAC |
-| Pesquisar Artigo no Acervo | Biblioteca > Pesquisar Artigo no Acervo | Busca (Título, Autor, Palavra-Chave) | consulta | ⬜ | 3 | `form#formBuscaInternaArtigos` |
+| Pesquisar Artigo no Acervo | Biblioteca > Pesquisar Artigo no Acervo | Busca (Título, Autor, Palavra-Chave) → Autor, Título, Palavras-chave + "Mostrar Detalhes" (A4J: periódico, volume, páginas, situação) | consulta | ✅ `pesquisar_artigos` | 3 | `form#formBuscaInternaArtigos` (`.../pesquisa_interna/buscaInternaAcervoArtigos.jsf`); sem resultado: "Ops! Não foram encontrados resultados..."; corta em 300 resultados |
 | Biblioteca Digital / Repositório Institucional | Biblioteca > ... | Links externos | link externo | ✅ `links_uteis` | 4 | Biblioteca Digital: `sistemas.unir.br/autenticador-colecoes`; Repositório: `jsfcljs` cujo POST responde **302** para `http://www.ri.unir.br` (URL não está no HTML; devolvida como "conhecida") |
 | Treinamento CAPES | Biblioteca > ... | Inscrição | escrita | ⛔ | — | |
 
@@ -357,9 +357,9 @@ repete alguns itens de outras áreas).
 
 | Status | Linhas |
 |---|---:|
-| ✅ existe (consulta/download) | 123 |
+| ✅ existe (consulta/download) | 126 |
 | ✍️ escrita existente | 22 |
-| ⬜ não implementado | 3 |
+| ⬜ não implementado | 0 |
 | ⛔ fora do escopo | 18 |
 | — não se aplica | 1 |
 
@@ -383,13 +383,11 @@ com `docs/features/<nome>.md`):
 - **Prioridade 4**: `estatisticas_turma`, `avaliacao_institucional`, `atividades_campo`,
   `ausencia_professor`, `foto_perfil`, `diploma`, `acoes_associadas`, `mobilidade`,
   `comunidades`, `ouvidoria`, `buscas_institucionais`, `links_externos`.
+- **Últimos itens**: `biblioteca_artigos` (Pesquisar Artigo no Acervo, prioridade 3) e
+  `comprovantes_solicitacoes` (comprovantes de turma específica/férias e de matrícula em turma
+  de pós-graduação, prioridade 4; só a página de impressão, nunca "Solicitar").
 
 ### Pendente
 
-1. **Pesquisar Artigo no Acervo** (biblioteca, prioridade 3): `form#formBuscaInternaArtigos`
-   (Título, Autor, Palavra-Chave); pode reaproveitar `features/biblioteca.py`.
-2. **Comprovantes de solicitações** (prioridade 4): "Emitir Comprovante de Solicitações"
-   (turma específica/férias) e "Ver Comprovante" de matrícula em turma de pós-graduação;
-   abrir só a página de impressão, sem tocar em "Solicitar".
-3. **Validação real** das telas vistas só vazias ou modeladas e das escritas nunca
+1. **Validação real** das telas vistas só vazias ou modeladas e das escritas nunca
    executadas: veja [roadmap.md](roadmap.md#pendente).
