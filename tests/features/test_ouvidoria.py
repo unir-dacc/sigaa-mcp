@@ -1,6 +1,8 @@
 """Ouvidoria (manifestações) e processos do aluno: parsers (HTML sintético) e fluxo no
-FakeSigaa. As páginas vazias seguem o HTML real; as listas com dados e o detalhe seguem o
-padrão ``table.listagem``/``table.visualizacao`` do SIGAA (não vistos com dados)."""
+FakeSigaa. As páginas vazias seguem o HTML real; a lista de manifestações com dados segue o
+JSP público ``ouvidoria/Manifestacao/discente/acompanhar.jsp`` (tabelas aninhadas, linhas
+de ``th``, botão-imagem de visualizar); processos e detalhe seguem o padrão
+``table.listagem``/``table.visualizacao`` do SIGAA (não vistos com dados)."""
 
 import json
 
@@ -56,7 +58,77 @@ def _icones(i: int) -> str:
     return f"<td>{responder}</td><td>{ver}</td>"
 
 
+def _visualizar(jid: str) -> str:
+    """``h:commandButton image="/img/view.gif"`` do JSP (botão-imagem do ``formBusca``)."""
+    return (
+        f'<input type="image" id="formBusca:{jid}" name="formBusca:{jid}" '
+        'src="/sigaa/img/view.gif" title="Visualizar Detalhes da Manifestação"/>'
+    )
+
+
+def _esclarecimento(i: int) -> str:
+    return link(
+        "formBusca",
+        f"j_id_jsp_5_{i}1",
+        '<img src="/sigaa/img/email_go.png"/>',
+        f"'idManifestacao':'{i}'",
+        title="Responder Pedido de Esclarecimento",
+    )
+
+
+_CAB_JSP = """<thead><tr><th style="text-align: center;">Data de Cadastro</th>
+<th style="padding-right: 10%; text-align: right;">Número/Ano</th><th>Status</th>
+<th>Categoria do Solicitante</th><th>Título</th><th></th><th></th><th></th></tr></thead>"""
+
+
+def _linha_jsp(i: int, data: str, numero: str, status: str, cat: str, titulo: str, escl: str):
+    cor = "linhaPar" if i % 2 else "linhaImpar"
+    return f"""<tr class="{cor}"><th style="text-align: center;">{data}</th>
+<th style="padding-right: 10%; text-align: right;">{numero}</th>
+<th style="text-align: left;"><p style='color:#00AA00; font-weight: bold;'>
+{status}</th><th style="text-align: left;">{cat}</th><th style="text-align: left;">{titulo}</th>
+<th>{_visualizar(f"j_id_jsp_5_{i}0")}</th><th>{escl}</th><th></th></tr>"""
+
+
+#: Estrutura do JSP: tabela externa com o caption, grupo "Minhas Manifestações(n)" e a
+#: tabela de dados aninhada (linhas de ``th``); depois o grupo de cópias.
 COM_DADOS = _manifestacoes(
+    3,
+    f"""<tr><td colspan="7" class="subFormulario" style="text-align: center;">Minhas
+Manifestações(2)</td></tr>
+<tr><td><table class="listagem" width="100%" cellpadding="3px">{_CAB_JSP}<tbody>
+{_linha_jsp(1, "01/03/2030 10:00", "12/2030", "RESPONDIDA", "Discente", "Sala sem ventilação", "")}
+{
+        _linha_jsp(
+            2,
+            "05/04/2030 08:30",
+            "34/2030",
+            "ESPERANDO ESCLARECIMENTO",
+            "Discente",
+            "Bebedouro quebrado",
+            _esclarecimento(2),
+        )
+    }
+</tbody></table></td></tr>
+<tr><td colspan="8" class="subFormulario" style="text-align: center;">Manifestações Copiadas
+Para Mim(1)</td></tr>
+<tr><td><table class="listagem" width="100%" cellpadding="3px">{_CAB_JSP}<tbody>
+{
+        _linha_jsp(
+            3,
+            "07/05/2030 09:00",
+            "56/2030",
+            "EM ANÁLISE",
+            "<i>Manifestação Sigilosa</i>",
+            "Iluminação do estacionamento",
+            "",
+        )
+    }
+</tbody></table></td></tr>""",
+)
+
+#: Variante sem aninhamento e com ``td`` (formato suposto antes do JSP): continua aceita.
+COM_DADOS_TD = _manifestacoes(
     2,
     f"""<thead><tr><th>Número/Ano</th><th>Data de Cadastro</th><th>Categoria do Assunto</th>
 <th>Assunto</th><th>Status</th><th></th><th></th></tr></thead><tbody>
@@ -106,14 +178,53 @@ def test_parse_manifestacoes_vazio_real():
     )
 
 
-def test_parse_manifestacoes_com_dados():
+def test_parse_manifestacoes_jsp_tabela_aninhada_com_th():
+    """Regressão: a lista real tem a tabela de dados DENTRO da externa e células ``th``; antes
+    voltava lista vazia + uma "mensagem" com o texto da tabela inteira."""
     mans, msgs = ouvidoria.parse_manifestacoes(COM_DADOS)
+    assert msgs == []
+    assert [(m.protocolo, m.assunto, m.data, m.situacao, m.grupo) for m in mans] == [
+        (
+            "12/2030",
+            "Sala sem ventilação",
+            "01/03/2030 10:00",
+            "RESPONDIDA",
+            "Minhas Manifestações",
+        ),
+        (
+            "34/2030",
+            "Bebedouro quebrado",
+            "05/04/2030 08:30",
+            "ESPERANDO ESCLARECIMENTO",
+            "Minhas Manifestações",
+        ),
+        (
+            "56/2030",
+            "Iluminação do estacionamento",
+            "07/05/2030 09:00",
+            "EM ANÁLISE",
+            "Manifestações Copiadas Para Mim",
+        ),
+    ]
+    assert mans[0].campos == {
+        "Data de Cadastro": "01/03/2030 10:00",
+        "Número/Ano": "12/2030",
+        "Status": "RESPONDIDA",
+        "Categoria do Solicitante": "Discente",
+        "Título": "Sala sem ventilação",
+    }
+    assert mans[2].campos["Categoria do Solicitante"] == "Manifestação Sigilosa"
+
+
+def test_parse_manifestacoes_formato_td_sem_aninhamento():
+    mans, msgs = ouvidoria.parse_manifestacoes(COM_DADOS_TD)
     assert msgs == []
     assert [(m.protocolo, m.assunto, m.data, m.situacao) for m in mans] == [
         ("12/2030", "Sala sem ventilação", "01/03/2030", "RESPONDIDA"),
         ("34/2030", "Bebedouro quebrado", "05/04/2030", "EM ANÁLISE"),
     ]
     assert mans[0].campos["Categoria do Assunto"] == "Ensino"
+    assert mans[0].grupo is None
 
 
 def test_parse_processos_ops_sem_matricula():
@@ -160,7 +271,12 @@ def _fake(manifestacoes: str = COM_DADOS) -> FakeSigaa:
                 "Acompanhar Manifestações": manifestacoes,
                 "Consultar Processos do Aluno": PROCESSOS_OPS,
             },
-            {(ACOMPANHAR, "formBusca:j_id_jsp_5_10"): DETALHE},
+            {
+                # botão-imagem do JSP (``name.x``/``name.y``) e link ``jsfcljs`` (formato td)
+                (ACOMPANHAR, "formBusca:j_id_jsp_5_10.x"): DETALHE,
+                (ACOMPANHAR, "formBusca:j_id_jsp_5_20.x"): DETALHE,
+                (ACOMPANHAR, "formBusca:j_id_jsp_5_10"): DETALHE,
+            },
         )
     )
 
@@ -168,13 +284,29 @@ def _fake(manifestacoes: str = COM_DADOS) -> FakeSigaa:
 async def test_listar_manifestacoes_total_do_caption():
     c = make_client(_fake())
     r = await ouvidoria.listar_manifestacoes(c)
-    assert r["total"] == 2 and len(r["manifestacoes"]) == 2
+    assert r["total"] == 3 and len(r["manifestacoes"]) == 3
+    assert r["mensagens"] == [] and "ler_manifestacao" in r["observacao"]
     json.dumps(r)
     await c.aclose()
 
 
 async def test_ler_manifestacao_clica_so_no_visualizar():
     fake = _fake()
+    c = make_client(fake)
+    r = await ouvidoria.ler(c, "12/2030")
+    assert r["resposta"] == "O reparo foi agendado."
+    path, dados = fake.posts[-1]
+    assert path == ACOMPANHAR
+    assert dados["formBusca:j_id_jsp_5_10.x"] == "1" and "formBusca:j_id_jsp_5_10.y" in dados
+    # linha com "Responder Pedido de Esclarecimento": só o botão de visualizar é acionado
+    await ouvidoria.ler(c, "Bebedouro")
+    assert "formBusca:j_id_jsp_5_20.x" in fake.posts[-1][1]
+    assert not any("formBusca:j_id_jsp_5_21" in d for _, d in fake.posts)
+    await c.aclose()
+
+
+async def test_ler_manifestacao_formato_td_com_link():
+    fake = _fake(COM_DADOS_TD)
     c = make_client(fake)
     r = await ouvidoria.ler(c, "12/2030")
     assert r["resposta"] == "O reparo foi agendado."
@@ -218,7 +350,8 @@ async def test_listar_processos_volta_ao_portal():
 async def test_ferramentas(monkeypatch):
     monkeypatch.setattr(app, "_client", make_client(_fake()))
     app.invalidar_cache("ouvidoria:")
-    assert (await ouvidoria.manifestacoes_ouvidoria())["total"] == 2
+    r = await ouvidoria.manifestacoes_ouvidoria()
+    assert r["total"] == 3 and r["manifestacoes"][2]["grupo"] == "Manifestações Copiadas Para Mim"
     assert (await ouvidoria.ler_manifestacao("Sala"))["protocolo"] == "12/2030"
     assert (await ouvidoria.processos_aluno())["processos"] == []
     assert "erro" in await ouvidoria.ler_manifestacao("inexistente")

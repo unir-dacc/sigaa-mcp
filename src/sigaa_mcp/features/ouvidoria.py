@@ -3,15 +3,18 @@
 Origem: portal do discente > Outros (mapeamento em ``docs/features/ouvidoria.md``):
 
 * Ouvidoria > "Acompanhar Manifestações" (``/sigaa/ouvidoria/Manifestacao/discente/
-  acompanhar.jsf``): ``table.listagem`` "Manifestações Encontradas(n)" com o ícone
-  "Visualizar Detalhes da Manifestação" (lido por ``ler_manifestacao``) e o ícone
-  "Responder Pedido de Esclarecimento" (escrita: nunca acionado);
+  acompanhar.jsf``): ``table.listagem`` "Manifestações Encontradas(n)" com uma
+  ``table.listagem`` aninhada por grupo ("Minhas Manifestações", "Manifestações Copiadas Para
+  Mim"), linhas de dados feitas de ``th``, o botão-imagem "Visualizar Detalhes da
+  Manifestação" (lido por ``ler_manifestacao``) e o ícone "Responder Pedido de
+  Esclarecimento" (nunca acionado aqui; veja ``comunicacao_escrita``);
 * "Consultar Processos do Aluno": sem processos, o SIGAA volta ao portal com "Ops! Não existe
   nenhum processo cujo identificador é sua matricula. Matricula: ..." (a matrícula é
   removida da mensagem).
 
-Somente leitura: abrir uma manifestação nem cadastrar uma nova ("Entrar em Contato") estão
-fora do escopo. Dados pessoais (manifestante, CPF, e-mail, telefone) não são devolvidos.
+Somente leitura. Abrir uma manifestação ("Entrar em Contato") e responder pedidos de
+esclarecimento ficam em ``features/comunicacao_escrita.py`` (ações de escrita com prévia e
+confirmação). Dados pessoais (manifestante, CPF, e-mail, telefone) não são devolvidos.
 """
 
 from __future__ import annotations
@@ -39,6 +42,8 @@ class Manifestacao:
     assunto: str | None = None
     data: str | None = None
     situacao: str | None = None
+    #: grupo da lista: "Minhas Manifestações" ou "Manifestações Copiadas Para Mim".
+    grupo: str | None = None
     campos: dict[str, str] = field(default_factory=dict)
 
 
@@ -89,7 +94,9 @@ def _linhas_manifestacoes(html: str) -> tuple[list[tuple[Manifestacao, Any]], li
         if msgs:
             return [], msgs
         raise SigaaError("Página de manifestações sem lista (o layout do SIGAA mudou?).")
-    linhas, vazias = _outros.linhas_listagem(soup)
+    # tabelas aninhadas com linhas de ``th`` (acompanhar.jsp): com ``linhas_listagem`` a
+    # tabela interna inteira virava uma "mensagem" e a lista saía vazia.
+    linhas, vazias = _outros.linhas_listagem_aninhada(soup)
     out = []
     for ln in linhas:
         c = ln.campos
@@ -98,6 +105,7 @@ def _linhas_manifestacoes(html: str) -> tuple[list[tuple[Manifestacao, Any]], li
             assunto=_outros.atalho(c, *_ASSUNTO),
             data=_outros.atalho(c, *_DATA),
             situacao=_outros.atalho(c, *_SITUACAO),
+            grupo=ln.grupo,
             campos=c,
         )
         out.append((m, ln.tr))
@@ -105,7 +113,8 @@ def _linhas_manifestacoes(html: str) -> tuple[list[tuple[Manifestacao, Any]], li
 
 
 def parse_manifestacoes(html: str) -> tuple[list[Manifestacao], list[str]]:
-    """Manifestações da lista "Manifestações Encontradas(n)" e mensagens do SIGAA."""
+    """Manifestações da lista "Manifestações Encontradas(n)" (tabelas aninhadas por grupo,
+    células ``th``) e mensagens do SIGAA."""
     linhas, msgs = _linhas_manifestacoes(html)
     return [m for m, _ in linhas], msgs
 
@@ -157,7 +166,7 @@ def parse_detalhe_manifestacao(html: str) -> DetalheManifestacao:
         assunto=_outros.atalho(campos, *_ASSUNTO),
         situacao=_outros.atalho(campos, *_SITUACAO),
         manifestacao=_outros.atalho(campos, r"^manifestacao$", r"^mensagem", r"^texto", r"^descri"),
-        resposta=_outros.atalho(campos, r"^resposta", r"^parecer", r"^despacho"),
+        resposta=_outros.atalho(campos, r"^resposta$", r"^resposta", r"^parecer", r"^despacho"),
         campos=campos,
         mensagens=msgs,
     )
@@ -229,9 +238,12 @@ async def listar_processos(client: SigaaClient) -> dict[str, Any]:
 @ferramenta(SOMENTE_LEITURA)
 async def manifestacoes_ouvidoria(atualizar: bool = False) -> Any:
     """Manifestações do estudante à Ouvidoria (Outros > Ouvidoria > Acompanhar
-    Manifestações): protocolo, assunto, data e situação de cada uma, com todas as colunas
-    em 'campos'. Lista vazia + mensagens = nenhuma manifestação. Não cadastra nem responde
-    nada; para ver detalhes e resposta use ler_manifestacao.
+    Manifestações): protocolo (Número/Ano), título (em 'assunto'), data de cadastro,
+    situação e grupo ("Minhas Manifestações" ou "Manifestações Copiadas Para Mim") de cada
+    uma, com todas as colunas em 'campos'. Lista vazia + mensagens = nenhuma manifestação.
+    Só consulta: para ver detalhes e resposta use ler_manifestacao; para abrir manifestação
+    ou responder pedido de esclarecimento, abrir_manifestacao_ouvidoria e
+    responder_esclarecimento_ouvidoria.
 
     Args:
         atualizar: ignora o cache e busca de novo no SIGAA.
@@ -247,7 +259,8 @@ async def manifestacoes_ouvidoria(atualizar: bool = False) -> Any:
 async def ler_manifestacao(protocolo: str, atualizar: bool = False) -> Any:
     """Detalhes e resposta de uma manifestação à Ouvidoria (ícone "Visualizar Detalhes da
     Manifestação"): protocolo, assunto, situação, texto da manifestação, resposta e os demais
-    campos exibidos (sem dados pessoais). Não responde pedidos de esclarecimento.
+    campos exibidos (sem dados pessoais). Só consulta; para responder pedido de
+    esclarecimento use responder_esclarecimento_ouvidoria.
 
     Args:
         protocolo: protocolo/número como aparece em manifestacoes_ouvidoria, um trecho único
