@@ -6,13 +6,39 @@ import sys
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-# Núcleo; features novas são verificadas nos próprios testes (tests/features/).
-FERRAMENTAS = {
+#: TODAS as ferramentas, por categoria de anotação. Ferramenta nova => acrescente aqui.
+SOMENTE_LEITURA = {
     "listar_turmas",
     "consultar_notas",
     "consultar_frequencia",
     "turma_virtual",
     "atividades_pendentes",
+    "listar_turmas_anteriores",
+    "turma_virtual_anterior",
+    "listar_noticias",
+    "noticias_recentes",
+    "listar_tarefas",
+    "listar_materiais",
+    "indices_academicos",
+    "calendario_academico",
+}
+DOWNLOAD_LOCAL = {
+    "baixar_material",
+    "baixar_historico",
+    "baixar_atestado_matricula",
+    "baixar_declaracao_vinculo",
+}
+ESCRITA = {"enviar_tarefa"}
+FERRAMENTAS = SOMENTE_LEITURA | DOWNLOAD_LOCAL | ESCRITA
+#: Ferramentas por turma que aceitam ``periodo`` (turmas de semestres anteriores).
+COM_PERIODO = {
+    "consultar_frequencia",
+    "turma_virtual",
+    "listar_tarefas",
+    "listar_materiais",
+    "baixar_material",
+    "listar_noticias",
+    "turma_virtual_anterior",
 }
 
 
@@ -22,19 +48,37 @@ def _params() -> StdioServerParameters:
     return StdioServerParameters(command=sys.executable, args=["-m", "sigaa_mcp.server"], env=env)
 
 
-async def test_servidor_lista_ferramentas_somente_leitura():
+def _checar_ferramentas(tools: dict) -> None:
+    """Conjunto exato de ferramentas e anotações coerentes com a categoria."""
+    assert set(tools) == FERRAMENTAS, set(tools) ^ FERRAMENTAS
+    for t in tools.values():
+        a = t.annotations
+        assert a is not None, f"{t.name} sem annotations"
+        assert t.description, f"{t.name} sem descrição"
+        assert a.open_world_hint is True, t.name
+        if t.name in SOMENTE_LEITURA:
+            assert a.read_only_hint is True, t.name
+            assert "confirmar" not in t.input_schema["properties"], t.name
+        elif t.name in DOWNLOAD_LOCAL:
+            assert (a.read_only_hint, a.destructive_hint, a.idempotent_hint) == (
+                False,
+                False,
+                True,
+            ), t.name
+        else:  # escrita no SIGAA => não idempotente e com confirmação obrigatória
+            assert (a.read_only_hint, a.idempotent_hint) == (False, False), t.name
+            props = t.input_schema["properties"]
+            assert props["confirmar"]["default"] is False, t.name
+        if t.name in COM_PERIODO:
+            assert "periodo" in t.input_schema["properties"], t.name
+            assert "periodo" not in t.input_schema.get("required", []), t.name
+
+
+async def test_servidor_lista_ferramentas_e_anotacoes():
     async with stdio_client(_params()) as (r, w), ClientSession(r, w) as s:
         await s.initialize()
         tools = {t.name: t for t in (await s.list_tools()).tools}
-        assert FERRAMENTAS <= set(tools)
-        for nome in FERRAMENTAS:
-            assert tools[nome].annotations.read_only_hint is True
-        for t in tools.values():
-            assert t.annotations is not None, f"{t.name} sem annotations"
-            assert t.description, f"{t.name} sem descrição"
-            # escrita no SIGAA (não idempotente) => confirmação obrigatória
-            if not t.annotations.read_only_hint and not t.annotations.idempotent_hint:
-                assert "confirmar" in t.input_schema["properties"], t.name
+        _checar_ferramentas(tools)
 
 
 async def test_sem_credenciais_retorna_erro_amigavel():
@@ -42,6 +86,18 @@ async def test_sem_credenciais_retorna_erro_amigavel():
         await s.initialize()
         res = await s.call_tool("listar_turmas", {})
         assert "SIGAA_USUARIO" in res.content[0].text
+        # erros esperados viram {"erro": ...} legível em qualquer ferramenta, sem stack trace
+        chamadas = {
+            "turma_virtual": {"turma": "X", "periodo": "2025.1"},
+            "baixar_historico": {},
+            "listar_turmas_anteriores": {},
+            "enviar_tarefa": {"turma": "X", "tarefa": "Y", "arquivo": __file__},
+            "calendario_academico": {"periodo": "ontem"},
+        }
+        for nome, args in chamadas.items():
+            res = await s.call_tool(nome, args)
+            texto = "".join(c.text for c in res.content)
+            assert '"erro"' in texto and "Traceback" not in texto, (nome, texto)
 
 
 async def test_transporte_http_lista_ferramentas():
@@ -73,8 +129,10 @@ async def test_transporte_http_lista_ferramentas():
                     await asyncio.sleep(0.1)
         async with streamable_http_client(url) as streams, ClientSession(*streams[:2]) as s:
             await s.initialize()
-            tools = {t.name for t in (await s.list_tools()).tools}
-            assert FERRAMENTAS <= tools
+            tools = {t.name: t for t in (await s.list_tools()).tools}
+            _checar_ferramentas(tools)
+            res = await s.call_tool("listar_turmas", {})
+            assert "SIGAA_USUARIO" in res.content[0].text
     finally:
         proc.terminate()
         await asyncio.wait_for(proc.wait(), timeout=10)
