@@ -4,7 +4,7 @@ Levantamento feito em **15/12/2026** navegando por todos os menus do portal do d
 com uma conta de estudante de graduação. Versão: **SIGAA v4.19.16** (rodapé "SigBoss1 -
 v4.19.16"), portal **beta** (`/sigaa/portais/discente/beta/discente.jsf`). Stack: JSF 1.2 +
 RichFaces 3.3.3, Prototype.js. Status atualizado conforme as ferramentas existentes no código
-(164 ferramentas; lista por área no [README](../README.md#ferramentas)). O mapeamento detalhado
+(169 ferramentas; lista por área no [README](../README.md#ferramentas)). O mapeamento detalhado
 de cada página está em [`docs/features/`](features/).
 
 > Nenhum dado pessoal foi registrado aqui: só a **estrutura** (campos, colunas, mensagens).
@@ -338,11 +338,11 @@ Itens que geram documento oficial com código de verificação (repetidos de out
 | Caixa Postal (enviar) | idem > Enviar Mensagem | Destinatários (autocomplete A4J), assunto, texto, cópia por e-mail | escrita | ✍️ `enviar_mensagem` (+ `buscar_destinatarios`, `perfil_usuario`) | 3 | `/cxpostal/envia_mensagem.jsf`; "Enviar" nunca clicado no real |
 | Fórum do curso (ler) | Portal > Fórum do curso / Outros > Coordenação de Curso > Fórum de Cursos | Tópicos ativos e mensagens | consulta | ✅ `forum_curso`, `ler_topico_curso` | 2 | `/sigaa/graduacao/ForumCurso/listar.jsf` → `mostrar.jsf`; o portal mostra os 6 últimos tópicos |
 | Fórum do curso (postar/responder) | idem > Cadastrar novo tópico | Postar | escrita | ✍️ `postar_topico_curso`, `responder_topico_curso` | 3 | `/sigaa/graduacao/ForumCurso/novo.jsf` |
-| Atendimento ao Aluno (perguntas à coordenação) | Outros > Coordenação de Curso > Atendimento ao Aluno | Perguntas anteriores e respostas + nova pergunta | consulta / escrita | ✅ `perguntas_coordenacao`, `ler_pergunta_coordenacao` / ⛔ (enviar) | 3 | `/sigaa/geral/atendimento_aluno/form.jsf`; `form#novaPergunta` nunca enviado |
+| Atendimento ao Aluno (perguntas à coordenação) | Outros > Coordenação de Curso > Atendimento ao Aluno | Perguntas anteriores e respostas + nova pergunta | consulta / escrita | ✅ `perguntas_coordenacao`, `ler_pergunta_coordenacao` / ✍️ `enviar_pergunta_coordenacao`, `responder_esclarecimento_coordenacao` | 3 | `/sigaa/geral/atendimento_aluno/form.jsf`; `form#novaPergunta` (título < 110 caracteres); "Enviar" nunca clicado no real; o SIGAA padrão não tem pedido de esclarecimento aqui |
 | Saldo do Cartão do Restaurante | Outros > Saldo do Cartão do Restaurante | Saldo e extrato do cartão do RU | consulta | ✅ `saldo_restaurante` | 3 | GET `/sigaa/entrarSistema.do?sistema=sipac&url=restaurante/vendas/saldo_cartao.jsf?voltar=/sigaa/verPortalDiscente` → SIPAC v5.22.7; sem cartão: "Você não possui um cartão do restaurante." |
 | Dossiê Eletrônico do Aluno | Outros > Dossiê Eletrônico do Aluno | "Documentos Digitalizados do Discente" + Visualizar Arquivo | consulta + download | ✅ `documentos_dossie`, `baixar_documento_dossie` | 3 | `/sigaa/ensino/discente/lista_documentos.jsf` (form multipart nunca enviado); arquivo em `/sigaa/verArquivo?idArquivo=N&key=...` |
 | Minhas Comunidades / Buscar Comunidades Virtuais | Outros > Ambientes Virtuais | Comunidades associadas / busca (Nome, Tipo) | consulta | ✅ `minhas_comunidades`, `buscar_comunidades` | 4 | `/sigaa/cv/visualizar_comunidades.jsf`, `/sigaa/cv/buscar_comunidade.jsf`; botões "Participar"/"Solicitar participação"/"Inativar" ⛔ |
-| Acompanhar Manifestações (Ouvidoria) | Outros > Ouvidoria > Acompanhar Manifestações | Manifestações + detalhes/resposta | consulta | ✅ `manifestacoes_ouvidoria`, `ler_manifestacao` | 4 | `/sigaa/ouvidoria/Manifestacao/discente/acompanhar.jsf`; "Responder Pedido de Esclarecimento" ⛔ |
+| Acompanhar Manifestações (Ouvidoria) | Outros > Ouvidoria > Acompanhar Manifestações | Manifestações + detalhes/resposta + responder esclarecimento | consulta / escrita | ✅ `manifestacoes_ouvidoria`, `ler_manifestacao` / ✍️ `responder_esclarecimento_ouvidoria` | 4 | `/sigaa/ouvidoria/Manifestacao/discente/acompanhar.jsf`; ícone `email_go.png` → `responder_esclarecimento.jsp` (modelado pelo JSP; conta sem manifestações) |
 | Consultar Processos do Aluno | Outros > Consultar Processos do Aluno | Processos protocolados | consulta | ✅ `processos_aluno` | 4 | Sem dados: "Ops! Não existe nenhum processo..." |
 | Consultar Defesas de Pós-graduação | Outros > Produções Intelectuais > Consultar Defesas | Busca de bancas | consulta | ✅ `defesas_pos_graduacao` | 4 | `/sigaa/stricto/banca_pos/consulta_defesas.jsf` (checkbox por filtro) |
 | Acervo dos Docentes | Outros > Produções Intelectuais > Acervo dos Docentes | — | consulta | ✅ `acervo_docentes` | 4 | Hoje responde "Comportamento Inesperado!" (erro do próprio SIGAA); a ferramenta explica isso |
@@ -352,20 +352,21 @@ Itens que geram documento oficial com código de verificação (repetidos de out
 | Links úteis (Abrir Chamado, Ouvidoria Fala.BR) | Ícones/atalhos do portal | Links externos | link externo | ✅ `links_uteis` | 4 | `sistemas.unir.br/sos`; `sistema.ouvidorias.gov.br` |
 | Dados pessoais | Cabeçalho > Dados pessoais | "Atualizar dados pessoais de discente" | consulta / escrita | ⛔ | — | Dados sensíveis; GET `/sigaa/portal/discente/dados_pessoais` → `/sigaa/graduacao/discente/dados_discente.jsf` |
 | Alterar senha, Criar senha de acesso por Celular | Cabeçalho / Outros | Conta | escrita | ⛔ | — | |
-| Ouvidoria (Entrar em Contato), CAENE (Solicitar Apoio/Contato), Psicologia (Inscrições/Confirmar Presença), Mesário Voluntário, Comprovar Vacinação, Compra de Créditos (RU), Auxílio Financeiro/Assinatura no SIPAC | Outros > ... | Formulários de envio/inscrição ou sistemas externos | escrita | ⛔ | — | Psicologia hoje: "No momento não possui Processo de Inscrição..." |
+| Ouvidoria > Entrar em Contato (nova manifestação) | Outros > Ouvidoria > Entrar em Contato | Na UNIR: `redirectManual()` → `window.open` do Fala.BR; formulário interno (`form#formManifestacao`) em outras instalações | escrita | ✅ `formulario_manifestacao_ouvidoria` / ✍️ `abrir_manifestacao_ouvidoria` | 4 | Externo: devolve o link oficial, nada é enviado; formulário interno modelado pelo JSP (não visto) |
+| CAENE (Solicitar Apoio/Contato), Psicologia (Inscrições/Confirmar Presença), Mesário Voluntário, Comprovar Vacinação, Compra de Créditos (RU), Auxílio Financeiro/Assinatura no SIPAC | Outros > ... | Formulários de envio/inscrição ou sistemas externos | escrita | ⛔ | — | Psicologia hoje: "No momento não possui Processo de Inscrição..." |
 
 ## Resumo
 
-Contagem das 155 linhas das tabelas acima (cada linha = uma funcionalidade ou grupo;
+Contagem das 156 linhas das tabelas acima (cada linha = uma funcionalidade ou grupo;
 linhas mistas, como "✅ consulta / ✍️ escrita", contam nos dois status; a tabela Documentos
 repete alguns itens de outras áreas).
 
 | Status | Linhas |
 |---|---:|
-| ✅ existe (consulta/download) | 126 |
-| ✍️ escrita existente | 22 |
+| ✅ existe (consulta/download) | 127 |
+| ✍️ escrita existente | 25 |
 | ⬜ não implementado | 0 |
-| ⛔ fora do escopo | 18 |
+| ⛔ fora do escopo | 17 |
 | — não se aplica | 1 |
 
 ## Fila de implementação
@@ -387,7 +388,9 @@ com `docs/features/<nome>.md`):
   `restaurante`, `dossie`.
 - **Prioridade 4**: `estatisticas_turma`, `avaliacao_institucional`, `atividades_campo`,
   `ausencia_professor`, `foto_perfil`, `diploma`, `acoes_associadas`, `mobilidade`,
-  `comunidades`, `ouvidoria`, `buscas_institucionais`, `links_externos`.
+  `comunidades`, `ouvidoria`, `buscas_institucionais`, `links_externos`,
+  `comunicacao_escrita` (pergunta à coordenação, manifestação e esclarecimentos à Ouvidoria;
+  16/12/2026).
 - **Últimos itens**: `biblioteca_artigos` (Pesquisar Artigo no Acervo, prioridade 3) e
   `comprovantes_solicitacoes` (comprovantes de turma específica/férias e de matrícula em turma
   de pós-graduação, prioridade 4; só a página de impressão, nunca "Solicitar").

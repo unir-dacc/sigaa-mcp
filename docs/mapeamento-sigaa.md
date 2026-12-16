@@ -155,6 +155,7 @@ portal ou do menu da turma, não por GET direto; "GET" indica acesso direto).
 | Caixa postal | [caixa_postal.md](features/caixa_postal.md) | GET `/sigaa/abrirCaixaPostal.jsf` → `/cxpostal/caixa_postal.jsf`, `/cxpostal/ver_mensagem.jsf`, `/cxpostal/envia_mensagem.jsf` |
 | Atendimento à coordenação | [atendimento_coordenacao.md](features/atendimento_coordenacao.md) | `/sigaa/geral/atendimento_aluno/form.jsf` |
 | Ouvidoria e processos | [ouvidoria.md](features/ouvidoria.md) | `/sigaa/ouvidoria/Manifestacao/discente/acompanhar.jsf` |
+| Pergunta à coordenação, manifestação e esclarecimentos (escrita) | [comunicacao_escrita.md](features/comunicacao_escrita.md) | `/sigaa/geral/atendimento_aluno/form.jsf` (`form#novaPergunta`); Ouvidoria > Entrar em Contato = `redirectManual()` → Fala.BR (`sistema.ouvidorias.gov.br`); formulário interno `/sigaa/ouvidoria/Manifestacao/discente/form.jsf` e `/sigaa/ouvidoria/Esclarecimento/responder_esclarecimento.jsf` (pelos JSPs) |
 | Dossiê | [dossie.md](features/dossie.md) | `/sigaa/ensino/discente/lista_documentos.jsf`, arquivo em `/sigaa/verArquivo?idArquivo=N&key=...` |
 | Comunidades | [comunidades.md](features/comunidades.md) | `/sigaa/cv/visualizar_comunidades.jsf`, `/sigaa/cv/buscar_comunidade.jsf` |
 | Foto do perfil | [foto_perfil.md](features/foto_perfil.md) | GET `/sigaa/portais/discente/perfil.jsf` |
