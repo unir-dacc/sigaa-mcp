@@ -70,10 +70,10 @@ Lista tirada do portal do discente do SIGAA da UNIR (v4.19.16, dez/2026).
 - [x] Plano de curso, programa do componente e datas de avaliações
 - [x] Integralização (CH pendente, % integralizado) e componentes obrigatórios pendentes
 - [x] Biblioteca: empréstimos ativos, histórico, pesquisa no acervo e **renovação** com confirmação
+- [x] Fóruns (turma e curso): ler e **postar/responder** com confirmação
 - [x] Notícias da turma e notícias recentes de todas as turmas (texto completo ainda não validado no real: a conta de teste não tem notícias)
 
 **O que o MCP ainda não faz**
-- [ ] Fóruns
 - [ ] Biblioteca (empréstimos, renovação)
 - [ ] Pesquisa, extensão, monitoria, bolsas, estágio
 
@@ -99,8 +99,8 @@ dados pessoais e senha, ouvidoria, compra de créditos e assinaturas de document
 | Tarefas: **enviar atividade** | ✅ | `enviar_tarefa` (prévia + `confirmar=true`) |
 | Arquivos: listar e baixar materiais | ✅ | `listar_materiais`, `baixar_material` |
 | Notícias (texto completo) | 🟡 | `listar_noticias`, `noticias_recentes` |
-| Fóruns: ler | ⬜ | |
-| Fóruns: postar tópico e responder | ⬜ ✍️ | planejado |
+| Fóruns: ler | ✅ | `foruns_turma`, `topicos_forum_turma`, `ler_topico_turma` |
+| Fóruns: postar tópico e responder | ✅ ✍️ | `postar_topico_turma`, `responder_topico_turma` (envio ainda não validado no real) |
 | Questionários: ver | ⬜ | |
 | Questionários: responder | ⬜ ✍️ | planejado |
 | Enquetes: votar | ⬜ ✍️ | planejado |
@@ -187,7 +187,8 @@ dados pessoais e senha, ouvidoria, compra de créditos e assinaturas de document
 | Funcionalidade | Status |
 |---|:---:|
 | Caixa postal (ler mensagens) | ⬜ |
-| Fórum do curso (ler) | ⬜ |
+| Fórum do curso: ler | ✅ `forum_curso`, `ler_topico_curso` |
+| Fórum do curso: postar/responder | ✅ ✍️ `postar_topico_curso`, `responder_topico_curso` |
 | Saldo do Cartão do Restaurante | ⬜ |
 | Consultar Processos do Aluno, Dossiê Eletrônico do Aluno | ⬜ |
 | Acompanhar Manifestações (Ouvidoria) | ⬜ |
