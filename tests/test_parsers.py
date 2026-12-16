@@ -137,6 +137,35 @@ def test_mensagens_por_tipo():
     assert parsers.mensagens_por_tipo("<p>nada</p>") == {"erros": [], "info": [], "avisos": []}
 
 
+def test_alerta_real_do_portal_beta():
+    """``div.alert-danger > div.conteudo > p <b>Ops!</b> + ul > li`` (li sem classe)."""
+    assert parsers.extract_messages(fx.PORTAL_OPS) == [
+        "Ops! Funcionalidade indisponível no momento."
+    ]
+    assert parsers.mensagens_por_tipo(fx.PORTAL_OPS)["erros"] == [
+        "Ops! Funcionalidade indisponível no momento."
+    ]
+    assert parsers.resultado_operacao(fx.PORTAL_OPS)["confirmado"] is False
+    sucesso = fx.portal_com_alerta("success", "Sucesso", ["Renovação efetuada."])
+    assert parsers.resultado_operacao(sucesso) == {
+        "confirmado": True,
+        "mensagens": ["Renovação efetuada."],
+    }
+    info = fx.portal_com_alerta("info", "Atenção", ["Item 1", "Item 2"])
+    assert parsers.mensagens_por_tipo(info)["info"] == ["Item 1", "Item 2"]
+
+
+def test_ul_sucesso_e_td_erro():
+    html = "<div id='painel-erros'><ul class='sucesso'><li>Voto registrado.</li></ul></div>"
+    assert parsers.resultado_operacao(html) == {
+        "confirmado": True,
+        "mensagens": ["Voto registrado."],
+    }
+    negado = "<table><tr><td class='erro'>Acesso Negado</td></tr></table>"
+    assert parsers.mensagens_por_tipo(negado)["erros"] == ["Acesso Negado"]
+    assert parsers.resultado_operacao(negado)["confirmado"] is False
+
+
 def test_resultado_operacao():
     assert parsers.resultado_operacao(MENSAGENS)["confirmado"] is True
     so_erro = "<div id='painel-erros'><ul class='erros'><li>Prazo encerrado.</li></ul></div>"

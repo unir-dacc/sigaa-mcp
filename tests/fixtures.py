@@ -86,6 +86,22 @@ para fins de atualização de funcionalidades.</div></div>
 """
 )
 
+
+def portal_com_alerta(classe: str, titulo: str, itens: list[str]) -> str:
+    """Portal com o alerta REAL do portal beta: ``#painel-mensagens > div.alert-<classe> >
+    div.conteudo > p (<b>titulo</b>) + ul > li`` (os ``li`` não têm classe)."""
+    lis = "".join(f"<li>{i}</li>" for i in itens)
+    alerta = (
+        f'<div class="alert alert-{classe} alert-dismissable">'
+        '<button type="button" class="close" data-dismiss="alert">×</button>'
+        f'<div class="conteudo"><p><b>{titulo}</b></p><ul>{lis}</ul></div></div>'
+    )
+    return PORTAL.replace('<div id="painel-mensagens">', '<div id="painel-mensagens">' + alerta)
+
+
+#: "Ops!" real do portal beta (ex.: funcionalidade indisponível para o vínculo).
+PORTAL_OPS = portal_com_alerta("danger", "Ops!", ["Funcionalidade indisponível no momento."])
+
 NOTAS = """
 <html><body>
 <a href="/sigaa/logar.do?dispatch=logOff">Sair</a>

@@ -61,12 +61,17 @@ def is_logged_in(html: str) -> bool:
 
 
 # Onde o SIGAA mostra mensagens. Páginas internas: ``#painel-erros`` com ``ul.erros``,
-# ``ul.info`` ou ``ul.warning``; portal beta: ``#painel-mensagens`` com ``div.alert-*``
-# ("Ops! ..."); listas vazias: ``p.empty-listing`` ("Nenhum item foi encontrado").
+# ``ul.info``, ``ul.warning`` ou ``ul.sucesso``; portal beta: ``#painel-mensagens`` com
+# ``div.alert-*`` (texto direto ou ``div.conteudo > p <b>Ops!</b> + ul > li`` sem classe);
+# "Acesso Negado": ``td.erro``; listas vazias: ``p.empty-listing`` ("Nenhum item foi
+# encontrado").
 _SELETOR_MENSAGENS = (
-    "#painel-erros li, ul.erros li, ul.info li, ul.warning li, .mensagens li, "
-    "#painel-mensagens div.alert, div.alert-danger, div.alert-warning, p.empty-listing"
+    "#painel-erros li, ul.erros li, ul.info li, ul.warning li, ul.sucesso li, .mensagens li, "
+    "#painel-mensagens div.alert, div.alert-danger, div.alert-warning, div.alert-success, "
+    "div.alert-info, div.alert-danger li, div.alert-success li, div.alert-info li, td.erro, "
+    "p.empty-listing"
 )
+_ALERTAS = {"alert-danger", "alert-success", "alert-info", "alert-warning"}
 #: Avisos do sistema que aparecem em toda página (não dizem nada sobre a consulta).
 _GLOBAL_RE = re.compile(r"ser[áa] reiniciado|manuten[çc][ãa]o programada", re.IGNORECASE)
 _RUIDO_RE = re.compile(
@@ -75,18 +80,39 @@ _RUIDO_RE = re.compile(
 
 
 def _tipo_mensagem(node: Tag) -> str:
-    """'erros', 'info' ou 'avisos', pela classe do ``ul``/``div`` que contém a mensagem."""
+    """'erros', 'sucesso', 'avisos' ou 'info', pela classe do ``ul``/``div``/``td`` que
+    contém a mensagem."""
     classes: set[str] = set(node.get("class") or [])
     for pai in node.parents:
         if pai.name in {"ul", "div"}:
             classes |= set(pai.get("class") or [])
         if pai.get("id") in {"painel-erros", "painel-mensagens"}:
             break
-    if classes & {"erros", "alert-danger", "error"}:
+    if classes & {"erros", "erro", "alert-danger", "error"}:
         return "erros"
+    if classes & {"sucesso", "success", "alert-success"}:
+        return "sucesso"
     if classes & {"warning", "alert-warning"}:
         return "avisos"
     return "info"
+
+
+def _alerta(node: Tag) -> Tag | None:
+    """``div.alert-*`` do portal beta que contém ``node`` (ou o próprio ``node``)."""
+    for n in [node, *node.parents]:
+        if n.name == "div" and set(n.get("class") or []) & _ALERTAS:
+            return n
+        if n.get("id") == "painel-mensagens":
+            break
+    return None
+
+
+def _prefixo_ops(li: Tag) -> str:
+    """'Ops! ' para itens (``li``) de um alerta de erro cujo título (``p``) diz "Ops!"."""
+    alerta = _alerta(li)
+    if alerta is None or "alert-danger" not in (alerta.get("class") or []):
+        return ""
+    return "Ops! " if any("ops!" in p.get_text().casefold() for p in alerta.find_all("p")) else ""
 
 
 def _texto_sem_botoes(node: Tag) -> str:
@@ -104,17 +130,22 @@ def _texto_sem_botoes(node: Tag) -> str:
 
 
 def _eh_global(node: Tag, texto: str) -> bool:
-    return "alert-warning" in (node.get("class") or []) or bool(_GLOBAL_RE.search(texto))
+    alerta = _alerta(node)
+    aviso = alerta is not None and "alert-warning" in (alerta.get("class") or [])
+    return aviso or bool(_GLOBAL_RE.search(texto))
 
 
 def _mensagens(html: str | BeautifulSoup, incluir_globais: bool) -> list[tuple[str, str]]:
+    """``(tipo, texto)`` de cada mensagem; tipo: 'erros', 'sucesso', 'avisos' ou 'info'."""
     soup = soup_of(html) if isinstance(html, str) else html
     vistas: set[str] = set()
     out: list[tuple[str, str]] = []
     for node in soup.select(_SELETOR_MENSAGENS):
-        if node.name == "div" and node.find("li"):
+        if node.name in {"div", "li", "td"} and node.find("li"):
             continue  # a lista interna já é lida item a item
         t = _RUIDO_RE.sub("", _texto_sem_botoes(node)).strip()
+        if t and node.name == "li" and not t.casefold().startswith("ops!"):
+            t = _prefixo_ops(node) + t
         if not t or t in vistas or "fechar mensagens" in t.casefold():
             continue
         if not incluir_globais and _eh_global(node, t):
@@ -144,22 +175,24 @@ def mensagens_por_tipo(
     """
     res: dict[str, list[str]] = {"erros": [], "info": [], "avisos": []}
     for tipo, t in _mensagens(html, incluir_globais):
-        res[tipo].append(t)
+        res["info" if tipo == "sucesso" else tipo].append(t)
     return res
 
 
 def resultado_operacao(html: str | BeautifulSoup) -> dict[str, Any]:
     """Resultado de um POST de escrita: ``{"confirmado": True|False|None, "mensagens"}``.
 
-    ``True`` se alguma mensagem disser "sucesso" ("Operação realizada com sucesso!");
-    ``False`` se houver erros (``ul.erros``, "Ops! ..."); ``None`` se o SIGAA não disser nada.
+    ``True`` se alguma mensagem disser "sucesso" ("Operação realizada com sucesso!") ou vier
+    de um bloco de sucesso (``ul.sucesso``, ``div.alert-success``); ``False`` se houver erros
+    (``ul.erros``, "Ops! ...", ``td.erro``); ``None`` se o SIGAA não disser nada.
     """
-    tipos = mensagens_por_tipo(html)
-    todas = extract_messages(html)
-    if any("sucesso" in m.casefold() for m in todas):
+    msgs = _mensagens(html, False)
+    todas = [t for _, t in msgs]
+    erros = [t for tipo, t in msgs if tipo == "erros"]
+    if any(tipo == "sucesso" or "sucesso" in t.casefold() for tipo, t in msgs):
         return {"confirmado": True, "mensagens": todas}
-    if tipos["erros"]:
-        return {"confirmado": False, "mensagens": tipos["erros"]}
+    if erros:
+        return {"confirmado": False, "mensagens": erros}
     return {"confirmado": None, "mensagens": todas}
 
 
