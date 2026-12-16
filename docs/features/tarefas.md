@@ -1,0 +1,96 @@
+# Tarefas (turma virtual)
+
+Módulo: `src/sigaa_mcp/features/tarefas.py`. Ferramentas:
+
+- `listar_tarefas(turma, atualizar=False)` (somente leitura)
+- `enviar_tarefa(turma, tarefa, arquivo, comentario=None, confirmar=False)` (**escrita**;
+  sem `confirmar=True` só devolve uma prévia)
+
+Mapeado em 15/12/2026 no SIGAA v4.19.16 da UNIR. Ids `j_id_jsp_*` abaixo são só exemplos:
+mudam por versão/página e **nunca** são fixados no código.
+
+## Caminho
+
+Portal do discente → turma (link com `frontEndIdTurma`) → menu lateral *Atividades >
+Tarefas* (`formMenu`, link cujo texto é `Tarefas`). A resposta vem de
+`/sigaa/ava/TarefaTurma/listar.jsf`.
+
+## Lista de tarefas
+
+- Formulário `form#j_id_jsp_…_295` (`action=/sigaa/ava/TarefaTurma/listar.jsf`,
+  urlencoded) com `<fieldset><legend>Tarefas</legend>`.
+- Legenda de ícones em `div.infoAltRem`: `enviar_tarefa.png` (Enviar Tarefa), `note.png`
+  (Visualizar Tarefa Enviada/Corrigida), `accept.png` (Tarefa Corrigida).
+- Dois blocos, cada um `fieldset > legend` (`Tarefas Individuais`, `Tarefas Em Grupo`) com uma
+  `table.listing`. Cabeçalho (`thead th`, lido dinamicamente): *(ícone)*, `Título`,
+  `Período de Entrega`, `Possui Nota`, `Envios`, *(ícone)*, *(ícone)*.
+- Cada tarefa ocupa **duas** linhas `tr.even|odd`:
+  1. principal: células com `rowspan="2"` (exceto o título, `td.first` em negrito):
+     - 1ª célula `td.icon`: `img[src*=accept.png]` quando corrigida;
+     - período: `de dd/mm/aaaa às HHhMM a dd/mm/aaaa às HHhMM` (horário de Rondônia, UTC-4);
+     - `Possui Nota`: `Sim`/`Não`; `Envios`: número;
+     - `a[title="Enviar tarefa"]` (jsfcljs com `{'<form>:j_id…_297…': …, 'id': '<id da tarefa>'}`)
+       aparece **mesmo fora do prazo**;
+     - `a[title="Visualizar Tarefa Enviada/Corrigida"]` só quando já há resposta enviada.
+  2. descrição: `td.first` com o enunciado em HTML e anexos do professor
+     (`a[href^="/sigaa/verProducao?idArquivo=…"]`, texto "Baixar arquivo").
+- Sem tarefas: `p.empty-listing` "Nenhum item foi encontrado".
+- "Aberta" é calculado pelo período; o SIGAA confirma ao abrir o envio (ver abaixo).
+
+## Visualizar resposta enviada
+
+Clique em `Visualizar Tarefa Enviada/Corrigida` → `/sigaa/ava/TarefaTurma/listarTarefas.jsf`:
+`fieldset > legend "Resposta enviada"`, `ul.form > li` com `label` + `div.campo`
+(`Enviada Por`, `Arquivo` (link `verProducao?idProducao=…`), `Comentários`). Texto da página:
+"Se a tarefa estiver marcada como corrigida, os comentários do professor poderão ser
+visualizados nesta tela". Não havia tarefa corrigida na conta usada; o parser lê todos os pares
+rótulo/valor e procura rótulos com "Nota" e "Professor/Correção/Parecer". `listar_tarefas` só
+abre essa tela para tarefas corrigidas (poucas requisições).
+
+## Formulário de envio ("Responder tarefa")
+
+Clique em `Enviar tarefa` (POST no formulário da lista):
+
+- **Fora do prazo**: volta à lista com `#painel-erros ul.erros li`:
+  "Esta tarefa só estará disponível no período de dd/mm/aaaa às 0h0 até dd/mm/aaaa às 23h59."
+- **Dentro do prazo**: página `/sigaa/ava/TarefaTurma/enviarTarefa.jsf` com
+  `form#j_id_jsp_…_295`, `method=post`, **`enctype="multipart/form-data"`**,
+  `action=/sigaa/ava/TarefaTurma/enviarTarefa.jsf`, contendo `fieldset.responderTarefa`
+  (legend "Responder tarefa"):
+
+| Campo | Tipo | Observação |
+|---|---|---|
+| `<form>` | hidden | nome do form = valor |
+| `<form>:j_id…_296` | hidden | id da tarefa |
+| `<form>:j_id…_297` / `_298` | hidden | `true` / `false` |
+| `<form>:j_id…_299` / `_300` / `_301` | hidden | título, descrição (HTML), data final |
+| `<form>:idArquivo` | file | obrigatório; dica `span.descricao-campo`: "Tamanho máximo: 10 MB" |
+| `<form>:idComentarios` | textarea | "Comentários que podem ser visualizados pelo professor" (TinyMCE) |
+| `<form>:idEnviar` | submit `Enviar` | precisa ir no POST para disparar a ação |
+| `<form>:idCancelar` | submit `Cancelar` | não enviar |
+| `javax.faces.ViewState` | hidden | |
+
+  Também exibe `ul.form` com Nome da Tarefa, Descrição, Grupo (tarefas em grupo), Arquivo do
+  Professor e Período ("Inicia em … e finaliza em …"). Não há indicação de extensões
+  permitidas; o formulário **não** mostra o envio anterior (isso vem da lista).
+- A página contém outro form multipart (`parecerpdf`, CAENE); o parser escolhe o form que tem
+  o `input[type=file]` dentro de `fieldset.responderTarefa`.
+
+## Envio (implementado, **não exercitado no SIGAA real**)
+
+POST multipart para o `action` do form com todos os campos acima (via `jsf.form_fields`),
+o comentário, `idEnviar=Enviar` e o arquivo em `idArquivo`. Por segurança o envio nunca foi
+executado no SIGAA real, então as mensagens de retorno são presumidas:
+
+- sucesso: mensagem em `ul.info` contendo "sucesso" → `confirmado_pelo_sigaa: true`;
+- erro: `ul.erros li` (ex.: campo obrigatório, prazo) → `{"erro": ...}`;
+- nenhuma das duas: `enviado: true`, `confirmado_pelo_sigaa: null` e aviso para conferir com
+  `listar_tarefas(atualizar=true)`.
+
+Reenvio dentro do prazo: o SIGAA continua mostrando o ícone "Enviar tarefa" para tarefas já
+enviadas; presume-se que o novo envio substitui a resposta anterior (a prévia avisa).
+
+## Mensagens gerais
+
+Avisos do sistema (ex.: reinício programado) aparecem em `#painel-erros ul.warning li` em
+todas as páginas; `listar_tarefas` os devolve em `mensagens`.
