@@ -39,6 +39,7 @@ from sigaa_mcp.parsers import (
     hoje_sigaa,
     mensagens_por_tipo,
     soup_ajax,
+    valor_ou_none,
 )
 
 #: Mensagens do SIGAA (núcleo: ``ul.erros/info``, "Ops!" do portal beta, sem avisos globais).
@@ -84,9 +85,8 @@ def _int(s: str | None) -> int | None:
     return int(m.group()) if m else None
 
 
-def _vazio(s: str | None) -> str | None:
-    s = clean(s)
-    return None if s in {"", "-", "--"} else s
+#: Texto limpo; vazio, "-", "--" ou "---" viram ``None`` (``parsers.valor_ou_none``).
+_vazio = valor_ou_none
 
 
 # --------------------------------------------------------------------------- modelos

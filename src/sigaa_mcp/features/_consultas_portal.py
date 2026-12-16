@@ -25,6 +25,7 @@ from sigaa_mcp.parsers import (
     linhas_proprias,
     normalizar,
     soup_of,
+    valor_ou_none,
 )
 from sigaa_mcp.parsers import erro_interno as parsers_erro_interno
 
@@ -41,10 +42,8 @@ _MARCAS_PORTAL = ("Consultar Minhas Notas", "Alunos Aptos a Colar Grau", "Calend
 norm = normalizar
 
 
-def valor(texto: str | None) -> str | None:
-    """Texto limpo; vazio, "-" ou "--" viram ``None``."""
-    t = clean(texto)
-    return None if t in {"", "-", "--", "---"} else t
+#: Texto limpo; vazio, "-", "--" ou "---" viram ``None`` (``parsers.valor_ou_none``).
+valor = valor_ou_none
 
 
 def _soup(html: str | BeautifulSoup) -> BeautifulSoup:

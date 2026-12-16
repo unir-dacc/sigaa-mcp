@@ -329,6 +329,14 @@ COLUNAS_PESSOAIS = re.compile(
 #: Textos de célula que significam "sem valor".
 VAZIOS = frozenset({"", "-", "--", "---"})
 
+
+def valor_ou_none(texto: str | None) -> str | None:
+    """Texto limpo (``clean``); vazio, "-", "--" ou "---" viram ``None`` (retornos com
+    campos vazios como ``None``, nunca "--")."""
+    t = clean(texto)
+    return None if t in VAZIOS else t
+
+
 _MATRICULA_RE = re.compile(r"\s*\bMatr[íi]cula\s*:?\s*\d{6,}\.?", re.IGNORECASE)
 _CPF_RE = re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b")
 _EMAIL_RE = re.compile(r"\b[\w.+-]+@([\w-]+\.)+[\w-]+\b")

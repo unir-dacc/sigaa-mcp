@@ -55,6 +55,7 @@ from sigaa_mcp.parsers import (
     normalizar_periodo,
     sem_acento,
     soup_of,
+    valor_ou_none,
 )
 
 # --------------------------------------------------------------------------- itens do menu
@@ -232,9 +233,8 @@ class ComprovanteBaixado:
 # --------------------------------------------------------------------------- helpers
 
 
-def _vazio(v: str | None) -> str | None:
-    v = clean(v)
-    return None if v in {"", "-", "--", "---"} else v
+#: Texto limpo; vazio, "-", "--" ou "---" viram ``None`` (``parsers.valor_ou_none``).
+_vazio = valor_ou_none
 
 
 def _sem_acento(texto: str) -> str:

@@ -44,6 +44,7 @@ from sigaa_mcp.parsers import (
     normalizar,
     resultado_operacao,
     soup_of,
+    valor_ou_none,
 )
 
 MENU = "Atividades de Campo"
@@ -145,9 +146,8 @@ class CamposDesconhecidos(SigaaError):
 _norm = normalizar
 
 
-def _vazio(v: str | None) -> str | None:
-    v = clean(v or "")
-    return None if v in {"", "-", "--", "---"} else v
+#: Texto limpo; vazio, "-", "--" ou "---" viram ``None`` (``parsers.valor_ou_none``).
+_vazio = valor_ou_none
 
 
 def data_br(texto: str | None, campo: str) -> str | None:

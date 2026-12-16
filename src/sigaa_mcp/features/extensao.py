@@ -40,6 +40,7 @@ from sigaa_mcp.parsers import (
     ler_tabela,
     normalizar,
     soup_of,
+    valor_ou_none,
 )
 
 # --------------------------------------------------------------------------- modelos
@@ -150,9 +151,8 @@ MENU_CERTIFICADOS = "Certificados e Declarações"
 _norm = normalizar
 
 
-def _vazio(v: str | None) -> str | None:
-    v = clean(v)
-    return None if v in {"", "-", "--"} else v
+#: Texto limpo; vazio, "-", "--" ou "---" viram ``None`` (``parsers.valor_ou_none``).
+_vazio = valor_ou_none
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:

@@ -50,7 +50,7 @@ from sigaa_mcp.features.documentos import (
 )
 from sigaa_mcp.models import to_dict
 from sigaa_mcp.parsers import breadcrumb as parsers_breadcrumb
-from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
+from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of, valor_ou_none
 from sigaa_mcp.parsers import eh_portal as parsers_eh_portal
 from sigaa_mcp.parsers import ler_tabela as parsers_ler_tabela
 
@@ -74,10 +74,8 @@ _PESSOAIS_RE = re.compile(
 norm = normalizar
 
 
-def valor(texto: str | None) -> str | None:
-    """Texto limpo; vazio, "-" ou "--" viram ``None``."""
-    t = clean(texto)
-    return None if t in {"", "-", "--", "---"} else t
+#: Texto limpo; vazio, "-", "--" ou "---" viram ``None`` (``parsers.valor_ou_none``).
+valor = valor_ou_none
 
 
 def _soup(html: str | BeautifulSoup) -> BeautifulSoup:

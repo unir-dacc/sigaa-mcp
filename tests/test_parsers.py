@@ -468,3 +468,11 @@ def test_indice_coluna():
     assert parsers.indice_coluna(cab, "#") == 0
     assert parsers.indice_coluna(cab, "docente") is None
     assert parsers.indice_coluna(cab, "docente", padrao=1) == 1
+
+
+@pytest.mark.parametrize(
+    ("entrada", "saida"),
+    [(None, None), ("", None), ("  -  ", None), ("--", None), ("---", None), (" a\n b ", "a b")],
+)
+def test_valor_ou_none(entrada, saida):
+    assert parsers.valor_ou_none(entrada) == saida

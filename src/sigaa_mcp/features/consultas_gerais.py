@@ -32,6 +32,7 @@ from sigaa_mcp.parsers import (
     normalizar_periodo,
     parse_relatorio_notas,
     soup_of,
+    valor_ou_none,
 )
 
 LINK_COMPONENTE = "Consultar Componente Curricular"
@@ -53,10 +54,8 @@ TIMEOUT_BUSCA = 90
 _norm = normalizar
 
 
-def _valor(texto: str | None) -> str | None:
-    """Texto limpo; vazio, "-" ou "--" viram ``None``."""
-    t = clean(texto)
-    return None if t in {"", "-", "--", "---"} else t
+#: Texto limpo; vazio, "-", "--" ou "---" viram ``None`` (``parsers.valor_ou_none``).
+_valor = valor_ou_none
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:
