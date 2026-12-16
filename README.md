@@ -71,6 +71,7 @@ Lista tirada do portal do discente do SIGAA da UNIR (v4.19.16, dez/2026).
 - [x] Integralização (CH pendente, % integralizado) e componentes obrigatórios pendentes
 - [x] Biblioteca: empréstimos ativos, histórico, pesquisa no acervo e **renovação** com confirmação
 - [x] Fóruns (turma e curso): ler e **postar/responder** com confirmação
+- [x] Notas detalhadas por turma (avaliações e pesos), questionários (listar) e enquetes (listar e **votar**)
 - [x] Notícias da turma e notícias recentes de todas as turmas (texto completo ainda não validado no real: a conta de teste não tem notícias)
 
 **O que o MCP ainda não faz**
@@ -94,16 +95,16 @@ dados pessoais e senha, ouvidoria, compra de créditos e assinaturas de document
 | Página principal: tópicos de aula, materiais e links | ✅ | `turma_virtual` |
 | Blocos laterais: Atividades, Avaliações, Notícias, Andamento das aulas | ✅ | `turma_virtual`, `atividades_pendentes` |
 | Frequência (mapa de frequências e percentuais) | ✅ | `consultar_frequencia` |
-| Ver Notas (por turma) | 🟡 | via `consultar_notas` (relatório geral) |
+| Ver Notas (por turma, com avaliações e pesos) | ✅ | `notas_da_turma` |
 | Tarefas: listar, prazos, status de envio | ✅ | `listar_tarefas` |
 | Tarefas: **enviar atividade** | ✅ | `enviar_tarefa` (prévia + `confirmar=true`) |
 | Arquivos: listar e baixar materiais | ✅ | `listar_materiais`, `baixar_material` |
 | Notícias (texto completo) | 🟡 | `listar_noticias`, `noticias_recentes` |
 | Fóruns: ler | ✅ | `foruns_turma`, `topicos_forum_turma`, `ler_topico_turma` |
 | Fóruns: postar tópico e responder | ✅ ✍️ | `postar_topico_turma`, `responder_topico_turma` (envio ainda não validado no real) |
-| Questionários: ver | ⬜ | |
+| Questionários: listar | ✅ | `listar_questionarios` |
 | Questionários: responder | ⬜ ✍️ | planejado |
-| Enquetes: votar | ⬜ ✍️ | planejado |
+| Enquetes: listar/resultado e **votar** | ✅ ✍️ | `listar_enquetes`, `votar_enquete` (voto ainda não validado no real) |
 | Plano de Curso, Visualizar Programa, Referências | ✅ | `plano_de_curso`, `programa_componente` |
 | Participantes, Ver Grupo | ⬜ | |
 | Alterar nome do grupo | ⬜ ✍️ | planejado |
