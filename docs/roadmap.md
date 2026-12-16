@@ -72,6 +72,8 @@ prévia, a recusa sem token, os problemas, o envio confirmado e o timeout.
       ficha catalográfica, empréstimo entre bibliotecas, compra de livros, documento de
       quitação (com confirmação extra de encerramento do vínculo)
 - [x] `alterar_foto`, `avisar_ausencia_professor`
+- [x] Pesquisa/IC (decidido em 16/12/2026): `enviar_relatorio_ic` (rascunho ou envio ao
+      orientador), `submeter_trabalho_cic`, `justificar_ausencia_cic`
 
 ## Pendente
 
@@ -105,6 +107,10 @@ usuário para aquela ação** e, em vários casos, de haver dados na conta ou pe
 - [ ] Biblioteca (`biblioteca_solicitacoes`): inclusão no perfil DSI, envio multipart da
       ficha, tela após "Selecionar" do empréstimo entre bibliotecas, passos 2+ do assistente
       do SIPAC
+- [ ] Pesquisa/IC (`pesquisa_ic_escrita`): formulários de relatório parcial/final (conta
+      sem plano em andamento), formulário do CIC e as etapas vídeo → "Avançar" → termo →
+      "Submeter Resumo" (não aberto no real: o botão-seta chama-se "Enviar Trabalho
+      Completo"), justificativa (fora do período); mensagens de sucesso
 
 ### (b) Autenticação no modo HTTP
 

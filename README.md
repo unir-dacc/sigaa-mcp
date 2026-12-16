@@ -135,13 +135,16 @@ Convenções:
 | `forum_curso`, `ler_topico_curso` | Fórum do curso: tópicos ativos e mensagens |
 | `postar_topico_curso` ✍️, `responder_topico_curso` ✍️ | Novo tópico / resposta no fórum do curso (mensagem pública) |
 
-### Pesquisa, extensão, monitoria e ações associadas (só consulta e certificados)
+### Pesquisa, extensão, monitoria e ações associadas (consulta, certificados e escritas de IC)
 
 | Ferramenta | O que faz |
 |---|---|
 | `meus_planos_ic`, `projetos_pesquisa` | Planos de trabalho de IC; projetos que participa ou busca de projetos |
 | `relatorios_ic`, `trabalhos_cic` | Relatórios de IC (parciais/finais) e trabalhos no Congresso de IC |
 | `certificados_ic`, `baixar_certificado_ic` ⬇️ | Certificados/declarações de IC e do CIC |
+| `formulario_relatorio_ic`, `enviar_relatorio_ic` ✍️ | Formulário e envio (ou rascunho) do relatório parcial/final de IC ao orientador |
+| `formulario_trabalho_cic`, `submeter_trabalho_cic` ✍️ | Formulário e submissão do trabalho completo (com vídeo) ao Congresso de IC |
+| `justificar_ausencia_cic` ✍️ | Justificativa de ausência do autor no Congresso de IC |
 | `acoes_extensao`, `minhas_acoes_extensao` | Busca ações de extensão; ações em que é membro da equipe |
 | `planos_trabalho_extensao`, `relatorios_extensao`, `resultados_inscricoes_extensao` | Planos, relatórios e resultados de seleções de extensão |
 | `certificados_extensao`, `baixar_certificado_extensao` ⬇️ | Certificados e declarações de extensão (com CH opcional) |
@@ -241,14 +244,15 @@ biblioteca, caixa postal, fóruns, pesquisa, extensão, monitoria, ações assoc
 RU, estágio, diploma, mobilidade, ouvidoria, dossiê, consultas gerais) e as escritas
 decididas em 15/12/2026: tarefas, fóruns, caixa postal, questionários, enquetes, grupo e
 perfil da turma, avaliação institucional, atividades de campo, AACC, serviços da biblioteca,
-foto do perfil e aviso de ausência do professor.
+foto do perfil e aviso de ausência do professor; e, decididas em 16/12/2026, envio de
+relatórios de IC, submissão de trabalho e justificativa de ausência no CIC.
 
 **Fora do escopo** (o MCP só consulta; nunca envia): matrícula (regular, férias, suplementar,
 extraordinária, plano de matrículas), trancamento, solicitações oficiais (turma
 específica/de férias, reposição de avaliação, validação de documentos para diploma),
 inscrições em extensão, monitoria, mobilidade e estágio (e pré-cadastro), bolsas e RU
 (Cadastro Único, solicitação/renovação de bolsa, desbloqueio do RU, declaração de bolsista),
-envio de relatórios de IC e trabalhos do CIC, dados pessoais e senha, envio para
+dados pessoais e senha, envio para
 ouvidoria/coordenação/CAENE, participação em comunidades, compra de créditos do RU e
 assinaturas de documentos (termo de autorização, SIPAC).
 
