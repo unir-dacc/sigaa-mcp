@@ -23,6 +23,142 @@ estudante e é **somente leitura**.
 
 Todas aceitam `atualizar=true` para ignorar o cache (padrão: 5 minutos).
 
+## Funcionalidades do SIGAA × o que o MCP faz
+
+Lista tirada do portal do discente do SIGAA da UNIR (v4.19.16, dez/2026).
+
+**Legenda:** ✅ implementado · 🟡 parcial · ⬜ ainda não implementado · ⛔ fora do escopo
+(ação de escrita sensível ou irreversível, que o MCP não deve fazer sozinho)
+
+### Resumo
+
+**O que o MCP faz hoje**
+- [x] Login, sessão e re-login automático
+- [x] Listar as turmas do semestre
+- [x] Notas de todos os períodos
+- [x] Frequência por turma (aulas, faltas e percentuais)
+- [x] Conteúdo da turma virtual (tópicos, materiais, links)
+- [x] Atividades e avaliações agendadas de todas as turmas
+
+**O que o MCP ainda não faz**
+- [ ] Enviar tarefas / atividades (planejado, com confirmação explícita)
+- [ ] Detalhes de tarefas (enunciado, status de entrega)
+- [ ] Baixar arquivos/materiais
+- [ ] Notícias e fóruns completos
+- [ ] Histórico, atestado e declarações (PDF)
+- [ ] Índices acadêmicos (MC, IRA etc.)
+- [ ] Calendário acadêmico
+- [ ] Turmas de semestres anteriores
+- [ ] Biblioteca (empréstimos, renovação)
+- [ ] Pesquisa, extensão, monitoria, bolsas, estágio
+
+**O que o MCP não vai fazer:** matrícula, trancamento, avaliação institucional, solicitações
+oficiais, compras/créditos do RU e assinaturas de documentos.
+
+### Turma virtual
+
+| Funcionalidade | Status | Ferramenta |
+|---|:---:|---|
+| Página principal: tópicos de aula, materiais e links | ✅ | `turma_virtual` |
+| Blocos laterais: Atividades, Avaliações, Notícias, Andamento das aulas | ✅ | `turma_virtual`, `atividades_pendentes` |
+| Frequência (mapa de frequências e percentuais) | ✅ | `consultar_frequencia` |
+| Ver Notas (por turma) | 🟡 | via `consultar_notas` (relatório geral) |
+| Tarefas: listar, prazos, status de envio | ⬜ | |
+| Tarefas: **enviar atividade** | ⬜ | planejado, com confirmação |
+| Arquivos: baixar materiais | ⬜ | |
+| Notícias (texto completo) | ⬜ | |
+| Fóruns: ler | ⬜ | |
+| Fóruns: postar | ⛔ | |
+| Questionários: ver | ⬜ | |
+| Questionários: responder | ⛔ | |
+| Enquetes: votar | ⛔ | |
+| Plano de Curso, Visualizar Programa, Referências | ⬜ | |
+| Participantes, Ver Grupo | ⬜ | |
+| Conteúdo/Página web, Vídeos | ⬜ | |
+| Avaliações (lista completa) | ⬜ | |
+| Situação dos Discentes, Linha do Tempo | ⬜ | |
+| Gerenciar Perfil | ⛔ | |
+
+### Ensino
+
+| Funcionalidade | Status | Ferramenta |
+|---|:---:|---|
+| Consultar Minhas Notas | ✅ | `consultar_notas` |
+| Minhas turmas do semestre | ✅ | `listar_turmas` |
+| Consultar Índices Acadêmicos | ⬜ | |
+| Emitir Histórico | ⬜ | |
+| Emitir Atestado de Matrícula (inclusive período suplementar) | ⬜ | |
+| Emitir Declaração de Vínculo | ⬜ | |
+| Calendário Acadêmico | ⬜ | |
+| Ver turmas anteriores | ⬜ | |
+| Consultar Turmas do Próx. Semestre | ⬜ | |
+| Consultas Gerais: Curso, Componente Curricular, Estrutura Curricular, Turma, Unidades | ⬜ | |
+| Ver Comprovante de Matrícula / Orientações / Resultado do Processamento | ⬜ | |
+| Registro de Atividades Curriculares Complementares (consulta) | ⬜ | |
+| Acompanhar Procedimentos após Defesa de TCC | ⬜ | |
+| Impressão de Diploma Digital, Alunos Aptos a Colar Grau | ⬜ | |
+| Matrícula On-Line (regular, férias, suplementar, extraordinária, flexibilização) | ⛔ | |
+| Meu Plano de Matrículas | ⛔ | |
+| Solicitar Turma Específica / de Férias / de Pós-graduação | ⛔ | |
+| Trancamento Parcial e Geral | ⛔ | |
+| Reposição de Avaliação (solicitar) | ⛔ | |
+| Avaliação Institucional (preencher) | ⛔ | |
+| Produções Acadêmicas (Termo de Autorização) | ⛔ | |
+| Solicitar Validação de Documentos para Diploma | ⛔ | |
+| Atividades de Campo | ⬜ | |
+
+### Biblioteca
+
+| Funcionalidade | Status |
+|---|:---:|
+| Visualizar Empréstimos Ativos / Histórico | ⬜ |
+| Renovar Meus Empréstimos | ⬜ (escrita leve, com confirmação) |
+| Pesquisar Material / Artigo no Acervo | ⬜ |
+| Reservas: visualizar | ⬜ |
+| Reservas: solicitar, Agendamento de Empréstimo | ⛔ |
+| Situação / Documento de Quitação | ⬜ |
+| Cadastro, Disseminação Seletiva, Ficha Catalográfica, Empréstimo entre Bibliotecas, Compra de Livros | ⛔ |
+| Biblioteca Digital, Repositório Institucional (links externos) | ⬜ |
+
+### Pesquisa, Extensão, Monitoria e Ações Associadas
+
+| Funcionalidade | Status |
+|---|:---:|
+| Pesquisa: Consultar Projetos, Projetos que Participo, Meus Planos de Trabalho | ⬜ |
+| Pesquisa: Relatórios de IC (consultar) | ⬜ |
+| Pesquisa: Relatórios de IC (enviar), Congresso de IC (submeter, justificar ausência) | ⛔ |
+| Pesquisa: Certificados e Declarações | ⬜ |
+| Extensão: Consultar Ações, Minhas Ações, Planos, Relatórios, Certificados, Resultados | ⬜ |
+| Extensão: Inscrição On-line | ⛔ |
+| Monitoria: Consultar Projetos, Meus Projetos, Relatórios, Certificados, Resultado da Seleção | ⬜ |
+| Monitoria: Inscrever-se em Seleção | ⛔ |
+| Ações Associadas: Consultar, Planos, Certificados | ⬜ |
+
+### Bolsas, Estágio e Relações Internacionais
+
+| Funcionalidade | Status |
+|---|:---:|
+| Oportunidades de Bolsa, Minhas Bolsas, Acompanhar Registros de Interesse | ⬜ |
+| Acompanhar Solicitação de Bolsa Auxílio / Desbloqueio do RU | ⬜ |
+| Cadastro Único, Declaração de Bolsista, Solicitar/Renovar Bolsa, Desbloqueio do RU | ⛔ |
+| Estágio: Mural de Vagas, Gerenciar Estágios (consulta) | ⬜ |
+| Estágio: Pré-cadastro | ⛔ |
+| Mobilidade: Visualizar Inscrição/Processo | ⬜ |
+| Mobilidade: Realizar Inscrição | ⛔ |
+
+### Outros
+
+| Funcionalidade | Status |
+|---|:---:|
+| Caixa postal (ler mensagens) | ⬜ |
+| Fórum do curso (ler) | ⬜ |
+| Saldo do Cartão do Restaurante | ⬜ |
+| Consultar Processos do Aluno, Dossiê Eletrônico do Aluno | ⬜ |
+| Acompanhar Manifestações (Ouvidoria) | ⬜ |
+| Comunidades Virtuais (consultar) | ⬜ |
+| Produções Intelectuais: Acervo dos Docentes, Defesas de Pós-graduação | ⬜ |
+| Compra de Créditos, Avisar Ausência do Professor, Ouvidoria (contato), CAENE, Psicologia, Mesário Voluntário, Comprovar Vacinação, Senha por Celular, Assinatura no SIPAC | ⛔ |
+
 ## Instalação
 
 Requisitos: Python 3.12+ e [uv](https://docs.astral.sh/uv/).
@@ -76,8 +212,9 @@ claude mcp add sigaa \
 ## Desenvolvimento
 
 ```bash
-uv run pytest          # testes (HTML sintético, sem acesso à rede)
-uv run ruff check .    # lint
+uv run pytest                              # unitários + integração + protocolo MCP (sem rede)
+uv run --env-file .env pytest -m e2e       # e2e contra o SIGAA real (sua conta, só leitura)
+uv run ruff check . && uv run ruff format --check .   # lint e formatação
 npx @modelcontextprotocol/inspector uv run sigaa-mcp   # MCP Inspector
 ```
 
@@ -95,6 +232,7 @@ uv run --env-file .env sigaa-debug menu DIN00059 "Frequência"
 - [Mapeamento do SIGAA da UNIR](docs/mapeamento-sigaa.md) — páginas, formulários e seletores
 - [Segurança e LGPD](docs/seguranca-lgpd.md)
 - [Roadmap](docs/roadmap.md)
+- [CLAUDE.md](CLAUDE.md) — boas práticas de código e regras para contribuir
 
 ## Aviso
 

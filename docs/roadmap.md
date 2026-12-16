@@ -7,12 +7,13 @@
 - [x] Navegação JSF genérica (`jsfcljs` + ViewState)
 - [x] `listar_turmas`, `consultar_notas`, `consultar_frequencia`, `turma_virtual`,
       `atividades_pendentes`
-- [x] Testes com HTML sintético
+- [x] Testes: unitários, integração (SIGAA falso), protocolo MCP (stdio) e e2e (SIGAA real)
 - [x] Validar contra o SIGAA real (login, turmas, notas, frequência, turma virtual) — 15/12/2026
 
 ## v0.2
 
 - [ ] `listar_tarefas(turma)`: página Tarefas, com prazos e status de envio
+- [ ] `enviar_tarefa(turma, tarefa, arquivo, confirmar)`: escrita com confirmação explícita
 - [ ] `noticias(turma)`: texto completo das notícias
 - [ ] `baixar_material(turma, arquivo)`: download para uma pasta local
 - [ ] `turmas_anteriores` (`/sigaa/portais/discente/turmas.jsf`)
