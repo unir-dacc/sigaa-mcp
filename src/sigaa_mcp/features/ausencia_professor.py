@@ -10,7 +10,6 @@ do departamento da disciplina e à PROGRAD. Mapeamento em ``docs/features/ausenc
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -25,6 +24,7 @@ from sigaa_mcp.client import Navegador, SigaaError
 from sigaa_mcp.parsers import (
     clean,
     extract_messages,
+    normalizar,
     parse_turmas_portal,
     resultado_operacao,
     soup_of,
@@ -77,10 +77,7 @@ class FormularioAusencia:
 # --------------------------------------------------------------------------- parsers (puros)
 
 
-def _norm(texto: str | None) -> str:
-    t = unicodedata.normalize("NFKD", texto or "")
-    t = "".join(c for c in t if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", t).strip().casefold()
+_norm = normalizar
 
 
 def _opcoes(sel: Tag | None, *, unicas: bool = False) -> list[Opcao]:
@@ -400,14 +397,16 @@ async def avisar_ausencia_professor(
     observacao: str | None = None,
     docente: str | None = None,
     confirmar: bool = False,
+    token_confirmacao: str | None = None,
 ) -> Any:
     """Avisa a ausência do professor numa aula, pelo formulário do SIGAA (AÇÃO DE ESCRITA).
 
     Sem confirmar=true NADA é enviado: devolve uma prévia (turma, docente, data da aula,
     observação, destinatários e problemas). O aviso é enviado à chefia do departamento da
     disciplina e à PROGRAD (o SIGAA diz que é anônimo) e NÃO pode ser desfeito pelo
-    sigaa-mcp. Mostre a prévia ao usuário e só chame de novo com confirmar=true depois que
-    ele confirmar explicitamente. Nunca confirme por conta própria.
+    sigaa-mcp. A prévia traz um token_confirmacao: mostre a prévia ao usuário e só chame de
+    novo com os mesmos parâmetros, confirmar=true e esse token depois que ele confirmar
+    explicitamente. Nunca confirme por conta própria.
 
     Args:
         turma: código (ex.: DIN00059) ou nome da disciplina (veja turmas_ausencia).
@@ -416,6 +415,7 @@ async def avisar_ausencia_professor(
         observacao: relato da ausência (o SIGAA marca o campo como obrigatório).
         docente: nome (ou trecho) do docente, só se a turma tiver mais de um.
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: o token devolvido na prévia (obrigatório para confirmar).
     """
     obs = (observacao or "").strip()
     async with get_client().navegar() as nav:
@@ -449,8 +449,7 @@ async def avisar_ausencia_professor(
         aviso = (
             "NADA foi enviado. O aviso vai para a chefia do departamento/coordenação e a "
             "PROGRAD e não pode ser desfeito pelo sigaa-mcp. Mostre esta prévia ao usuário e "
-            "peça confirmação explícita; só então chame avisar_ausencia_professor de novo com "
-            "confirmar=true."
+            "peça confirmação explícita."
         )
 
         async def executar() -> dict[str, Any]:
@@ -469,8 +468,19 @@ async def avisar_ausencia_professor(
             previa=previa,
             problemas=problemas,
             confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={
+                "disciplina": disc.valor,
+                "docente": doc.valor if doc else None,
+                "data": dia.valor if dia else None,
+                "observacao": obs,
+            },
             executar=executar,
             aviso=aviso,
+            consulta=(
+                "o próprio SIGAA (o sigaa-mcp não lista os avisos de ausência já enviados; "
+                "pergunte ao usuário ou à coordenação)"
+            ),
             cache_prefixo="ausencia:",
             chave="enviado",
             recusa="O SIGAA recusou o aviso de ausência",

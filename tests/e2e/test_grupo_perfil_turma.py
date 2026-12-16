@@ -64,7 +64,9 @@ async def test_alterar_nome_grupo_so_previa(turma, proibir_envio):
         assert any("nenhum grupo" in x for x in res["problemas"])
     elif not p["pode_alterar_nome"]:
         assert any("não permitiu" in x for x in res["problemas"])
-    assert not SENSIVEL_RE.search(json.dumps(res, ensure_ascii=False))
+    assert (res["token_confirmacao"] is None) == bool(res["problemas"])
+    sem_token = {k: v for k, v in res.items() if k != "token_confirmacao"}
+    assert not SENSIVEL_RE.search(json.dumps(sem_token, ensure_ascii=False))
     assert proibir_envio == []
 
 
@@ -84,4 +86,5 @@ async def test_atualizar_perfil_so_previa(turma, proibir_envio):
     assert res["atualizado"] is False and "NADA foi alterado" in res["aviso"]
     assert res["previa"]["perfil_novo"] == "Texto de teste da prévia (não enviado)."
     assert set(res["previa"]) >= {"ja_cadastrado", "perfil_atual", "substitui_perfil_atual"}
+    assert (res["token_confirmacao"] is None) == bool(res["problemas"])
     assert proibir_envio == []

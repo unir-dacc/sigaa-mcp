@@ -97,5 +97,5 @@ async def test_previa_aviso_sem_confirmar(turmas, proibir_envio):
     assert p["turma"] == alvo["nome"] and p["data"] == data
     assert p["docente"] in det["docentes"]
     assert p["pode_ser_desfeito"] is False and p["destino"]
-    assert "confirmar=true" in out["aviso"]
+    assert "confirmar=true" in out["aviso"] and out["token_confirmacao"]
     assert proibir_envio == []

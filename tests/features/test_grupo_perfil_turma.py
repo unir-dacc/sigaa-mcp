@@ -13,6 +13,7 @@ from sigaa_mcp.features import grupo_perfil_turma as G
 from sigaa_mcp.features import participantes as P
 
 from .. import fixtures as fx
+from ..escrita import confirmar
 from ..fake_sigaa import FakeSigaa, make_client
 from .test_participantes import SEM_GRUPO, ver_grupo_html
 
@@ -176,12 +177,26 @@ async def test_alterar_nome_previa_nao_envia(ambiente):
     assert res["previa"]["nome_atual"] == "Grupo Fictício"
     assert res["previa"]["membros"] == ["ALUNA UM", "ALUNO DOIS"]
     assert "NADA foi alterado" in res["aviso"] and rotas.escritas == []
+    assert res["token_confirmacao"]
+
+
+async def test_alterar_nome_sem_token_nao_envia(ambiente):
+    rotas, _ = ambiente()
+    res = await G.alterar_nome_grupo("TST00001", "Os Fictícios", confirmar=True)
+    assert res["alterado"] is False and "token_confirmacao" in res["erro"]
+    assert res["token_confirmacao"] and rotas.escritas == []
+    # token de outro nome não vale
+    previa = await G.alterar_nome_grupo("TST00001", "Outro Nome")
+    res = await G.alterar_nome_grupo(
+        "TST00001", "Os Fictícios", confirmar=True, token_confirmacao=previa["token_confirmacao"]
+    )
+    assert res["alterado"] is False and rotas.escritas == []
 
 
 async def test_alterar_nome_confirmado(ambiente):
     rotas, _ = ambiente()
     app._cache["grupo:tst00001"] = (0.0, {"velho": True})
-    res = await G.alterar_nome_grupo("TST00001", "Os Fictícios", confirmar=True)
+    res = await confirmar(G.alterar_nome_grupo, "TST00001", "Os Fictícios")
     assert res["alterado"] is True and res["confirmado_pelo_sigaa"] is True
     ((path, dados, corpo),) = rotas.escritas
     assert path == URL_GRUPO
@@ -194,7 +209,7 @@ async def test_alterar_nome_confirmado(ambiente):
 
 async def test_alterar_nome_nao_aceito(ambiente):
     ambiente(resposta_grupo="Grupo Fictício")
-    res = await G.alterar_nome_grupo("TST00001", "Os Fictícios", confirmar=True)
+    res = await confirmar(G.alterar_nome_grupo, "TST00001", "Os Fictícios")
     assert res["alterado"] is False and "manteve" in res["erro"]
 
 
@@ -237,12 +252,20 @@ async def test_atualizar_perfil_previa_nao_envia(ambiente):
     assert res["atualizado"] is False and res["problemas"] == []
     assert res["previa"]["perfil_novo"] == "Estudante de computação."
     assert res["previa"]["ja_cadastrado"] is False and rotas.escritas == []
+    assert res["token_confirmacao"]
+
+
+async def test_atualizar_perfil_sem_token_nao_envia(ambiente):
+    rotas, _ = ambiente()
+    res = await G.atualizar_perfil_turma("TST00001", "Texto", confirmar=True)
+    assert res["atualizado"] is False and "token_confirmacao" in res["erro"]
+    assert rotas.escritas == []
 
 
 async def test_atualizar_perfil_confirmado(ambiente):
     rotas, _ = ambiente()
-    res = await G.atualizar_perfil_turma(
-        "TST00001", "Estudante de computação.\n\nGosto de <grafos>.", confirmar=True
+    res = await confirmar(
+        G.atualizar_perfil_turma, "TST00001", "Estudante de computação.\n\nGosto de <grafos>."
     )
     assert res["atualizado"] is True and res["confirmado_pelo_sigaa"] is True
     ((path, dados, corpo),) = rotas.escritas
@@ -256,7 +279,7 @@ async def test_atualizar_perfil_confirmado(ambiente):
 
 async def test_atualizar_perfil_recusado(ambiente):
     ambiente(resposta_perfil=ERRO_PERFIL)
-    res = await G.atualizar_perfil_turma("TST00001", "Texto", confirmar=True)
+    res = await confirmar(G.atualizar_perfil_turma, "TST00001", "Texto")
     assert res["atualizado"] is False and "Campo obrigatório" in res["erro"]
 
 

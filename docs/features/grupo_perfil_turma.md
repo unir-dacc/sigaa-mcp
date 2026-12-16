@@ -2,11 +2,16 @@
 
 Módulo: `src/sigaa_mcp/features/grupo_perfil_turma.py`. Ferramentas:
 
-- `alterar_nome_grupo(turma, novo_nome, confirmar=False)` — **escrita**
+- `alterar_nome_grupo(turma, novo_nome, confirmar=False, token_confirmacao=None)` — **escrita**
 - `perfil_turma(turma, atualizar=False)` — somente leitura
-- `atualizar_perfil_turma(turma, perfil, confirmar=False)` — **escrita**
+- `atualizar_perfil_turma(turma, perfil, confirmar=False, token_confirmacao=None)` —
+  **escrita**
 
-Ambas as escritas seguem `app.acao_escrita`: sem `confirmar=true` só devolvem a prévia.
+Ambas as escritas seguem `app.acao_escrita`: sem `confirmar=true` só devolvem a prévia, com
+`token_confirmacao` (uso único, 10 min) amarrado a turma + grupo atual + novo nome (ou a turma +
+texto do perfil); a execução exige `confirmar=true` **e** esse token. Timeout/falha de rede
+durante o envio devolve `resultado_incerto: true` (conferir com `ver_grupo(turma,
+atualizar=true)` / `perfil_turma(turma, atualizar=true)` antes de repetir).
 Mapeado em 15/12/2026 no SIGAA v4.19.16 da UNIR (abrindo as páginas só para ver) e conferido
 com os fontes públicos do SIGAA (`ava/GrupoDiscentes/ver_grupo.jsp`,
 `GrupoDiscentesMBean.alterar`, `ava/PerfilUsuarioAva/form.jsp`, `PerfilUsuarioAvaMBean`).

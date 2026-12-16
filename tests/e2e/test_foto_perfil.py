@@ -86,5 +86,5 @@ async def test_previa_alterar_foto_sem_confirmar(client, tmp_path, proibir_envio
     if pedidos:
         assert any(pedidos[0] in x for x in out["problemas"])
     else:
-        assert out["problemas"] == []
+        assert out["problemas"] == [] and out["token_confirmacao"]
     assert proibir_envio == []

@@ -11,6 +11,7 @@ import pytest
 from sigaa_mcp import app
 from sigaa_mcp.features import foto_perfil as F
 
+from ..escrita import confirmar
 from ..fake_sigaa import FakeSigaa, make_client
 
 PERFIL_PATH = "/sigaa/portais/discente/perfil.jsf"
@@ -367,6 +368,35 @@ async def test_previa_sem_confirmar_nao_envia(ambiente, imagem):
     assert "01/02/2001" not in str(res) and "certa" not in str(res)  # nada sensível ecoado
     assert "professores" in p["visibilidade"]
     assert "confirmar=true" in res["aviso"] and "visível" in res["aviso"]
+    assert res["token_confirmacao"]
+
+
+async def test_confirmar_sem_token_nao_envia(ambiente, imagem):
+    rotas, _ = ambiente()
+    res = await F.alterar_foto(str(imagem), "01/02/2001", confirmar=True)
+    assert res["alterado"] is False and "token_confirmacao" in res["erro"]
+    assert res["token_confirmacao"] and rotas.envios == []
+
+
+async def test_token_amarrado_ao_conteudo_do_arquivo(ambiente, imagem):
+    rotas, _ = ambiente()
+    previa = await F.alterar_foto(str(imagem), "01/02/2001")
+    imagem.write_bytes(png(130, 160))  # o arquivo mudou depois da prévia
+    res = await F.alterar_foto(
+        str(imagem), "01/02/2001", confirmar=True, token_confirmacao=previa["token_confirmacao"]
+    )
+    assert res["alterado"] is False and "parâmetros mudaram" in res["erro"]
+    assert rotas.envios == []
+
+
+async def test_arquivo_oculto_ou_de_credencial_recusado(ambiente, tmp_path):
+    _, fake = ambiente()
+    for nome in (".foto.png", "id_rsa.png"):
+        p = tmp_path / nome
+        p.write_bytes(png(100, 125))
+        res = await F.alterar_foto(str(p), "01/02/2001")
+        assert "Por segurança" in res["erro"]
+    assert fake.posts == [] and fake.gets == []
 
 
 async def test_previa_substitui_foto(ambiente, imagem):
@@ -379,7 +409,7 @@ async def test_previa_substitui_foto(ambiente, imagem):
 async def test_alteracao_confirmada_multipart(ambiente, imagem):
     rotas, _ = ambiente()
     app._cache["foto_perfil:"] = (0.0, "velho")
-    res = await F.alterar_foto(str(imagem), "2001-02-01", confirmar=True)
+    res = await confirmar(F.alterar_foto, str(imagem), "2001-02-01")
     assert res["alterado"] is True and res["confirmado_pelo_sigaa"] is True
     assert res["mensagens"] == ["Perfil atualizado com sucesso!"]
     assert len(rotas.envios) == 1
@@ -399,7 +429,7 @@ async def test_alteracao_confirmada_multipart(ambiente, imagem):
 
 async def test_alteracao_recusada(ambiente, imagem):
     rotas, _ = ambiente(resultado=RECUSADO)
-    res = await F.alterar_foto(str(imagem), "01/02/2001", confirmar=True)
+    res = await confirmar(F.alterar_foto, str(imagem), "01/02/2001")
     assert res["alterado"] is False and "não conferem" in res["erro"]
     assert len(rotas.envios) == 1
 
@@ -418,10 +448,12 @@ async def test_recusa_local_sem_enviar(ambiente, tmp_path):
 
 
 async def test_recarrega_ate_variante_preenchivel(ambiente, imagem):
-    # 1ª carga pede data de nascimento (não informada); a 2ª pede só a senha
-    rotas, _ = ambiente(pagina=[perfil(opcao=1), perfil(opcao=2), perfil(opcao=3)])
-    res = await F.alterar_foto(str(imagem), confirmar=True)
-    assert res["alterado"] is True and rotas.cargas == 2
+    # prévia e confirmação: a 1ª carga pede data de nascimento (não informada) e a 2ª
+    # pede só a senha; a variante não entra no token (ela muda a cada carga)
+    paginas = [perfil(opcao=1), perfil(opcao=2)] * 2
+    rotas, _ = ambiente(pagina=paginas)
+    res = await confirmar(F.alterar_foto, str(imagem))
+    assert res["alterado"] is True and rotas.cargas == 4
     c = campos_multipart(rotas.envios[0])
     assert c["senha"][1] == b"certa" and "Data" not in c and "cpf" not in c
     assert c["inputHiddenOpcaoExibir"][1] == b"2"
@@ -432,7 +464,7 @@ async def test_variante_cpf(ambiente, imagem):
     previa = await F.alterar_foto(str(imagem), cpf="52998224725")
     assert previa["problemas"] == [] and CPF_FICTICIO not in str(previa)
     assert "52998224725" not in str(previa)
-    res = await F.alterar_foto(str(imagem), cpf="52998224725", confirmar=True)
+    res = await confirmar(F.alterar_foto, str(imagem), cpf="52998224725")
     assert res["alterado"] is True
     c = campos_multipart(rotas.envios[0])
     assert c["cpf"][1] == CPF_FICTICIO.encode() and c["senha"][1] == b"certa"
@@ -459,4 +491,5 @@ async def test_ferramentas_registradas():
     alt = tools["alterar_foto"]
     assert alt.annotations.read_only_hint is False
     assert "confirmar" in alt.input_schema["properties"]
+    assert "token_confirmacao" in alt.input_schema["properties"]
     assert "confirmar=true" in alt.description

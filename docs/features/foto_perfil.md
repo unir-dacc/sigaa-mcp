@@ -3,8 +3,11 @@
 Módulo: `src/sigaa_mcp/features/foto_perfil.py`. Ferramentas:
 
 - `foto_perfil(atualizar=False)` (somente leitura): se já há foto e o que o formulário aceita;
-- `alterar_foto(arquivo, data_nascimento=None, cpf=None, confirmar=False)` (**escrita**; sem
-  `confirmar=True` só devolve uma prévia).
+- `alterar_foto(arquivo, data_nascimento=None, cpf=None, confirmar=False,
+  token_confirmacao=None)` (**escrita**; sem `confirmar=True` só devolve uma prévia, com
+  `token_confirmacao` amarrado ao caminho real e ao SHA-256 do arquivo e aos dados informados;
+  se o arquivo mudar depois da prévia, a confirmação é recusada). A variante de "Confirme Seus
+  Dados" não entra no token (o SIGAA a troca a cada carga).
 
 Mapeado em 15/12/2026 no SIGAA v4.19.16 da UNIR, só abrindo a página (nenhum formulário
 enviado). Ids `j_id_jsp_*` abaixo são exemplos: mudam por versão/página e **nunca** são fixados
@@ -57,7 +60,9 @@ No cabeçalho, sem foto, as imagens são `/shared/beta/img/avatar_no_picture.gif
 
 ## Validações da ferramenta
 
-- arquivo local existente (antes de acessar o SIGAA);
+- arquivo local existente e permitido para upload (`uploads.preparar_upload`, antes de acessar
+  o SIGAA): recusa arquivos ocultos, de credenciais (`.env`, `id_rsa*`, `*.pem`...), de pastas
+  de sistema/configuração e de dentro do projeto; com `SIGAA_UPLOAD_DIRS`, só dessas pastas;
 - extensão `.jpg`, `.jpeg` ou `.png` (ou a lista do `accept`, se o SIGAA passar a declarar);
 - conteúdo realmente PNG/JPEG (bytes iniciais) e coerente com a extensão;
 - não vazio; até 5 MB (limite **local** de segurança; o SIGAA não declara limite — se passar a

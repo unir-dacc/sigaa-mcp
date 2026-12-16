@@ -8,6 +8,7 @@ from sigaa_mcp import app
 from sigaa_mcp.features import ausencia_professor as A
 
 from .. import fixtures as fx
+from ..escrita import confirmar
 from ..fake_sigaa import PORTAL_PATH, FakeSigaa, make_client
 
 FORM_PATH = "/sigaa/ensino/aviso_falta/discente/form.jsf"
@@ -298,13 +299,33 @@ async def test_previa_sem_confirmar_nao_envia(ambiente):
     assert p["observacao"] == "Professor não veio."
     assert "PROGRAD" in p["destino"] and p["pode_ser_desfeito"] is False
     assert "não pode ser desfeito" in res["aviso"] and "confirmar=true" in res["aviso"]
+    assert res["token_confirmacao"]
+
+
+async def test_confirmar_sem_token_nao_envia(ambiente):
+    rotas, _ = ambiente()
+    res = await A.avisar_ausencia_professor(
+        "TST00001", "2026-08-14", "Professor não veio.", confirmar=True
+    )
+    assert res["enviado"] is False and "token_confirmacao" in res["erro"]
+    assert res["token_confirmacao"] and rotas.envios == []
+    # token de outra data não vale
+    outra = await A.avisar_ausencia_professor("TST00001", "07/08/2026", "Professor não veio.")
+    res = await A.avisar_ausencia_professor(
+        "TST00001",
+        "2026-08-14",
+        "Professor não veio.",
+        confirmar=True,
+        token_confirmacao=outra["token_confirmacao"],
+    )
+    assert res["enviado"] is False and rotas.envios == []
 
 
 async def test_envio_confirmado(ambiente):
     rotas, _ = ambiente()
     app._cache["ausencia:"] = (0.0, "velho")
-    res = await A.avisar_ausencia_professor(
-        "outra disciplina", "07/08/2026", "Ausência sem aviso prévio.", confirmar=True
+    res = await confirmar(
+        A.avisar_ausencia_professor, "outra disciplina", "07/08/2026", "Ausência sem aviso prévio."
     )
     assert res["enviado"] is True and res["confirmado_pelo_sigaa"] is True
     assert res["mensagens"] == ["Notificação enviada com sucesso!"]
@@ -321,7 +342,7 @@ async def test_envio_confirmado(ambiente):
 
 async def test_envio_recusado_pelo_sigaa(ambiente):
     rotas, _ = ambiente(resultado=RECUSADO)
-    res = await A.avisar_ausencia_professor("TST00001", "07/08/2026", "x", confirmar=True)
+    res = await confirmar(A.avisar_ausencia_professor, "TST00001", "07/08/2026", "x")
     assert res["enviado"] is False and "Campo obrigatório" in res["erro"]
     assert len(rotas.envios) == 1
 
@@ -356,4 +377,5 @@ async def test_ferramentas_registradas():
     av = tools["avisar_ausencia_professor"]
     assert av.annotations.read_only_hint is False
     assert "confirmar" in av.input_schema["properties"]
+    assert "token_confirmacao" in av.input_schema["properties"]
     assert "confirmar=true" in av.description

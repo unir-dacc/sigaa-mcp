@@ -4,8 +4,10 @@ Módulo: `src/sigaa_mcp/features/ausencia_professor.py`. Ferramentas:
 
 - `turmas_ausencia(turma=None, atualizar=False)` (somente leitura): turmas, campos e, com
   `turma`, docentes e datas de aula oferecidos pelo formulário;
-- `avisar_ausencia_professor(turma, data, observacao=None, docente=None, confirmar=False)`
-  (**escrita**; sem `confirmar=True` só devolve uma prévia).
+- `avisar_ausencia_professor(turma, data, observacao=None, docente=None, confirmar=False,
+  token_confirmacao=None)` (**escrita**; sem `confirmar=True` só devolve uma prévia, com
+  `token_confirmacao` amarrado aos valores resolvidos: id da disciplina, id do docente, data e
+  observação; a execução exige `confirmar=true` **e** esse token).
 
 Mapeado em 15/12/2026 no SIGAA v4.19.16 da UNIR. Foram feitos só o clique no menu e a recarga
 do formulário ao escolher a disciplina (leitura); "Notificar" **nunca** foi clicado. Ids
@@ -55,7 +57,9 @@ com `proibir_envio` no e2e.
 
 POST urlencoded do formulário recarregado com disciplina, docente, data, observação e
 `formDenuncia:btn_notificar=Notificar`, via `Navegador.enviar`. Resultado por
-`parsers.resultado_operacao`.
+`parsers.resultado_operacao`. Timeout/falha de rede durante o envio devolve
+`resultado_incerto: true`: o sigaa-mcp não lista avisos já enviados, então **não** reenviar
+sem conferir no próprio SIGAA.
 
 ## Validações da ferramenta
 

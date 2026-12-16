@@ -30,12 +30,12 @@ from sigaa_mcp.app import (
     SOMENTE_LEITURA,
     acao_escrita,
     cached,
-    erro,
     ferramenta,
     get_client,
 )
 from sigaa_mcp.client import Navegador, SigaaError
 from sigaa_mcp.parsers import clean, extract_messages, resultado_operacao, soup_of
+from sigaa_mcp.uploads import preparar_upload
 
 PERFIL_URL = "/sigaa/portais/discente/perfil.jsf"
 #: Formatos aceitos pelo sigaa-mcp (o formulário do SIGAA não declara ``accept``).
@@ -485,14 +485,17 @@ async def alterar_foto(
     data_nascimento: str | None = None,
     cpf: str | None = None,
     confirmar: bool = False,
+    token_confirmacao: str | None = None,
 ) -> Any:
     """Troca a foto do perfil do SIGAA por uma imagem local JPG ou PNG (AÇÃO DE ESCRITA).
 
     Sem confirmar=true NADA é alterado: devolve uma prévia (arquivo, tamanho, formato,
     dimensões, se substitui uma foto existente, dados de confirmação pedidos, problemas e
     avisos). A foto fica visível para professores e colegas no SIGAA (turmas virtuais).
-    Mostre a prévia ao usuário e só chame de novo com confirmar=true depois que ele confirmar
-    explicitamente. Nunca confirme por conta própria.
+    A prévia traz um token_confirmacao: mostre a prévia ao usuário e só chame de novo com os
+    mesmos parâmetros, confirmar=true e esse token depois que ele confirmar explicitamente.
+    Nunca confirme por conta própria. Por segurança, arquivos ocultos, de credenciais ou de
+    pastas de sistema/configuração não são enviados.
 
     Para gravar, o SIGAA pede "Confirme Seus Dados" e alterna o dado pedido: só a senha, data
     de nascimento + senha ou CPF + senha. A senha é a do login, já configurada no servidor
@@ -506,11 +509,10 @@ async def alterar_foto(
         data_nascimento: data de nascimento do estudante (dd/mm/aaaa), se o SIGAA pedir.
         cpf: CPF do estudante (com ou sem pontuação), se o SIGAA pedir.
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: o token devolvido na prévia (obrigatório para confirmar).
     """
-    caminho = Path(arquivo).expanduser()
-    if not caminho.is_file():
-        return erro(f"Arquivo não encontrado: {caminho}")
-    conteudo = caminho.read_bytes()
+    up = preparar_upload(arquivo)  # recusa segredos/ocultos; lê e calcula o SHA-256
+    caminho, conteudo = up.caminho, up.conteudo
     img = info_imagem(conteudo)
     dados = {"data_nascimento": data_nascimento, "cpf": cpf}
     async with get_client().navegar() as nav:
@@ -540,8 +542,7 @@ async def alterar_foto(
         }
         aviso = (
             "NADA foi alterado. A nova foto ficará visível para professores e colegas no "
-            "SIGAA. Mostre esta prévia ao usuário e peça confirmação explícita; só então "
-            "chame alterar_foto de novo com confirmar=true."
+            "SIGAA. Mostre esta prévia ao usuário e peça confirmação explícita."
         )
         if f.tem_foto:
             aviso += " A foto atual será substituída."
@@ -558,13 +559,18 @@ async def alterar_foto(
             previa=previa,
             problemas=problemas,
             confirmar=confirmar,
+            token=token_confirmacao,
+            # só entram no HMAC do token; data de nascimento e CPF nunca são devolvidos
+            parametros={
+                "arquivo": str(caminho),
+                "sha256": up.sha256,
+                "data_nascimento": normalizar_data(data_nascimento) or data_nascimento,
+                "cpf": normalizar_cpf(cpf) or cpf,
+            },
             executar=executar,
             aviso=aviso,
+            consulta="foto_perfil(atualizar=true)",
             cache_prefixo="foto_perfil:",
             chave="alterado",
             recusa="O SIGAA recusou a alteração da foto",
-            sem_confirmacao=(
-                "O SIGAA não exibiu mensagem de sucesso; confira com "
-                "foto_perfil(atualizar=true) se a foto foi trocada."
-            ),
         )

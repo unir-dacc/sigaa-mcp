@@ -261,18 +261,22 @@ async def dados_perfil(client: Any, turma: str) -> dict[str, Any]:
 
 
 @ferramenta(ESCRITA)
-async def alterar_nome_grupo(turma: str, novo_nome: str, confirmar: bool = False) -> Any:
+async def alterar_nome_grupo(
+    turma: str, novo_nome: str, confirmar: bool = False, token_confirmacao: str | None = None
+) -> Any:
     """Altera o nome do seu grupo de estudos na turma (Alunos > Ver Grupo) (AÇÃO DE ESCRITA).
 
     Sem confirmar=true NADA é alterado: devolve uma prévia (nome atual, novo nome, membros)
     e os problemas encontrados (ex.: sem grupo, docente não permite alterar o nome, nome com
-    mais de 55 caracteres). Mostre a prévia ao usuário e só chame de novo com
-    confirmar=true após confirmação explícita. O novo nome vale para todos os membros.
+    mais de 55 caracteres), com um token_confirmacao. Mostre a prévia ao usuário e só chame
+    de novo com os mesmos parâmetros, confirmar=true e esse token após confirmação explícita.
+    O novo nome vale para todos os membros.
 
     Args:
         turma: código (ex.: DIN00059) ou nome da turma do semestre atual.
         novo_nome: novo nome do grupo (até 55 caracteres).
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: o token devolvido na prévia (obrigatório para confirmar).
     """
     async with get_client().navegar() as nav:
         pagina = await _abrir(nav, turma, "Ver Grupo")
@@ -301,18 +305,21 @@ async def alterar_nome_grupo(turma: str, novo_nome: str, confirmar: bool = False
             previa=previa,
             problemas=problemas_nome_grupo(grupo, form, novo_nome),
             confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={
+                "turma": turma,
+                "grupo": grupo.nome if grupo else None,
+                "novo_nome": novo_nome.strip(),
+            },
             executar=executar,
             aviso=(
                 "NADA foi alterado. Mostre esta prévia ao usuário e peça confirmação "
-                "explícita; só então chame alterar_nome_grupo de novo com confirmar=true. "
-                "O novo nome vale para todos os membros do grupo."
+                "explícita. O novo nome vale para todos os membros do grupo."
             ),
+            consulta="ver_grupo(turma, atualizar=true)",
             cache_prefixo="grupo:",
             chave="alterado",
             recusa="O SIGAA não alterou o nome do grupo",
-            sem_confirmacao=(
-                "O SIGAA não confirmou a alteração; confira com ver_grupo(atualizar=true)."
-            ),
         )
 
 
@@ -334,19 +341,22 @@ async def perfil_turma(turma: str, atualizar: bool = False) -> Any:
 
 
 @ferramenta(ESCRITA)
-async def atualizar_perfil_turma(turma: str, perfil: str, confirmar: bool = False) -> Any:
+async def atualizar_perfil_turma(
+    turma: str, perfil: str, confirmar: bool = False, token_confirmacao: str | None = None
+) -> Any:
     """Cadastra ou substitui o texto do seu perfil na turma (Turma > Gerenciar Perfil)
     (AÇÃO DE ESCRITA).
 
-    Sem confirmar=true NADA é alterado: devolve uma prévia (perfil atual, novo texto) e os
-    problemas encontrados. Mostre a prévia ao usuário e só chame de novo com confirmar=true
-    após confirmação explícita. O texto novo SUBSTITUI o atual por inteiro e fica visível
+    Sem confirmar=true NADA é alterado: devolve uma prévia (perfil atual, novo texto), os
+    problemas encontrados e um token_confirmacao. Mostre a prévia ao usuário e só chame de
+    novo com os mesmos parâmetros, confirmar=true e esse token após confirmação explícita. O texto novo SUBSTITUI o atual por inteiro e fica visível
     para docentes e colegas da turma. Parágrafos separados por linha em branco são mantidos.
 
     Args:
         turma: código (ex.: DIN00059) ou nome da turma do semestre atual.
         perfil: texto completo do perfil (texto simples; obrigatório).
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: o token devolvido na prévia (obrigatório para confirmar).
     """
     async with get_client().navegar() as nav:
         pagina = await _abrir(nav, turma, "Gerenciar Perfil")
@@ -370,16 +380,15 @@ async def atualizar_perfil_turma(turma: str, perfil: str, confirmar: bool = Fals
             previa=previa,
             problemas=problemas_perfil(form, perfil),
             confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={"turma": turma, "perfil": perfil.strip()},
             executar=executar,
             aviso=(
                 "NADA foi alterado. Mostre esta prévia ao usuário e peça confirmação "
-                "explícita; só então chame atualizar_perfil_turma de novo com confirmar=true. "
-                "O texto novo substitui o perfil atual e fica visível para a turma."
+                "explícita. O texto novo substitui o perfil atual e fica visível para a turma."
             ),
+            consulta="perfil_turma(turma, atualizar=true)",
             cache_prefixo="perfil_turma:",
             chave="atualizado",
             recusa="O SIGAA recusou o perfil",
-            sem_confirmacao=(
-                "O SIGAA não exibiu mensagem de sucesso; confira com perfil_turma(atualizar=true)."
-            ),
         )
