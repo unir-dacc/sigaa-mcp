@@ -3,7 +3,7 @@
 Módulo: `src/sigaa_mcp/features/foto_perfil.py`. Ferramentas:
 
 - `foto_perfil(atualizar=False)` (somente leitura): se já há foto e o que o formulário aceita;
-- `alterar_foto(arquivo, data_nascimento=None, confirmar=False)` (**escrita**; sem
+- `alterar_foto(arquivo, data_nascimento=None, cpf=None, confirmar=False)` (**escrita**; sem
   `confirmar=True` só devolve uma prévia).
 
 Mapeado em 15/12/2026 no SIGAA v4.19.16 da UNIR, só abrindo a página (nenhum formulário
@@ -42,9 +42,16 @@ No cabeçalho, sem foto, as imagens são `/shared/beta/img/avatar_no_picture.gif
     **o mesmo POST grava o perfil inteiro**, então a ferramenta reenvia os valores atuais
     sem alteração (tirando a 1ª quebra de linha do `textarea`, como o navegador);
   - `div.confirmaSenha > table.subFormulario.confirmacao` (caption "Confirme Seus Dados"):
-    hidden `inputHiddenOpcaoExibir=1`, `apenasSenha`; `input#Data[name=Data]`
-    (`title="Data de Nascimento"`, `maxlength=10`, máscara `##/##/####`) e
-    `input[type=password]#senha[name=senha]`, ambos `th.obrigatorio`;
+    hidden `inputHiddenOpcaoExibir` e `apenasSenha` + linhas `th.obrigatorio` que **variam a
+    cada carga da página** (5 GETs seguidos em 15/12/2026 deram 3, 3, 1, 1, 2):
+    | `inputHiddenOpcaoExibir` | Campos |
+    |---|---|
+    | `1` | `input#Data[name=Data]` (`title="Data de Nascimento"`, `maxlength=10`, máscara `##/##/####`) + senha |
+    | `2` | só `input[type=password]#senha[name=senha]` |
+    | `3` | `input#cpf[name=cpf]` (`maxlength=14`, `onblur="formataCPF(...)"`) + senha |
+
+    O tipo de cada linha é deduzido do rótulo/`name` (senha = `type=password`; "nascimento";
+    "cpf"); qualquer outro vira `outro` (não suportado, a ferramenta recusa);
   - botões `input[type=submit]` "Gravar perfil" (`.btn-primary`) e "Cancelar" (com
     `confirm(...)`); `javax.faces.ViewState`.
 
@@ -55,18 +62,24 @@ No cabeçalho, sem foto, as imagens são `/shared/beta/img/avatar_no_picture.gif
 - conteúdo realmente PNG/JPEG (bytes iniciais) e coerente com a extensão;
 - não vazio; até 5 MB (limite **local** de segurança; o SIGAA não declara limite — se passar a
   declarar "tamanho máximo de N MB" no formulário, vale o do SIGAA);
-- `data_nascimento` presente e válida (`dd/mm/aaaa` ou `aaaa-mm-dd`) quando o formulário pede
-  confirmação; senha configurada no servidor;
+- "Confirme Seus Dados": a página é carregada (GET) até a variante poder ser preenchida com o
+  que o usuário informou — a variante "só senha" sempre pode —, no máximo 3 vezes
+  (`TENTATIVAS`); o POST usa a página (e o ViewState) da última carga. Sem conseguir, a prévia
+  lista o dado pedido como problema ("O SIGAA pediu 'CPF'...: informe cpf"). Validações:
+  `data_nascimento` em `dd/mm/aaaa` ou `aaaa-mm-dd` (enviada como `dd/mm/aaaa`), `cpf` com
+  dígitos verificadores válidos (enviado como `000.000.000-00`), senha configurada no servidor;
 - avisos (não impedem): imagem menor que o mínimo da dica (70x70) e proporção muito diferente
   da exibição (100x125).
 
 A senha é a do login (`SIGAA_SENHA`), lida do cliente da sessão; nunca entra na prévia, no
-log ou no retorno. A data de nascimento não é ecoada (a prévia diz só "informada").
+log ou no retorno. Data de nascimento e CPF não são ecoados: a prévia mostra só
+`confirmacao_pedida_pelo_sigaa` (rótulos) e `dados_informados` (nomes dos parâmetros).
 
 ## Envio (só no FakeSigaa)
 
-POST multipart para o `action` com todos os campos do formulário + `tipoenviofoto=on`,
-`Data`, `senha`, o botão "Gravar perfil" e o arquivo em `alterarFoto`. O resultado é
+POST multipart para o `action` com todos os campos do formulário (inclusive
+`inputHiddenOpcaoExibir` da carga usada) + `tipoenviofoto=on`, os campos da variante
+(`Data`/`cpf` e `senha`), o botão "Gravar perfil" e o arquivo em `alterarFoto`. O resultado é
 interpretado por `parsers.resultado_operacao` (mensagem com "sucesso" → confirmado; `ul.erros`
 → recusado).
 
@@ -76,9 +89,11 @@ Nada foi gravado no SIGAA real (a troca exige autorização explícita do usuár
 validação:
 
 - a resposta do "Gravar perfil" (mensagem de sucesso, página de destino) e a mensagem de erro
-  quando data de nascimento/senha não conferem;
+  quando data de nascimento/CPF/senha não conferem;
+- se existem outras variantes de "Confirme Seus Dados" além de 1/2/3 (só essas apareceram) e
+  se o SIGAA aceita o CPF sem pontuação (a ferramenta envia formatado, como o `formataCPF`);
 - se o SIGAA tem limite de tamanho/dimensão no servidor e como recusa formatos inválidos;
 - o `src` de `img#fotoPerfil` quando já há foto (a detecção usa "não contém `no_picture`") e
   se aparece um botão de excluir foto (há CSS `.btnExcluirFoto` na página);
-- se o SIGAA bloqueia a conta após várias confirmações com data/senha erradas (por isso a
-  ferramenta recusa localmente sem data de nascimento).
+- se o SIGAA bloqueia a conta após várias confirmações com dados errados (por isso a
+  ferramenta recusa localmente quando falta o dado pedido ou ele é inválido).

@@ -40,27 +40,40 @@ def jpeg(largura: int, altura: int) -> bytes:
     return b"\xff\xd8" + app0 + sof0 + b"\xff\xd9"
 
 
+#: Linha extra de "Confirme Seus Dados" por variante (``inputHiddenOpcaoExibir``).
+LINHA_CONFIRMACAO = {
+    1: '<tr><th class="obrigatorio" id="Data">Data de Nascimento:</th><td><input id="Data" '
+    'name="Data" type="text" maxlength="10" title="Data de Nascimento" /></td></tr>',
+    2: "",
+    3: '<tr><th class="obrigatorio">CPF:</th><td><input id="cpf" type="text" name="cpf" '
+    'maxlength="14" onblur="formataCPF(this, event, null)" /></td></tr>',
+    4: '<tr><th class="obrigatorio">Nome da Mãe:</th><td><input id="mae" type="text" '
+    'name="mae" /></td></tr>',
+}
+CPF_FICTICIO = "529.982.247-25"  # dígitos verificadores válidos; exemplo de documentação
+
+
 def perfil(
     foto: str = "/sigaa/img/no_picture.png",
     accept: str | None = None,
     dica: str = "(Atenção: Imagens menores que 70x70 poderão ficar desfocadas)",
-    confirmacao: bool = True,
+    opcao: int | None = 1,
 ) -> str:
-    """Página "Editar Perfil" sintética (mesma estrutura da real, dados fictícios)."""
+    """Página "Editar Perfil" sintética (mesma estrutura da real, dados fictícios).
+    ``opcao``: variante de "Confirme Seus Dados" (``None`` = sem a caixa)."""
     acc = f' accept="{accept}"' if accept else ""
     conf = (
-        """
+        f"""
         <tr><td colspan="2"><div class="confirmaSenha">
         <table class="subFormulario confirmacao"><caption>Confirme Seus Dados</caption><tbody>
-          <input id="inputHiddenOpcaoExibir" type="hidden" name="inputHiddenOpcaoExibir" value="1" />
+          <input id="inputHiddenOpcaoExibir" type="hidden" name="inputHiddenOpcaoExibir" value="{opcao}" />
           <input type="hidden" id="apenasSenha" name="apenasSenha" value="" />
-          <tr><th class="obrigatorio" id="Data">Data de Nascimento:</th>
-            <td><input id="Data" name="Data" type="text" maxlength="10" title="Data de Nascimento" /></td></tr>
+          {LINHA_CONFIRMACAO[opcao]}
           <tr><th class="obrigatorio">Senha: &nbsp;</th>
             <td><input id="senha" type="password" name="senha" value="" /></td></tr>
         </tbody></table></div></td></tr>
         """
-        if confirmacao
+        if opcao is not None
         else ""
     )
     return f"""
@@ -135,7 +148,11 @@ def test_parse_formulario_foto():
     f = F.parse_formulario_foto(perfil())
     assert f.form_id == "j_id_jsp_5_1" and f.action == PERFIL_PATH
     assert f.campo_arquivo == "alterarFoto"
-    assert (f.campo_data_nascimento, f.campo_senha) == ("Data", "senha")
+    assert [(c.nome, c.tipo) for c in f.confirmacao] == [
+        ("Data", "data_nascimento"),
+        ("senha", "senha"),
+    ]
+    assert (f.campo("data_nascimento"), f.campo("senha"), f.campo("cpf")) == ("Data", "senha", None)
     assert f.botao_gravar == ("j_id_jsp_5_17", "Gravar perfil")
     assert f.radio_arquivo == ("tipoenviofoto", "on")
     assert f.tem_foto is False
@@ -152,15 +169,61 @@ def test_parse_formulario_com_foto_accept_e_limite():
         foto="/sigaa/verFoto?idFoto=1&key=abc",
         accept="image/png,.jpg",
         dica="Tamanho máximo de 2 MB.",
-        confirmacao=False,
+        opcao=None,
     )
     f = F.parse_formulario_foto(html)
     assert f.tem_foto is True
     assert f.formatos_declarados == ["png", "jpg"]
     assert f.tamanho_maximo == 2 * 1024 * 1024
     assert f.dimensao_minima_recomendada is None
-    assert f.campo_senha is None and f.campo_data_nascimento is None
-    assert f.confirmacao_exigida == []
+    assert f.confirmacao == [] and f.confirmacao_exigida == []
+
+
+def test_variantes_de_confirmacao():
+    tipos = {
+        op: [
+            (c.rotulo, c.nome, c.tipo)
+            for c in F.parse_formulario_foto(perfil(opcao=op)).confirmacao
+        ]
+        for op in (2, 3, 4)
+    }
+    assert tipos[2] == [("Senha", "senha", "senha")]
+    assert tipos[3] == [("CPF", "cpf", "cpf"), ("Senha", "senha", "senha")]
+    assert tipos[4][0] == ("Nome da Mãe", "mae", "outro")
+
+
+def test_normalizar_cpf():
+    assert F.normalizar_cpf("52998224725") == CPF_FICTICIO
+    assert F.normalizar_cpf(CPF_FICTICIO) == CPF_FICTICIO
+    assert F.normalizar_cpf("529.982.247-24") is None  # dígito verificador errado
+    assert F.normalizar_cpf("111.111.111-11") is None
+    assert F.normalizar_cpf("123") is None and F.normalizar_cpf(None) is None
+
+
+def test_valores_confirmacao():
+    f1 = F.parse_formulario_foto(perfil(opcao=1))
+    vals, probs = F.valores_confirmacao(f1, {"data_nascimento": "2001-02-01"}, "segredo")
+    assert vals == {"Data": "01/02/2001", "senha": "segredo"} and probs == []
+    vals, probs = F.valores_confirmacao(f1, {}, "segredo")
+    assert "Data de Nascimento" in probs[0] and "data_nascimento" in probs[0]
+    _, probs = F.valores_confirmacao(f1, {"data_nascimento": "99/99/2001"}, "segredo")
+    assert "inválido" in probs[0]
+    _, probs = F.valores_confirmacao(f1, {"data_nascimento": "1/1/2000"}, "")
+    assert "SIGAA_SENHA" in probs[0]
+
+    f2 = F.parse_formulario_foto(perfil(opcao=2))
+    assert F.valores_confirmacao(f2, {}, "segredo") == ({"senha": "segredo"}, [])
+    f3 = F.parse_formulario_foto(perfil(opcao=3))
+    vals, probs = F.valores_confirmacao(f3, {"cpf": "52998224725"}, "s")
+    assert vals == {"cpf": CPF_FICTICIO, "senha": "s"} and probs == []
+    _, probs = F.valores_confirmacao(f3, {"cpf": "123"}, "s")
+    assert "cpf inválido" in probs[0]
+    f4 = F.parse_formulario_foto(perfil(opcao=4))
+    _, probs = F.valores_confirmacao(f4, {"cpf": CPF_FICTICIO}, "s")
+    assert "não sabe preencher" in probs[0]
+
+    assert F.satisfaz(f2, {}) and not F.satisfaz(f1, {}) and not F.satisfaz(f4, {"cpf": "x"})
+    assert F.satisfaz(f1, {"data_nascimento": "1/1/2000"}) and F.satisfaz(f3, {"cpf": "1"})
 
 
 def test_parse_formulario_ausente():
@@ -192,31 +255,27 @@ def test_normalizar_data():
 def test_problemas_foto():
     f = F.parse_formulario_foto(perfil())
     ok = png(100, 125)
-    assert F.problemas_foto(f, "eu.png", ok, F.info_imagem(ok), "01/02/2001") == ([], [])
-    probs, _ = F.problemas_foto(f, "eu.gif", ok, F.info_imagem(ok), "01/02/2001")
+    assert F.problemas_foto(f, "eu.png", ok, F.info_imagem(ok)) == ([], [])
+    probs, _ = F.problemas_foto(f, "eu.gif", ok, F.info_imagem(ok))
     assert "Extensão '.gif' não aceita" in probs[0]
-    probs, _ = F.problemas_foto(f, "eu.jpg", ok, F.info_imagem(ok), "01/02/2001")
+    probs, _ = F.problemas_foto(f, "eu.jpg", ok, F.info_imagem(ok))
     assert "conteúdo é PNG" in probs[0]
-    probs, _ = F.problemas_foto(f, "eu.png", b"texto", F.info_imagem(b"texto"), "01/02/2001")
+    probs, _ = F.problemas_foto(f, "eu.png", b"texto", F.info_imagem(b"texto"))
     assert "não é uma imagem" in probs[0]
-    probs, _ = F.problemas_foto(f, "eu.png", b"", F.info_imagem(b""), "01/02/2001")
+    probs, _ = F.problemas_foto(f, "eu.png", b"", F.info_imagem(b""))
     assert probs == ["O arquivo está vazio."]
-    probs, _ = F.problemas_foto(f, "eu.png", ok, F.info_imagem(ok), None)
-    assert "data de nascimento" in probs[0]
-    probs, _ = F.problemas_foto(f, "eu.png", ok, F.info_imagem(ok), "99/99/2001")
-    assert "inválida" in probs[0]
     pequena = png(40, 40)
-    probs, avisos = F.problemas_foto(f, "p.png", pequena, F.info_imagem(pequena), "1/1/2000")
+    probs, avisos = F.problemas_foto(f, "p.png", pequena, F.info_imagem(pequena))
     assert probs == [] and "desfocadas" in avisos[0] and len(avisos) == 1
     larga = png(300, 100)
-    _, avisos = F.problemas_foto(f, "l.png", larga, F.info_imagem(larga), "1/1/2000")
+    _, avisos = F.problemas_foto(f, "l.png", larga, F.info_imagem(larga))
     assert "distorcidas" in avisos[0]
 
 
 def test_problemas_limite_de_tamanho():
     f = F.parse_formulario_foto(perfil(dica="Tamanho máximo de 1 KB."))
     grande = png(100, 125) + b"\x00" * 2048
-    probs, _ = F.problemas_foto(f, "g.png", grande, F.info_imagem(grande), "01/01/2000")
+    probs, _ = F.problemas_foto(f, "g.png", grande, F.info_imagem(grande))
     assert "excede o limite do SIGAA (1.0 KB)" in probs[0]
 
 
@@ -224,7 +283,7 @@ def test_campos_envio_reenvia_perfil_sem_alterar():
     html = perfil()
     f = F.parse_formulario_foto(html)
     form = F.jsf.find_form(F.soup_of(html), f.form_id)
-    d = F.campos_envio(form, f, "01/02/2001", "segredo")
+    d = F.campos_envio(form, f, {"Data": "01/02/2001", "senha": "segredo"})
     assert d["descricaoPessoal"] == "Estudante fictício de teste."  # sem a 1ª quebra de linha
     assert d["areasInteresse"] == "Redes\nCompiladores\n"
     assert d["curriculoLattes"] == "http://lattes.exemplo/0"
@@ -240,16 +299,23 @@ def test_campos_envio_reenvia_perfil_sem_alterar():
 
 
 class Rotas:
-    def __init__(self, pagina: str | None = None, resultado: str = SUCESSO):
-        self.pagina = pagina or perfil()
+    """GET devolve as páginas em sequência (repete a última), como as variantes de
+    "Confirme Seus Dados" que o SIGAA alterna a cada carga."""
+
+    def __init__(self, pagina: str | list[str] | None = None, resultado: str = SUCESSO):
+        paginas = pagina or perfil()
+        self.paginas = [paginas] if isinstance(paginas, str) else list(paginas)
         self.resultado = resultado
         self.envios: list[httpx.Request] = []
+        self.cargas = 0
 
     def __call__(self, req: httpx.Request, dados: dict):
         if req.url.path != PERFIL_PATH:
             return None
         if req.method == "GET":
-            return httpx.Response(200, html=self.pagina)
+            pagina = self.paginas[min(self.cargas, len(self.paginas) - 1)]
+            self.cargas += 1
+            return httpx.Response(200, html=pagina)
         self.envios.append(req)
         return httpx.Response(200, html=self.resultado)
 
@@ -296,7 +362,8 @@ async def test_previa_sem_confirmar_nao_envia(ambiente, imagem):
     assert p["arquivo"] == "minha foto.png" and p["tamanho_bytes"] == imagem.stat().st_size
     assert (p["formato"], p["dimensoes"]) == ("PNG", "120x150")
     assert p["substitui_foto_atual"] is False
-    assert p["data_nascimento"] == "informada"
+    assert p["confirmacao_pedida_pelo_sigaa"] == ["Data de Nascimento", "Senha"]
+    assert p["dados_informados"] == ["data_nascimento"]
     assert "01/02/2001" not in str(res) and "certa" not in str(res)  # nada sensível ecoado
     assert "professores" in p["visibilidade"]
     assert "confirmar=true" in res["aviso"] and "visível" in res["aviso"]
@@ -346,8 +413,37 @@ async def test_recusa_local_sem_enviar(ambiente, tmp_path):
     ok = tmp_path / "ok.png"
     ok.write_bytes(png(100, 125))
     res = await F.alterar_foto(str(ok), confirmar=True)  # sem data de nascimento
-    assert res["alterado"] is False and "data de nascimento" in res["erro"]
+    assert res["alterado"] is False and "Data de Nascimento" in res["erro"]
     assert rotas.envios == []
+
+
+async def test_recarrega_ate_variante_preenchivel(ambiente, imagem):
+    # 1ª carga pede data de nascimento (não informada); a 2ª pede só a senha
+    rotas, _ = ambiente(pagina=[perfil(opcao=1), perfil(opcao=2), perfil(opcao=3)])
+    res = await F.alterar_foto(str(imagem), confirmar=True)
+    assert res["alterado"] is True and rotas.cargas == 2
+    c = campos_multipart(rotas.envios[0])
+    assert c["senha"][1] == b"certa" and "Data" not in c and "cpf" not in c
+    assert c["inputHiddenOpcaoExibir"][1] == b"2"
+
+
+async def test_variante_cpf(ambiente, imagem):
+    rotas, _ = ambiente(pagina=perfil(opcao=3))
+    previa = await F.alterar_foto(str(imagem), cpf="52998224725")
+    assert previa["problemas"] == [] and CPF_FICTICIO not in str(previa)
+    assert "52998224725" not in str(previa)
+    res = await F.alterar_foto(str(imagem), cpf="52998224725", confirmar=True)
+    assert res["alterado"] is True
+    c = campos_multipart(rotas.envios[0])
+    assert c["cpf"][1] == CPF_FICTICIO.encode() and c["senha"][1] == b"certa"
+
+
+async def test_desiste_apos_tentativas(ambiente, imagem):
+    # o SIGAA só pede CPF e o usuário só informou a data: 3 cargas e recusa sem enviar
+    rotas, _ = ambiente(pagina=perfil(opcao=3))
+    res = await F.alterar_foto(str(imagem), data_nascimento="01/02/2001", confirmar=True)
+    assert res["alterado"] is False and "'CPF'" in res["erro"] and "cpf" in res["erro"]
+    assert rotas.cargas == F.TENTATIVAS and rotas.envios == []
 
 
 async def test_arquivo_inexistente(ambiente, tmp_path):

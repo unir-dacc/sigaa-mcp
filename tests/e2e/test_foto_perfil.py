@@ -72,16 +72,19 @@ async def test_foto_perfil(client):
 async def test_previa_alterar_foto_sem_confirmar(client, tmp_path, proibir_envio):
     arq = tmp_path / "previa_teste.png"
     arq.write_bytes(_png(100, 125))
-    out = await F.alterar_foto(str(arq))  # confirmar=False, sem data de nascimento
+    out = await F.alterar_foto(str(arq))  # confirmar=False, sem data de nascimento nem CPF
     assert "erro" not in out, out.get("erro")
     assert out["alterado"] is False
     p = out["previa"]
     assert p["arquivo"] == "previa_teste.png" and p["tamanho_bytes"] == arq.stat().st_size
     assert (p["formato"], p["dimensoes"]) == ("PNG", "100x125")
     assert p["substitui_foto_atual"] in {True, False}
-    assert p["data_nascimento"] == "não informada"
+    assert p["dados_informados"] == []
     assert "confirmar=true" in out["aviso"]
-    # o SIGAA exige a data de nascimento para gravar: sem ela, há problema (nada enviado)
-    if p["senha"] is not None:
-        assert any("data de nascimento" in x for x in out["problemas"])
+    # o SIGAA alterna o dado de confirmação; o servidor recarrega buscando "só senha"
+    pedidos = [r for r in p["confirmacao_pedida_pelo_sigaa"] if r != "Senha"]
+    if pedidos:
+        assert any(pedidos[0] in x for x in out["problemas"])
+    else:
+        assert out["problemas"] == []
     assert proibir_envio == []

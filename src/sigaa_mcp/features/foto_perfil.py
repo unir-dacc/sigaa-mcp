@@ -3,17 +3,19 @@
 Origem: cabeçalho do portal do discente (menu da foto > "Alterar"), que é um GET para
 ``/sigaa/portais/discente/perfil.jsf`` ("Editar Perfil"). O formulário é multipart e grava o
 perfil inteiro (foto, descrição pessoal, áreas de interesse, Lattes e assinatura); para gravar,
-o SIGAA exige confirmar **data de nascimento** e **senha** ("Confirme Seus Dados").
+o SIGAA exige "Confirme Seus Dados", que **varia a cada carga da página**
+(``inputHiddenOpcaoExibir``): 1 = data de nascimento + senha, 2 = só senha, 3 = CPF + senha.
 
-A data de nascimento é informada pelo usuário; a senha é a mesma do login, lida da
-configuração do servidor (``SIGAA_SENHA``) e nunca exibida. Mapeamento em
+Data de nascimento/CPF vêm do usuário (opcionais); a senha é a mesma do login, lida da
+configuração do servidor (``SIGAA_SENHA``) e nunca exibida. Se a variante pedir um dado que o
+usuário não informou, a página é recarregada (GET, no máximo ``TENTATIVAS``). Mapeamento em
 ``docs/features/foto_perfil.md``.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -41,6 +43,10 @@ FORMATOS = {"jpg": "JPEG", "jpeg": "JPEG", "png": "PNG"}
 MIME = {"JPEG": "image/jpeg", "PNG": "image/png"}
 #: Limite local de segurança (o formulário do SIGAA não declara limite de tamanho).
 TAMANHO_MAXIMO_LOCAL = 5 * 1024 * 1024
+#: Cargas (GET) da página para obter uma variante de confirmação que dê para preencher.
+TENTATIVAS = 3
+#: Tipo de dado de confirmação -> parâmetro da ferramenta (a senha vem do servidor).
+PARAMETRO = {"data_nascimento": "data_nascimento (dd/mm/aaaa)", "cpf": "cpf"}
 
 _DIMENSAO_RE = re.compile(r"menores que\s*(\d+)\s*x\s*(\d+)", re.IGNORECASE)
 _TAMANHO_RE = re.compile(
@@ -58,14 +64,22 @@ _DATA_ISO_RE = re.compile(r"^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$")
 
 
 @dataclass
+class CampoConfirmacao:
+    """Campo de "Confirme Seus Dados"."""
+
+    rotulo: str  # ex.: "Data de Nascimento"
+    nome: str  # name do input
+    tipo: str  # "senha", "data_nascimento", "cpf" ou "outro" (não suportado)
+
+
+@dataclass
 class FormularioFoto:
     """Formulário "Editar Perfil" (multipart), com o que ele declara sobre a foto."""
 
     form_id: str
     action: str
     campo_arquivo: str
-    campo_data_nascimento: str | None
-    campo_senha: str | None
+    confirmacao: list[CampoConfirmacao]
     botao_gravar: tuple[str, str] | None
     radio_arquivo: tuple[str, str] | None  # (nome, valor) da opção "Enviando um arquivo"
     tem_foto: bool | None
@@ -73,8 +87,52 @@ class FormularioFoto:
     tamanho_maximo: int | None  # bytes, se o formulário disser
     dimensao_minima_recomendada: tuple[int, int] | None  # "menores que 70x70 ... desfocadas"
     dimensao_exibicao: tuple[int, int] | None  # largura x altura da foto no perfil
-    confirmacao_exigida: list[str] = field(default_factory=list)  # rótulos de "Confirme..."
     visibilidade: str | None = None  # texto do SIGAA sobre quem vê a foto
+
+    @property
+    def confirmacao_exigida(self) -> list[str]:
+        """Rótulos pedidos em "Confirme Seus Dados" nesta carga da página."""
+        return [c.rotulo for c in self.confirmacao]
+
+    def campo(self, tipo: str) -> str | None:
+        return next((c.nome for c in self.confirmacao if c.tipo == tipo), None)
+
+
+def _tipo_confirmacao(rotulo: str, inp: Tag) -> str:
+    r = f"{rotulo} {inp.get('name')} {inp.get('id')}".casefold()
+    if (inp.get("type") or "").lower() == "password":
+        return "senha"
+    if "nascimento" in r:
+        return "data_nascimento"
+    if "cpf" in r:
+        return "cpf"
+    return "outro"
+
+
+def _campos_confirmacao(form: Tag) -> list[CampoConfirmacao]:
+    """Linhas (``th`` + ``input`` visível) da caixa "Confirme Seus Dados"."""
+    senha = form.find("input", attrs={"type": "password"})
+    caixa = form.select_one("table.confirmacao") or (
+        senha.find_parent("table") if senha is not None else None
+    )
+    if caixa is None:
+        return []
+    out = []
+    for tr in caixa.find_all("tr"):
+        th = tr.find("th")
+        inp = next(
+            (
+                i
+                for i in tr.find_all("input")
+                if (i.get("type") or "text").lower() not in ("hidden", "submit", "button")
+            ),
+            None,
+        )
+        if th is None or inp is None or not inp.get("name"):
+            continue
+        rotulo = clean(th.get_text(" ")).rstrip(": ").strip()
+        out.append(CampoConfirmacao(rotulo, inp["name"], _tipo_confirmacao(rotulo, inp)))
+    return out
 
 
 # --------------------------------------------------------------------------- parsers (puros)
@@ -87,15 +145,6 @@ def _inteiro(v: Any) -> int | None:
         return None
 
 
-def _rotulo(inp: Tag) -> str:
-    """Rótulo de um campo: ``title``, ``<label for>`` ou o ``th`` da mesma linha."""
-    if t := (inp.get("title") or "").strip():
-        return clean(t)
-    tr = inp.find_parent("tr")
-    th = tr.find("th") if tr is not None else None
-    return clean(th.get_text(" ")).rstrip(": ").strip() if th is not None else ""
-
-
 def parse_formulario_foto(html: str) -> FormularioFoto:
     """Formulário "Editar Perfil" com o campo de arquivo da foto; ``SigaaError`` se ausente."""
     soup = soup_of(html)
@@ -105,16 +154,6 @@ def parse_formulario_foto(html: str) -> FormularioFoto:
             continue
         if "foto" not in f"{inp.get('name')} {inp.get('id')}".casefold():
             continue
-        senha = form.find("input", attrs={"type": "password"})
-        data = next(
-            (
-                i
-                for i in form.find_all("input")
-                if (i.get("type") or "text").lower() == "text"
-                and "nascimento" in _rotulo(i).casefold()
-            ),
-            None,
-        )
         botao = next(
             (
                 b
@@ -150,14 +189,6 @@ def parse_formulario_foto(html: str) -> FormularioFoto:
             for f in accept.split(",")
             if f.strip()
         ] or None
-        confirmacao = []
-        caixa = form.select_one("table.confirmacao") or (
-            senha.find_parent("table") if senha else None
-        )
-        if caixa is not None:
-            confirmacao = [
-                t for th in caixa.find_all("th") if (t := clean(th.get_text(" ")).rstrip(": "))
-            ]
         desc = soup.select_one("div.descricaoOperacao")
         visibilidade = None
         if desc is not None:
@@ -167,8 +198,7 @@ def parse_formulario_foto(html: str) -> FormularioFoto:
             form_id=form.get("id") or form.get("name") or "",
             action=form.get("action") or "",
             campo_arquivo=inp["name"],
-            campo_data_nascimento=data.get("name") if data is not None else None,
-            campo_senha=senha.get("name") if senha is not None else None,
+            confirmacao=_campos_confirmacao(form),
             botao_gravar=(botao["name"], botao.get("value", "")) if botao is not None else None,
             radio_arquivo=(radio["name"], radio.get("value") or "on") if radio else None,
             tem_foto=tem_foto,
@@ -176,7 +206,6 @@ def parse_formulario_foto(html: str) -> FormularioFoto:
             tamanho_maximo=tamanho,
             dimensao_minima_recomendada=dim_min,
             dimensao_exibicao=(larg, alt) if larg and alt else None,
-            confirmacao_exigida=confirmacao,
             visibilidade=visibilidade,
         )
     msgs = extract_messages(soup)
@@ -243,6 +272,61 @@ def normalizar_data(texto: str | None) -> str | None:
         return None
 
 
+def normalizar_cpf(texto: str | None) -> str | None:
+    """CPF com dígitos verificadores válidos -> '000.000.000-00' (formato do campo do SIGAA,
+    ``maxlength=14``); senão ``None``."""
+    d = re.sub(r"\D", "", texto or "")
+    if len(d) != 11 or d == d[0] * 11:
+        return None
+    for n in (9, 10):
+        soma = sum(int(d[i]) * (n + 1 - i) for i in range(n))
+        if (soma * 10 % 11) % 10 != int(d[n]):
+            return None
+    return f"{d[:3]}.{d[3:6]}.{d[6:9]}-{d[9:]}"
+
+
+NORMALIZAR = {"data_nascimento": normalizar_data, "cpf": normalizar_cpf}
+
+
+def valores_confirmacao(
+    f: FormularioFoto, dados: dict[str, str | None], senha: str
+) -> tuple[dict[str, str], list[str]]:
+    """({name: valor} para "Confirme Seus Dados", problemas). ``dados``: valores informados
+    pelo usuário por tipo (``data_nascimento``, ``cpf``); a senha vem do servidor."""
+    valores: dict[str, str] = {}
+    probs: list[str] = []
+    for c in f.confirmacao:
+        if c.tipo == "senha":
+            if not senha:
+                probs.append("Senha do SIGAA não configurada no servidor (SIGAA_SENHA).")
+            valores[c.nome] = senha
+        elif c.tipo in NORMALIZAR:
+            bruto = dados.get(c.tipo)
+            valor = NORMALIZAR[c.tipo](bruto)
+            if not bruto:
+                probs.append(
+                    f"O SIGAA pediu '{c.rotulo}' para confirmar a alteração: informe "
+                    f"{PARAMETRO[c.tipo]}."
+                )
+            elif valor is None:
+                probs.append(f"{c.tipo} inválido(a); confira o valor informado.")
+            else:
+                valores[c.nome] = valor
+        else:
+            probs.append(
+                f"O SIGAA pediu '{c.rotulo}' para confirmar, um dado que o sigaa-mcp não sabe "
+                "preencher; tente de novo (o SIGAA alterna o dado pedido)."
+            )
+    return valores, probs
+
+
+def satisfaz(f: FormularioFoto, dados: dict[str, str | None]) -> bool:
+    """A variante de confirmação desta carga pode ser preenchida com os dados informados?"""
+    return all(
+        c.tipo == "senha" or (c.tipo in NORMALIZAR and dados.get(c.tipo)) for c in f.confirmacao
+    )
+
+
 def tamanho_legivel(n: float) -> str:
     for un in ("bytes", "KB", "MB", "GB"):
         if n < 1024 or un == "GB":
@@ -259,28 +343,26 @@ def _texto_textarea(ta: Tag) -> str:
     return t.removeprefix("\n")
 
 
-def campos_envio(form: Tag, f: FormularioFoto, data_nascimento: str, senha: str) -> dict[str, str]:
+def campos_envio(form: Tag, f: FormularioFoto, confirmacao: dict[str, str]) -> dict[str, str]:
     """Campos de texto do POST "Gravar perfil": os valores atuais do perfil (reenviados sem
-    alteração) + opção "arquivo", confirmação (data de nascimento e senha) e o botão."""
+    alteração) + opção "arquivo", "Confirme Seus Dados" (``{name: valor}``) e o botão."""
     data = jsf.form_fields(form)
     for ta in form.find_all("textarea"):
         if ta.get("name"):
             data[ta["name"]] = _texto_textarea(ta)
     if f.radio_arquivo:
         data[f.radio_arquivo[0]] = f.radio_arquivo[1]
-    if f.campo_data_nascimento:
-        data[f.campo_data_nascimento] = data_nascimento
-    if f.campo_senha:
-        data[f.campo_senha] = senha
+    data.update(confirmacao)
     if f.botao_gravar:
         data[f.botao_gravar[0]] = f.botao_gravar[1]
     return data
 
 
 def problemas_foto(
-    f: FormularioFoto, nome: str, conteudo: bytes, img: dict[str, Any], data_nascimento: str | None
+    f: FormularioFoto, nome: str, conteudo: bytes, img: dict[str, Any]
 ) -> tuple[list[str], list[str]]:
-    """(problemas que impedem o envio, avisos que não impedem)."""
+    """(problemas do arquivo/formulário que impedem o envio, avisos que não impedem). A
+    confirmação de dados é conferida por ``valores_confirmacao``."""
     probs: list[str] = []
     avisos: list[str] = []
     ext = Path(nome).suffix.lower().lstrip(".")
@@ -303,14 +385,6 @@ def problemas_foto(
             f"Arquivo de {tamanho_legivel(len(conteudo))} excede o limite {origem} "
             f"({tamanho_legivel(limite)})."
         )
-    if f.campo_senha or f.campo_data_nascimento:
-        if not data_nascimento:
-            probs.append(
-                "O SIGAA exige confirmar a data de nascimento para gravar o perfil: informe "
-                "data_nascimento (dd/mm/aaaa)."
-            )
-        elif normalizar_data(data_nascimento) is None:
-            probs.append("data_nascimento inválida; use dd/mm/aaaa.")
     if f.botao_gravar is None:
         probs.append("Botão 'Gravar perfil' não encontrado no formulário (o SIGAA mudou?).")
     if f.dimensao_minima_recomendada and img["largura"] and img["altura"]:
@@ -335,6 +409,19 @@ def problemas_foto(
 
 async def _abrir_perfil(nav: Navegador) -> httpx.Response:
     return await nav.get(PERFIL_URL)
+
+
+async def _abrir_perfil_preenchivel(
+    nav: Navegador, dados: dict[str, str | None]
+) -> tuple[httpx.Response, FormularioFoto]:
+    """Carrega "Editar Perfil" até a variante de "Confirme Seus Dados" poder ser preenchida
+    com os dados informados (no máximo ``TENTATIVAS`` GETs; senão, a última carga)."""
+    for _ in range(TENTATIVAS):
+        pagina = await _abrir_perfil(nav)
+        f = parse_formulario_foto(pagina.text)
+        if satisfaz(f, dados):
+            break
+    return pagina, f
 
 
 def _senha_configurada(nav: Navegador) -> str:
@@ -376,8 +463,9 @@ async def foto_perfil(atualizar: bool = False) -> Any:
     Devolve: tem_foto (se já há foto), formatos_aceitos (jpg/png), tamanho_maximo declarado
     pelo SIGAA (null se não declara) e o limite local, dimensao_minima_recomendada (o SIGAA
     avisa que imagens menores ficam desfocadas), dimensao_exibicao, confirmacao_exigida
-    (dados que o SIGAA pede para gravar: data de nascimento e senha) e visibilidade (aviso do
-    SIGAA: a foto aparece para professores e colegas). Não altera nada.
+    (dados que o SIGAA pediu nesta carga para gravar; ele alterna entre senha, data de
+    nascimento + senha e CPF + senha) e visibilidade (aviso do SIGAA: a foto aparece para
+    professores e colegas). Não altera nada.
 
     Args:
         atualizar: ignora o cache e consulta o SIGAA de novo.
@@ -393,25 +481,30 @@ async def foto_perfil(atualizar: bool = False) -> Any:
 
 @ferramenta(ESCRITA)
 async def alterar_foto(
-    arquivo: str, data_nascimento: str | None = None, confirmar: bool = False
+    arquivo: str,
+    data_nascimento: str | None = None,
+    cpf: str | None = None,
+    confirmar: bool = False,
 ) -> Any:
     """Troca a foto do perfil do SIGAA por uma imagem local JPG ou PNG (AÇÃO DE ESCRITA).
 
     Sem confirmar=true NADA é alterado: devolve uma prévia (arquivo, tamanho, formato,
-    dimensões, se substitui uma foto existente, problemas e avisos). A foto fica visível para
-    professores e colegas no SIGAA (turmas virtuais). Mostre a prévia ao usuário e só chame
-    de novo com confirmar=true depois que ele confirmar explicitamente. Nunca confirme por
-    conta própria.
+    dimensões, se substitui uma foto existente, dados de confirmação pedidos, problemas e
+    avisos). A foto fica visível para professores e colegas no SIGAA (turmas virtuais).
+    Mostre a prévia ao usuário e só chame de novo com confirmar=true depois que ele confirmar
+    explicitamente. Nunca confirme por conta própria.
 
-    O SIGAA exige confirmar a data de nascimento e a senha para gravar o perfil: a data vem
-    do usuário (data_nascimento) e a senha é a do login, já configurada no servidor (nunca é
-    pedida nem exibida). Os demais campos do perfil (descrição, áreas de interesse, Lattes,
-    assinatura) são reenviados sem alteração.
+    Para gravar, o SIGAA pede "Confirme Seus Dados" e alterna o dado pedido: só a senha, data
+    de nascimento + senha ou CPF + senha. A senha é a do login, já configurada no servidor
+    (nunca é pedida nem exibida); data de nascimento e CPF são opcionais e só usados se o
+    SIGAA pedir (o servidor recarrega o formulário, no máximo 3 vezes, buscando uma variante
+    que dê para preencher). Os demais campos do perfil (descrição, áreas de interesse,
+    Lattes, assinatura) são reenviados sem alteração.
 
     Args:
         arquivo: caminho da imagem local (.jpg, .jpeg ou .png).
-        data_nascimento: data de nascimento do estudante (dd/mm/aaaa), exigida pelo SIGAA
-            para confirmar a alteração. Pode ficar vazia na prévia.
+        data_nascimento: data de nascimento do estudante (dd/mm/aaaa), se o SIGAA pedir.
+        cpf: CPF do estudante (com ou sem pontuação), se o SIGAA pedir.
         confirmar: true somente após confirmação explícita do usuário.
     """
     caminho = Path(arquivo).expanduser()
@@ -419,13 +512,12 @@ async def alterar_foto(
         return erro(f"Arquivo não encontrado: {caminho}")
     conteudo = caminho.read_bytes()
     img = info_imagem(conteudo)
+    dados = {"data_nascimento": data_nascimento, "cpf": cpf}
     async with get_client().navegar() as nav:
-        pagina = await _abrir_perfil(nav)
-        f = parse_formulario_foto(pagina.text)
-        problemas, avisos = problemas_foto(f, caminho.name, conteudo, img, data_nascimento)
-        senha = _senha_configurada(nav)
-        if f.campo_senha and not senha:
-            problemas.append("Senha do SIGAA não configurada no servidor (SIGAA_SENHA).")
+        pagina, f = await _abrir_perfil_preenchivel(nav, dados)
+        problemas, avisos = problemas_foto(f, caminho.name, conteudo, img)
+        confirmacao, probs_conf = valores_confirmacao(f, dados, _senha_configurada(nav))
+        problemas += probs_conf
         dims = f"{img['largura']}x{img['altura']}" if img["largura"] and img["altura"] else None
         previa: dict[str, Any] = {
             "arquivo": caminho.name,
@@ -435,8 +527,12 @@ async def alterar_foto(
             "formato": img["formato"],
             "dimensoes": dims,
             "substitui_foto_atual": f.tem_foto,
-            "data_nascimento": "informada" if data_nascimento else "não informada",
-            "senha": "a do login, configurada no servidor (não exibida)" if f.campo_senha else None,
+            # só rótulos/nomes: data de nascimento, CPF e senha nunca são ecoados
+            "confirmacao_pedida_pelo_sigaa": f.confirmacao_exigida,
+            "dados_informados": [k for k, v in dados.items() if v],
+            "senha": "a do login, configurada no servidor (não exibida)"
+            if f.campo("senha")
+            else None,
             "outros_campos_do_perfil": "reenviados sem alteração",
             "visibilidade": f.visibilidade
             or "A foto do perfil aparece para professores e colegas no SIGAA.",
@@ -452,8 +548,8 @@ async def alterar_foto(
 
         async def executar() -> dict[str, Any]:
             form = jsf.find_form(soup_of(pagina.text), f.form_id)
-            dados = campos_envio(form, f, normalizar_data(data_nascimento) or "", senha)
-            sub = jsf.FormSubmission(url=urljoin(str(pagina.url), f.action), data=dados)
+            campos = campos_envio(form, f, confirmacao)
+            sub = jsf.FormSubmission(url=urljoin(str(pagina.url), f.action), data=campos)
             mime = MIME.get(img["formato"] or "", "application/octet-stream")
             files = {f.campo_arquivo: (caminho.name, conteudo, mime)}
             return resultado_operacao((await nav.enviar(sub, files=files)).text)
