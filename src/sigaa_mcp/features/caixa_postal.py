@@ -835,7 +835,12 @@ async def _ajax(nav: Navegador, comp: _Composicao, extra: dict[str, str]) -> htt
 
 
 async def _sugestoes(nav: Navegador, comp: _Composicao, consulta: str) -> list[Destinatario]:
-    """Uma consulta ao suggestionbox; repete uma vez se a resposta for de outra consulta."""
+    """Uma consulta ao suggestionbox; repete uma vez se a resposta for de outra consulta.
+
+    A consulta vai SEM acentos e em minúsculas: no SIGAA real, "joão henrique" não acha
+    ninguém e "joao henrique" acha (medido em 15/12/2026).
+    """
+    consulta = _norm(consulta)
     extra = {
         "form:usuarioAuto": consulta,
         "form:suggestion": "form:suggestion",
@@ -855,13 +860,13 @@ async def _buscar(nav: Navegador, comp: _Composicao, nome: str) -> list[Destinat
     if len(_norm(consulta).replace(" ", "")) < 3:
         raise SigaaError("Digite ao menos 3 letras do nome para buscar destinatários.")
     itens = await _sugestoes(nav, comp, consulta)
-    partes = consulta.split()
-    if len(partes) > 1 and len(itens) <= 1 and len(_norm(partes[-1])) >= 3:
-        # o SIGAA às vezes devolve só parte das pessoas para nomes compostos: amplia a busca
-        # com o último termo e filtra por todos os termos
-        extras = await _sugestoes(nav, comp, partes[-1])
-        logins = {d.login for d in itens}
-        itens += [d for d in extras if d.login not in logins and _contem_todos(d.nome, consulta)]
+    partes = _norm(consulta).split()
+    if len(partes) > 2 and not itens:
+        # o SIGAA casa a consulta com o INÍCIO do nome; se o texto não for um prefixo exato
+        # (ex.: "joao henrique carmo"), amplia com as duas primeiras palavras e filtra
+        # pelos termos digitados
+        extras = await _sugestoes(nav, comp, " ".join(partes[:2]))
+        itens = [d for d in extras if _contem_todos(d.nome, consulta)]
     for d in itens:
         _guardar(d)
     return itens
@@ -891,7 +896,7 @@ async def buscar(client: SigaaClient, nome: str, limite: int = LIMITE_SUGESTOES)
     if len(itens) <= 1:
         avisos.append(
             "O SIGAA pode não sugerir todas as pessoas com esse nome; se não encontrou quem "
-            "procurava, busque também pelo sobrenome."
+            "procurava, digite o nome a partir do início (ex.: nome e primeiro sobrenome)."
         )
     if homonimos:
         avisos.append(

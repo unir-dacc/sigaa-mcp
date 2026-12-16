@@ -137,9 +137,12 @@ class RotasEnvio(Rotas):
         self.perfis_abertos: list[str] = []
 
     def _sugerir(self, q: str) -> list[tuple[str, str]]:
-        achados = [(n, login) for n, login in PESSOAS if _norm(q) in _norm(n)]
-        # peculiaridade do SIGAA real: nomes compostos às vezes trazem só uma pessoa
-        return achados[:1] if len(q.split()) > 1 else achados
+        # comportamento medido no SIGAA real (15/12/2026): consulta com acento não acha
+        # ninguém ("joão henrique" -> 0) e a busca casa com o INÍCIO do nome
+        # ("joao henrique vieira" -> 1; "vieira do carmo" -> 0)
+        if not q.isascii():
+            return []
+        return [(n, login) for n, login in PESSOAS if _norm(n).startswith(_norm(q))]
 
     def __call__(self, req: httpx.Request, dados: dict):
         path = req.url.path
@@ -371,20 +374,32 @@ async def test_buscar_destinatarios_sem_expor_login():
     await c.aclose()
 
 
-async def test_buscar_nome_composto_amplia_com_ultimo_termo():
+async def test_buscar_envia_consulta_sem_acento():
     rotas, _, c = _cliente()
-    r = await cp.buscar(c, "joão henrique")
-    assert rotas.consultas == ["joão henrique", "henrique"]
+    r = await cp.buscar(c, "João Henrique")
+    assert rotas.consultas == ["joao henrique"]
     assert sorted(d["nome"] for d in r["destinatarios"]) == [
         "JOÃO HENRIQUE SOUZA",
         "JOÃO HENRIQUE VIEIRA DO CARMO",
     ]
+    r = await cp.buscar(c, "joão henrique vieira do carmo")
+    assert [d["nome"] for d in r["destinatarios"]] == ["JOÃO HENRIQUE VIEIRA DO CARMO"]
+    await c.aclose()
+
+
+async def test_buscar_amplia_com_primeiras_palavras_e_filtra():
+    rotas, _, c = _cliente()
+    # "joao henrique carmo" não é início de nenhum nome: amplia com as 2 primeiras palavras
+    # e filtra pelos termos digitados
+    r = await cp.buscar(c, "joão henrique carmo")
+    assert rotas.consultas == ["joao henrique carmo", "joao henrique"]
+    assert [d["nome"] for d in r["destinatarios"]] == ["JOÃO HENRIQUE VIEIRA DO CARMO"]
     await c.aclose()
 
 
 async def test_buscar_um_resultado_sugere_refinar():
     _, _, c = _cliente()
-    r = await cp.buscar(c, "carmo")
+    r = await cp.buscar(c, "carlos")
     assert r["total"] == 1
     assert any("sobrenome" in a for a in r["avisos"])
     r = await cp.buscar(c, "zzzz")
@@ -412,7 +427,7 @@ async def test_buscar_exige_3_letras():
 
 async def test_buscar_limite():
     _, _, c = _cliente()
-    r = await cp.buscar(c, "silva", 1)
+    r = await cp.buscar(c, "maria", 1)
     assert len(r["destinatarios"]) == 1 and r["total"] == 2
     assert any("Mostrando 1 de 2" in a for a in r["avisos"])
     await c.aclose()
@@ -533,7 +548,7 @@ async def test_perfil_por_ref_e_por_nome():
 
 async def test_perfil_fora_das_turmas():
     _, _, c = _cliente()
-    busca = await cp.buscar(c, "carmo")
+    busca = await cp.buscar(c, "joao henrique vieira")
     p = await cp.perfil(c, busca["destinatarios"][0]["ref"])
     assert p["encontrado"] is False and p["nome"] == "JOÃO HENRIQUE VIEIRA DO CARMO"
     await c.aclose()
