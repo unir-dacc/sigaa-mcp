@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from urllib.parse import urljoin
 
 import httpx
@@ -100,7 +100,6 @@ class Linha:
     campos: dict[str, str]
     tr: Tag
     grupo: str | None = None
-    celulas: list[str] = field(default_factory=list)
 
 
 def _eh_grupo(tr: Tag, td: Tag) -> bool:
@@ -146,7 +145,7 @@ def linhas_listagem(
                 if rotulo and valor and not filtrar.match(norm(rotulo)):
                     campos.setdefault(rotulo, anonimizar(valor))
             if campos:
-                linhas.append(Linha(campos=campos, tr=tr, grupo=grupo, celulas=celulas))
+                linhas.append(Linha(campos=campos, tr=tr, grupo=grupo))
     return linhas, msgs
 
 
