@@ -13,6 +13,7 @@ formulário para emitir algo, a ferramenta não o preenche e devolve erro explic
 
 from __future__ import annotations
 
+import io
 import os
 import re
 from dataclasses import dataclass, field
@@ -248,6 +249,45 @@ async def html_indices(client: SigaaClient) -> str:
         return (await _clicar_menu(nav, portal, LINKS["indices"], TIMEOUT_INDICES)).text
 
 
+_CODIGO_PDF_RE = re.compile(
+    r"c[óo]digo\s+de\s+verifica[çc][ãa]o\s*:\s*([0-9A-Za-z]{6,20})\b", re.IGNORECASE
+)
+_NUMERO_PDF_RE = re.compile(r"n[úu]mero\s+do\s+documento\s*:?\s*(\d+)", re.IGNORECASE)
+_URL_PDF_RE = re.compile(r"https?://[^\s,;]+")
+
+
+def texto_pdf(conteudo: bytes) -> str:
+    """Texto de um PDF (``pypdf``, puro Python), com espaços simples; "" se não der."""
+    import logging
+
+    from pypdf import PdfReader
+
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
+    try:
+        leitor = PdfReader(io.BytesIO(conteudo))
+        return clean(" ".join((p.extract_text() or "") for p in leitor.pages))
+    except Exception:  # noqa: BLE001  (PDF ruim: sem autenticação, mas o arquivo vale)
+        return ""
+
+
+def parse_autenticacao_pdf(conteudo: bytes) -> Autenticacao | None:
+    """Código de verificação (e URL/número, se houver) no texto do PDF emitido pelo SIGAA.
+
+    Os PDFs da UNIR (histórico, declaração de vínculo) trazem "... código de verificação:
+    <código>" e a URL de verificação; não trazem "número do documento" (fica ``None``)."""
+    texto = texto_pdf(conteudo)
+    codigos = [c for c in _CODIGO_PDF_RE.findall(texto) if any(ch.isdigit() for ch in c)]
+    if not codigos:
+        return None
+    numero = _NUMERO_PDF_RE.search(texto)
+    url = _URL_PDF_RE.search(texto, max(texto.casefold().find("autenticidade"), 0))
+    return Autenticacao(
+        codigo_verificacao=max(set(codigos), key=codigos.count),
+        numero_documento=numero.group(1) if numero else None,
+        url_verificacao=url.group(0).rstrip(".,;") if url else None,
+    )
+
+
 def _eh_documento_html(soup: BeautifulSoup) -> bool:
     """Documento imprimível do SIGAA (cabeçalho de relatório ou bloco de autenticação)."""
     return bool(soup.select_one("#relatorio-container, #autenticacao"))
@@ -330,7 +370,9 @@ async def baixar_documento(
     ext = extensao_de(r, mime)
     conteudo = r.content
     autenticacao = None
-    if mime == "text/html":
+    if mime == "application/pdf":
+        autenticacao = parse_autenticacao_pdf(conteudo)
+    elif mime == "text/html":
         autenticacao = parse_autenticacao(r.text)
         url = httpx.URL(str(r.url))
         conteudo = _html_autonomo(conteudo, f"{url.scheme}://{url.host}/", r.charset_encoding)
@@ -376,7 +418,8 @@ async def _baixar(documento: str, rotulo: str, pasta: str | None) -> Any:
 async def baixar_historico(pasta: str | None = None) -> Any:
     """Emite o histórico acadêmico (Ensino > Emitir Histórico) e salva o PDF localmente.
 
-    Retorna caminho, tamanho (bytes), mime e, se disponível, dados de autenticação. O
+    Retorna caminho, tamanho (bytes), mime e autenticacao (código de verificação e URL de
+    verificação, lidos do texto do PDF; null se o PDF não os trouxer). O
     arquivo é salvo como ``historico_AAAA-MM-DD.pdf`` (sem sobrescrever: acrescenta (1), (2)...).
 
     Args:
@@ -405,7 +448,8 @@ async def baixar_atestado_matricula(pasta: str | None = None) -> Any:
 async def baixar_declaracao_vinculo(pasta: str | None = None) -> Any:
     """Emite a declaração de vínculo (Ensino > Emitir Declaração de Vínculo) e salva o PDF.
 
-    Retorna caminho, tamanho (bytes), mime e, se disponível, dados de autenticação. O
+    Retorna caminho, tamanho (bytes), mime e autenticacao (código de verificação e URL de
+    verificação, lidos do texto do PDF; null se o PDF não os trouxer). O
     arquivo é salvo como ``declaracao_vinculo_AAAA-MM-DD.pdf`` sem sobrescrever outros (acrescenta (1), (2)...).
 
     Args:

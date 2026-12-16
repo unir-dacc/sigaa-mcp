@@ -84,7 +84,13 @@ Retorno: `periodo`, `nivel`, `indices[]` (`sigla`, `nome`, `valor` float, `valor
 - Nome: `<documento>_AAAA-MM-DD.<ext>` (`historico`, `atestado_matricula`,
   `declaracao_vinculo`); se existir, `<nome> (1).<ext>`, `(2)`… (padrão único do projeto,
   `downloads.salvar_sem_sobrescrever`: `open(…, "xb")`, nunca sobrescreve).
-- Retorno: `documento`, `caminho`, `tamanho`, `mime`, `autenticacao` (só para HTML).
+- Retorno: `documento`, `caminho`, `tamanho`, `mime`, `autenticacao`. HTML: bloco
+  `#autenticacao` (código, número, URL, data de emissão). PDF (histórico, declaração de
+  vínculo): texto extraído com `pypdf` (puro Python); o rodapé real traz "... acesse
+  https://sigaa.unir.br/sigaa/public, informando a matrícula, data de emissão e o código de
+  verificação: <10 caracteres>", então vêm `codigo_verificacao` e `url_verificacao`;
+  `numero_documento` e `emitido_em` ficam `null` (não aparecem no PDF). Conferido no SIGAA
+  real em 15/12/2026; PDF sem texto ou corrompido devolve `autenticacao: null` sem erro.
 
 ### Respostas tratadas
 
