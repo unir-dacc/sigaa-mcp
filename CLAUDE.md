@@ -65,6 +65,7 @@ trabalhem em paralelo sem conflito:
 | `src/sigaa_mcp/features/<nome>.py` | dataclasses, parsers (funções puras), navegação e `@mcp.tool` |
 | `tests/features/test_<nome>.py` | unitários (parser) + integração (`FakeSigaa` com `rotas`) |
 | `tests/e2e/test_<nome>.py` | e2e no SIGAA real (`pytestmark` igual a `tests/e2e/test_sigaa_real.py`) |
+| `tests/ferramentas/<nome>.py` | conjuntos `SOMENTE_LEITURA`, `DOWNLOAD_LOCAL`, `ESCRITA` (e `COM_PERIODO`) com as ferramentas da feature, conferidos pelo teste de protocolo |
 | `docs/features/<nome>.md` | mapeamento da página: caminho no menu, formulários, seletores, mensagens |
 
 Esqueleto de `features/<nome>.py`:

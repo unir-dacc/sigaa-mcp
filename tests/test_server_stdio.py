@@ -6,76 +6,35 @@ import sys
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-#: TODAS as ferramentas, por categoria de anotação. Ferramenta nova => acrescente aqui.
-SOMENTE_LEITURA = {
-    "listar_turmas",
-    "consultar_notas",
-    "consultar_frequencia",
-    "turma_virtual",
-    "atividades_pendentes",
-    "listar_turmas_anteriores",
-    "turma_virtual_anterior",
-    "listar_noticias",
-    "noticias_recentes",
-    "listar_tarefas",
-    "listar_materiais",
-    "indices_academicos",
-    "calendario_academico",
-    "listar_aacc",
-    "detalhar_aacc",
-    "tipos_aacc",
-    "plano_de_curso",
-    "programa_componente",
-    "avaliacoes_turma",
-    "integralizacao",
-    "componentes_pendentes",
-    "emprestimos_ativos",
-    "historico_emprestimos",
-    "pesquisar_acervo",
-    "foruns_turma",
-    "topicos_forum_turma",
-    "ler_topico_turma",
-    "forum_curso",
-    "ler_topico_curso",
-    "listar_questionarios",
-    "listar_enquetes",
-    "notas_da_turma",
-    "listar_mensagens",
-    "buscar_destinatarios",
-    "perfil_usuario",
-}
-DOWNLOAD_LOCAL = {
-    "baixar_material",
-    "baixar_historico",
-    "baixar_atestado_matricula",
-    "baixar_declaracao_vinculo",
-    "baixar_comprovante_aacc",
-    # não altera o SIGAA de forma relevante, mas muda estado (marca a mensagem como lida)
-    "ler_mensagem",
-}
-ESCRITA = {
-    "enviar_tarefa",
-    "registrar_aacc",
-    "renovar_emprestimos",
-    "postar_topico_turma",
-    "responder_topico_turma",
-    "postar_topico_curso",
-    "responder_topico_curso",
-    "votar_enquete",
-    "enviar_mensagem",
-}
+
+# Ferramentas esperadas, por categoria de anotação. Cada feature nova declara as suas em
+# tests/ferramentas/<feature>.py (conjuntos SOMENTE_LEITURA, DOWNLOAD_LOCAL, ESCRITA e,
+# opcionalmente, COM_PERIODO); assim agentes em paralelo não editam este arquivo.
+def _carregar_ferramentas() -> tuple[set[str], set[str], set[str], set[str]]:
+    import importlib
+    import pkgutil
+
+    from tests import ferramentas as pacote
+
+    cats: dict[str, set[str]] = {
+        "SOMENTE_LEITURA": set(),
+        "DOWNLOAD_LOCAL": set(),
+        "ESCRITA": set(),
+        "COM_PERIODO": set(),
+    }
+    for info in pkgutil.iter_modules(pacote.__path__):
+        mod = importlib.import_module(f"tests.ferramentas.{info.name}")
+        for cat, conj in cats.items():
+            novos = set(getattr(mod, cat, set()))
+            if cat != "COM_PERIODO":
+                repetidas = novos & set().union(*(c for k, c in cats.items() if k != "COM_PERIODO"))
+                assert not repetidas, f"{info.name}: ferramentas repetidas {repetidas}"
+            conj |= novos
+    return cats["SOMENTE_LEITURA"], cats["DOWNLOAD_LOCAL"], cats["ESCRITA"], cats["COM_PERIODO"]
+
+
+SOMENTE_LEITURA, DOWNLOAD_LOCAL, ESCRITA, COM_PERIODO = _carregar_ferramentas()
 FERRAMENTAS = SOMENTE_LEITURA | DOWNLOAD_LOCAL | ESCRITA
-#: Ferramentas por turma que aceitam ``periodo`` (turmas de semestres anteriores).
-COM_PERIODO = {
-    "consultar_frequencia",
-    "turma_virtual",
-    "listar_tarefas",
-    "listar_materiais",
-    "baixar_material",
-    "listar_noticias",
-    "turma_virtual_anterior",
-    "notas_da_turma",
-}
 
 
 def _params() -> StdioServerParameters:
