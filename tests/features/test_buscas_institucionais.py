@@ -116,6 +116,30 @@ RESULTADO_DEFESAS = sc.interna(
     + "</tbody></table>",
 )
 
+RESULTADO_POR_DATA = sc.interna(
+    "Consulta Bancas de Defesas",
+    FORM_DEFESAS
+    + """<table class="listagem"><caption>Resultado da Busca (3)</caption><thead>
+<tr><th>Matrícula</th><th colspan="2">Nome</th><th></th><th></th></tr>
+<tr><th></th><th>Tipo</th><th>Título do Trabalho</th><th></th><th></th></tr></thead><tbody>
+<tr><td class="subFormulario" colspan="6">PROGRAMA FICTÍCIO DE ADMINISTRAÇÃO</td></tr>
+<tr><td class="subFormulario" colspan="6">Bancas do dia 18/12/2030</td></tr>
+<tr class="linhaPar"><td style="font-weight: bold;">20309900001</td>
+<td colspan="2" style="font-weight: bold;">FULANO FICTÍCIO
+ (MESTRADO)</td><td></td><td></td></tr>
+<tr class="linhaPar"><td></td><td>DEFESA</td><td>Estudo A</td><td></td><td></td></tr>
+<tr class="linhaPar"><td></td><td>QUALIFICAÇÃO</td><td>Estudo A0</td><td></td><td></td></tr>
+<tr><td class="subFormulario" colspan="6">PROGRAMA FICTÍCIO DE FÍSICA</td></tr>
+<tr class="linhaImpar"><td style="font-weight: bold;">20309900002</td>
+<td colspan="2" style="font-weight: bold;">BELTRANA FICTÍCIA (DOUTORADO)</td><td></td><td></td>
+</tr><tr class="linhaImpar"><td></td><td>DEFESA</td><td>Estudo B</td><td></td><td></td></tr>
+<tr><td class="subFormulario" colspan="6">Bancas do dia 16/12/2030</td></tr>
+<tr class="linhaPar"><td style="font-weight: bold;">20309900003</td>
+<td colspan="2" style="font-weight: bold;">CICRANO FICTÍCIO (MESTRADO)</td><td></td><td></td></tr>
+<tr class="linhaPar"><td></td><td>QUALIFICAÇÃO</td><td>Estudo C</td><td></td><td></td></tr>
+</tbody></table>""",
+)
+
 FORM_CH = f"""<form id="form" name="form" method="post" action="{URL_CH}">
 <input type="hidden" name="form" value="form" />
 <table class="formulario"><tbody><tr><th class="required">Docente:</th><td>
@@ -233,6 +257,26 @@ def test_parse_defesas_sem_dados_de_discente():
     ]
     texto = json.dumps([bi.to_dict(d) for d in defesas], ensure_ascii=False)
     assert "FULANO" not in texto and "20309900001" not in texto
+
+
+def test_parse_defesas_ordenadas_por_data():
+    """Ordenado por data, o SIGAA agrupa em "Bancas do dia" (sem coluna Data; o cabeçalho
+    só se repete quando a data muda) e o nível vem só no "(NÍVEL)" após o nome."""
+    defesas, total, _ = bi.parse_defesas(RESULTADO_POR_DATA)
+    assert total == 3
+    assert [(d.programa, d.nivel, d.tipo, d.titulo, d.data) for d in defesas] == [
+        ("PROGRAMA FICTÍCIO DE ADMINISTRAÇÃO", "MESTRADO", "DEFESA", "Estudo A", "18/12/2030"),
+        (
+            "PROGRAMA FICTÍCIO DE ADMINISTRAÇÃO",
+            "MESTRADO",
+            "QUALIFICAÇÃO",
+            "Estudo A0",
+            "18/12/2030",
+        ),
+        ("PROGRAMA FICTÍCIO DE FÍSICA", "DOUTORADO", "DEFESA", "Estudo B", "18/12/2030"),
+        ("PROGRAMA FICTÍCIO DE FÍSICA", "MESTRADO", "QUALIFICAÇÃO", "Estudo C", "16/12/2030"),
+    ]
+    assert "FULANO" not in json.dumps([bi.to_dict(d) for d in defesas], ensure_ascii=False)
 
 
 def test_parse_defesas_vazio_e_layout():
@@ -375,6 +419,7 @@ async def test_buscar_defesas_envia_busca():
     c = make_client(fake)
     r = await bi.buscar_defesas(c, termo="estudo", limite=2)
     assert r.total == 3 and len(r.defesas) == 2 and r.truncado
+    assert [d.data for d in r.defesas] == ["01/12/2030", "05/12/2030"]  # cronológica
     assert r.filtros == {"termo": "estudo"}
     await c.aclose()
 
@@ -461,7 +506,7 @@ def cliente_falso(monkeypatch):
 
 async def test_ferramentas(cliente_falso):
     r = await bi.defesas_pos_graduacao()
-    assert r["total"] == 3 and r["defesas"][0]["titulo"] == "Estudo A"
+    assert r["total"] == 3 and r["defesas"][0]["titulo"] == "Estudo B"
     assert set(r["filtros"]) == {"data_inicio", "data_fim"}
     n = len(cliente_falso.posts)
     await bi.defesas_pos_graduacao()  # cache

@@ -41,7 +41,13 @@ agrupado por programa (`td.subFormulario[colspan=6]`); cada banca = 2 `tr` com a
 (`linhaPar`/`linhaImpar`): 1ª com `td[style*=bold]` matrícula, nome + "(NÍVEL)" e nível; 2ª
 com tipo (QUALIFICAÇÃO/DEFESA), título, data e o ícone "Visualizar" (`jsfcljs` com
 `idBancaPos`). **Matrícula e nome do discente são descartados**; só o nível é lido da 1ª
-linha.
+linha. Um mesmo discente pode ter mais de uma linha de trabalho (qualificação e defesa).
+
+**Ordenado por "Data da Banca"** (o que a ferramenta usa), o layout muda: não há coluna
+Data; dentro de cada programa surgem linhas `td.subFormulario` "Bancas do dia dd/mm/aaaa",
+que **só se repetem quando a data muda** (um programa novo pode herdar a data anterior); a
+linha do discente não tem a coluna de nível (só "NOME (NÍVEL)"). O agrupamento continua por
+programa, então a ferramenta reordena o resultado cronologicamente.
 
 ## Acervo dos Docentes
 

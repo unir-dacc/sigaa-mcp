@@ -34,7 +34,7 @@ from sigaa_mcp.app import SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.features import _consultas_portal as cp
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, hoje_sigaa, soup_of
+from sigaa_mcp.parsers import clean, data_iso, hoje_sigaa, soup_of
 
 SECAO_PRODUCOES = "Produções Intelectuais"
 LINK_DEFESAS = "Consultar Defesas de Pós-graduação"
@@ -150,10 +150,16 @@ def texto_consulta(texto: str) -> str:
 # --------------------------------------------------------------------------- defesas
 
 
+_DIA_RE = re.compile(r"bancas do dia\s+(\d{2}/\d{2}/\d{4})", re.IGNORECASE)
+_DATA_CELULA_RE = re.compile(r"^\d{2}/\d{2}/\d{4}$")
+_NIVEL_RE = re.compile(r"\(([^()]+)\)\s*$")
+
+
 def parse_defesas(html: str) -> tuple[list[Defesa], int | None, list[str]]:
     """ "Resultado da Busca (N)": ``table.listagem`` agrupada por programa
-    (``td.subFormulario``); cada banca ocupa duas linhas: a do discente (matrícula, nome e
-    nível, em negrito; só o nível é lido) e a do trabalho (Tipo, Título, Data)."""
+    (``td.subFormulario``) e, se ordenada por data, também por "Bancas do dia dd/mm/aaaa".
+    Cada banca ocupa duas linhas: a do discente (matrícula e "NOME (NÍVEL)" em negrito; só o
+    nível é lido) e a do trabalho (Tipo, Título e, na ordenação por discente, Data)."""
     soup = soup_of(html)
     msgs = cp.mensagens(soup)
     tabela = next(
@@ -171,37 +177,39 @@ def parse_defesas(html: str) -> tuple[list[Defesa], int | None, list[str]]:
         raise SigaaError("Página de defesas não reconhecida (o layout do SIGAA mudou?).")
     m = _TOTAL_RE.search(tabela.find("caption").get_text())
     total = int(m.group(1)) if m else None
-    cab = cp.cabecalho(tabela)  # última linha do thead: "", Tipo, Título do Trabalho, Data
-    idx = {
-        chave: next((i for i, r in enumerate(cab) if cp.norm(r).startswith(pref)), padrao)
-        for chave, pref, padrao in (
-            ("tipo", "tipo", 1),
-            ("titulo", "titulo", 2),
-            ("data", "data", 3),
-        )
-    }
+    cab = cp.cabecalho(tabela)  # última linha do thead: "", Tipo, Título do Trabalho[, Data]
+    idx_tipo = next((i for i, r in enumerate(cab) if cp.norm(r).startswith("tipo")), 1)
+    idx_titulo = next((i for i, r in enumerate(cab) if cp.norm(r).startswith("titulo")), 2)
     defesas: list[Defesa] = []
     programa: str | None = None
+    dia: str | None = None
     nivel: str | None = None
     for tr in cp.linhas_corpo(tabela):
         tds = tr.find_all("td", recursive=False)
         if not tds:
             continue
         if "subFormulario" in (tds[0].get("class") or []):
-            programa = cp.valor(tds[0].get_text(" "))
+            texto = cp.valor(tds[0].get_text(" "))
+            if texto and (d := _DIA_RE.search(texto)):
+                dia = d.group(1)
+            else:
+                programa = texto  # o SIGAA só repete "Bancas do dia" quando a data muda
             continue
         if any("bold" in (td.get("style") or "") for td in tds):  # linha do discente
-            textos = [cp.valor(td.get_text(" ")) for td in tds[2:]]
-            nivel = next((t for t in textos if t), None)
+            nome_nivel = clean(tds[1].get_text(" ")) if len(tds) > 1 else ""
+            n = _NIVEL_RE.search(nome_nivel)
+            extras = [cp.valor(td.get_text(" ")) for td in tds[2:]]
+            nivel = n.group(1).strip() if n else next((t for t in extras if t), None)
             continue
         textos = [cp.valor(td.get_text(" ")) for td in tds]
-        if len(textos) <= max(idx.values()) or not textos[idx["titulo"]]:
+        if len(textos) <= max(idx_tipo, idx_titulo) or not textos[idx_titulo]:
             continue
+        data = next((t for t in textos[idx_titulo + 1 :] if t and _DATA_CELULA_RE.match(t)), None)
         defesas.append(
             Defesa(
-                titulo=textos[idx["titulo"]],
-                tipo=textos[idx["tipo"]],
-                data=textos[idx["data"]],
+                titulo=textos[idx_titulo],
+                tipo=textos[idx_tipo],
+                data=data or dia,
                 nivel=nivel,
                 programa=programa,
             )
@@ -309,6 +317,8 @@ async def buscar_defesas(
         )
         resp = await nav.enviar(cp.submissao(pagina, form, data), timeout=TIMEOUT_BUSCA)
     defesas, total, msgs = parse_defesas(resp.text)
+    # o SIGAA agrupa por programa; a lista sai em ordem cronológica (estável)
+    defesas.sort(key=lambda d: data_iso(d.data) or "9999")
     return ResultadoDefesas(
         total=total if total is not None else len(defesas),
         defesas=defesas[:limite],
@@ -619,7 +629,7 @@ async def defesas_pos_graduacao(
     atualizar: bool = False,
 ) -> Any:
     """Bancas de qualificação e defesa de mestrado/doutorado da UNIR (Outros > Produções
-    Intelectuais > Consultar Defesas de Pós-graduação), ordenadas por data.
+    Intelectuais > Consultar Defesas de Pós-graduação), em ordem cronológica.
 
     Sem nenhum filtro, busca as bancas dos próximos 30 dias. Retorna ``total`` (do SIGAA),
     ``defesas`` (título, tipo, data, nível e programa; nome e matrícula do discente não são
