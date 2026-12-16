@@ -106,8 +106,13 @@ def parse_turmas_portal(html: str) -> list[Turma]:
             continue
         vistos.add(chave)
         turmas.append(
-            Turma(codigo=codigo, nome=nome, periodo=periodo, local=local or None,
-                  horario=horario or None)
+            Turma(
+                codigo=codigo,
+                nome=nome,
+                periodo=periodo,
+                local=local or None,
+                horario=horario or None,
+            )
         )
     return turmas
 
@@ -161,9 +166,7 @@ def parse_relatorio_notas(html: str) -> list[PeriodoNotas]:
                 resultado=_vazio(linha.get("Resultado")),
                 faltas=_vazio(linha.get("Faltas")),
                 situacao=_vazio(linha.get("Situação")),
-                notas={
-                    k: v for k, v in linha.items() if k.casefold() not in _COLUNAS_FIXAS
-                },
+                notas={k: v for k, v in linha.items() if k.casefold() not in _COLUNAS_FIXAS},
             )
             periodo.disciplinas.append(nd)
         periodos.append(periodo)

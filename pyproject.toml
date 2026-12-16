@@ -30,6 +30,9 @@ packages = ["src/sigaa_mcp"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+# e2e acessa o SIGAA real: fica de fora por padrão. Rode com `pytest -m e2e`.
+addopts = "-m 'not e2e'"
+markers = ["e2e: testes contra o SIGAA real (exigem SIGAA_USUARIO/SIGAA_SENHA)"]
 
 [tool.ruff]
 line-length = 100

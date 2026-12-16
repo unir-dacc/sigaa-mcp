@@ -19,8 +19,9 @@ LOGIN = """
 """
 
 LOGIN_ERRO = LOGIN.replace(
-    "<body>", "<body><div id='painel-erros'><ul class='erros'><li>Usuário e/ou senha inválidos"
-    "</li></ul></div>"
+    "<body>",
+    "<body><div id='painel-erros'><ul class='erros'><li>Usuário e/ou senha inválidos"
+    "</li></ul></div>",
 )
 
 PORTAL = """

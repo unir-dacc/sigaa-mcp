@@ -62,6 +62,7 @@ def _erro(e: Exception) -> dict[str, str]:
 async def listar_turmas(atualizar: bool = False) -> Any:
     """Lista as turmas do semestre atual (código, nome, local, horário)."""
     try:
+
         async def f():
             html = await _get_client().html_portal()
             return to_dict(parsers.parse_turmas_portal(html))
@@ -80,6 +81,7 @@ async def consultar_notas(periodo: str | None = None, atualizar: bool = False) -
         atualizar: ignora o cache e busca de novo no SIGAA.
     """
     try:
+
         async def f():
             html = await _get_client().html_relatorio_notas()
             return to_dict(parsers.parse_relatorio_notas(html))
@@ -100,6 +102,7 @@ async def consultar_frequencia(turma: str, atualizar: bool = False) -> Any:
         turma: código (ex.: DIN00059) ou nome da disciplina.
     """
     try:
+
         async def f():
             html = await _get_client().html_turma_menu(turma, "Frequência")
             return to_dict(parsers.parse_frequencia(html))
@@ -118,6 +121,7 @@ async def turma_virtual(turma: str, atualizar: bool = False) -> Any:
         turma: código (ex.: DIN00059) ou nome da disciplina.
     """
     try:
+
         async def f():
             html = await _get_client().html_turma(turma)
             return to_dict(parsers.parse_turma_virtual(html, turma))

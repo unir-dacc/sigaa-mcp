@@ -91,8 +91,14 @@ class SigaaClient:
         if form is None:
             raise LoginError("Formulário de login não encontrado (o SIGAA mudou?).")
         data = jsf.form_fields(form)
-        data.update({"user.login": self._usuario, "user.senha": self._senha,
-                     "width": "1920", "height": "1080"})
+        data.update(
+            {
+                "user.login": self._usuario,
+                "user.senha": self._senha,
+                "width": "1920",
+                "height": "1080",
+            }
+        )
         action = form.get("action") or "/sigaa/logar.do"
         url = urljoin(str(r.url), action)
         if "dispatch=" not in url:
