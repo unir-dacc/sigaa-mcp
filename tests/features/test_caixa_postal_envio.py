@@ -410,7 +410,7 @@ async def test_buscar_envia_consulta_sem_acento():
 
 def test_texto_consulta_e_casa_like():
     assert cp.texto_consulta("  %João   Henrique% ") == "%joao henrique%"
-    assert cp.consulta_curinga("Vieira, Carmo") == "%valente%campo"
+    assert cp.consulta_curinga("Valente, Campo") == "%valente%campo"
     nome = "JOÃO HENRIQUE VALENTE DO CAMPO"
     assert cp.casa_like(nome, "joao henrique")  # início do nome
     assert cp.casa_like(nome, "João Henrique")  # acento/caixa indiferentes
@@ -466,7 +466,7 @@ async def test_buscar_um_resultado_une_sem_duplicar():
 
 async def test_buscar_com_curinga_envia_como_esta():
     rotas, _, c = _cliente()
-    r = await cp.buscar(c, "%Do Carmo")
+    r = await cp.buscar(c, "%Do Campo")
     assert rotas.consultas == ["%do campo"]  # sem acento/maiúsculas, % preservado
     assert sorted(d["nome"] for d in r["destinatarios"]) == [
         "JOÃO HENRIQUE VALENTE DO CAMPO",
@@ -474,7 +474,7 @@ async def test_buscar_com_curinga_envia_como_esta():
         "PEDRO ALVES DO CAMPO",
     ]
     rotas.consultas.clear()
-    r = await cp.buscar(c, "João%Carmo")
+    r = await cp.buscar(c, "João%Campo")
     assert rotas.consultas == ["joao%campo"]
     assert sorted(d["nome"] for d in r["destinatarios"]) == [
         "JOÃO HENRIQUE VALENTE DO CAMPO",
