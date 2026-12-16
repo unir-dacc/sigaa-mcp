@@ -1,7 +1,10 @@
 """Questionários e enquetes da turma virtual (menu Atividades).
 
-- Questionários (``/sigaa/ava/QuestionarioTurma/listarDiscente.jsf``): só a **listagem**.
-  Nunca abre um questionário: iniciar pode consumir uma tentativa.
+- Questionários (``/sigaa/ava/QuestionarioTurma/listarDiscente.jsf``): a **listagem**
+  (``listar_questionarios`` nunca abre um questionário) e ``responder_questionario``, ação de
+  **escrita**: a prévia abre só a tela de instruções (ícone "Responder", que não inicia
+  tentativa); só com ``confirmar`` clica em "Acessar Questionário" (INICIA a tentativa),
+  lê as questões, confere as respostas e envia.
 - Enquetes (``/sigaa/ava/Enquete/listar.jsf``): listagem, resultado (quando o SIGAA
   oferece o link) e ``votar_enquete``, ação de **escrita** com prévia + ``confirmar``.
 
@@ -13,6 +16,7 @@ títulos de ícones dinamicamente; veja ``docs/features/questionarios.md``.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -22,10 +26,27 @@ import httpx
 from bs4 import BeautifulSoup, Tag
 
 from sigaa_mcp import jsf
-from sigaa_mcp.app import ESCRITA, SOMENTE_LEITURA, cached, erro, get_client, invalidar_cache, mcp
+from sigaa_mcp.app import (
+    ESCRITA,
+    SOMENTE_LEITURA,
+    acao_escrita,
+    cached,
+    erro,
+    ferramenta,
+    get_client,
+    invalidar_cache,
+    mcp,
+)
 from sigaa_mcp.client import Navegador, SigaaError
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, clean_multiline, extract_messages, soup_of
+from sigaa_mcp.parsers import (
+    clean,
+    clean_multiline,
+    extract_messages,
+    mensagens_por_tipo,
+    resultado_operacao,
+    soup_of,
+)
 
 #: Horário de Rondônia (UTC-4, sem horário de verão), usado nos prazos do SIGAA da UNIR.
 FUSO_SIGAA = timezone(timedelta(hours=-4))
@@ -41,6 +62,7 @@ _RESPONDIDO_SIM = re.compile(r"respondid|finalizad|enviad|conclu[íi]d|submetid"
 _RESPONDIDO_NAO = re.compile(
     r"n[ãa]o\s+respondid|pendente|n[ãa]o\s+enviad|n[ãa]o\s+iniciad", re.IGNORECASE
 )
+_SEMPRE_PRESENTE = re.compile(r"resposta submetida", re.IGNORECASE)
 _VOTOU_SIM = re.compile(r"^(sim|votou|j[áa] votou|votad[oa])\b", re.IGNORECASE)
 _VOTOU_NAO = re.compile(r"^(n[ãa]o|n[ãa]o votou|pendente)\b", re.IGNORECASE)
 
@@ -251,7 +273,9 @@ def _iter_questionarios(soup: BeautifulSoup, agora: datetime) -> list[tuple[Ques
         elif (
             situacao
             and _RESPONDIDO_SIM.search(situacao)
-            or any(_ACAO_VER.search(r) for r in rotulos)
+            # "Visualizar resposta submetida" aparece em toda linha (listarDiscente.jsp),
+            # mesmo sem resposta: não é indício de que o questionário foi respondido
+            or any(_ACAO_VER.search(r) and not _SEMPRE_PRESENTE.search(r) for r in rotulos)
         ):
             respondido = True
         elif any(_ACAO_RESPONDER.search(r) for r in rotulos):
@@ -677,3 +701,653 @@ async def votar_enquete(turma: str, enquete: str, opcao: str, confirmar: bool = 
         return out
     except SigaaError as e:
         return erro(e)
+
+
+# --------------------------------------------------------------------------- responder questionário
+#
+# Modelado a partir dos JSPs do AVA do SIGAA (``ava/QuestionarioTurma/listarDiscente.jsp``,
+# ``visualizarQuestionario.jsp`` e ``formResponderQuestionario.jsp``) e do bean
+# ``QuestionarioTurmaMBean``; nunca visto no SIGAA da UNIR (a conta não tinha questionários).
+#
+# 1. Listagem: ícone "Responder" (só dentro do período) -> ``iniciarResponderQuestionario``,
+#    que só LÊ (tentativas, resposta em andamento) e mostra a tela de instruções
+#    (``visualizarQuestionario.jsp``): "Inicia em ... e finaliza em ...", "Este questionário
+#    permite N tentativa(s) e você ainda tem M tentativa(s) restante(s).", botões
+#    "Acessar Questionário", "<< Voltar aos Questionários" e "Visualizar Resultado".
+# 2. "Acessar Questionário" (``responderQuestionario``) CONTA A TENTATIVA e abre o formulário
+#    (``form#form``, ``table#form:dataTableQuestionario``; por questão ``span.pergunta``
+#    "N. título" + ``span.descricaoPergunta`` e um campo ``form:dataTableQuestionario:<i>:``
+#    ``unicaEscolha`` (radios), ``multiplaEscolha`` (checkboxes), ``respostaVf`` (radios
+#    true/false), ``respostaDissertativaLimiteCaracteres`` (textarea) ou ``respostaNumerica``;
+#    cronômetro em ``var tempoRestante = <segundos>``). Questões e alternativas podem vir
+#    embaralhadas. No modo "uma questão por vez" há "Próxima Questão >>" até a última.
+# 3. "Enviar" (``submeterRespostas``) exige todas as questões respondidas e devolve
+#    "Suas respostas foram enviadas com sucesso!".
+
+#: Máximo de páginas percorridas no modo "uma questão por vez".
+LIMITE_QUESTOES = 100
+
+_TIPOS_CAMPO = (
+    ("unicaEscolha", "unica_escolha"),
+    ("multiplaEscolha", "multipla_escolha"),
+    ("respostaVf", "verdadeiro_falso"),
+    ("respostaDissertativa", "dissertativa"),
+    ("respostaNumerica", "numerica"),
+)
+_VERDADEIRO = {"v", "verdadeiro", "verdadeira", "true", "sim"}
+_FALSO = {"f", "falso", "falsa", "false", "nao"}
+_LETRA_RE = re.compile(r"^\(?([a-z])\s*[).]?$")
+_CHAVE_NUMERO_RE = re.compile(r"^(?:questao\s*|q\s*)?(\d+)\s*[.)]?$")
+_NUMERICA_RE = re.compile(r"^-?\d+(?:[.,]\d+)?$")
+_PERGUNTA_RE = re.compile(r"^(\d+)\s*\.\s*(.*)$", re.DOTALL)
+_LETRAS = "abcdefghijklmnopqrstuvwxyz"
+#: ícone da listagem que abre a tela de instruções (``title="Responder"``)
+_ICONE_RESPONDER = re.compile(r"^responder", re.IGNORECASE)
+
+
+@dataclass
+class IntroQuestionario:
+    """Tela de instruções (antes de "Acessar Questionário"); nada foi iniciado ainda."""
+
+    periodo_texto: str | None = None
+    tentativas_permitidas: int | None = None
+    tentativas_restantes: int | None = None
+    tentativa_em_andamento: bool = False
+    pode_responder: bool = True
+    regra_nota: str | None = None
+    descricao: str | None = None
+    mensagens: list[str] = field(default_factory=list)
+    form_id: str | None = field(default=None, repr=False)
+    action: str | None = field(default=None, repr=False)
+    botao_acessar: tuple[str, str] | None = field(default=None, repr=False)
+
+
+@dataclass
+class Questao:
+    numero: int
+    titulo: str
+    enunciado: str | None
+    tipo: str  # unica_escolha | multipla_escolha | verdadeiro_falso | dissertativa | numerica
+    alternativas: list[str] = field(default_factory=list)
+    limite: str | None = None  # ex.: "500 caracteres", "100 palavras"
+    campo: str = field(default="", repr=False)
+    valores: list[str] = field(default_factory=list, repr=False)  # values das alternativas
+
+
+@dataclass
+class FormularioQuestionario:
+    form_id: str
+    action: str
+    questoes: list[Questao]
+    botoes: dict[str, tuple[str, str]]  # enviar|proxima|anterior|ultima|sair -> (name, value)
+    tempo_restante: int | None = None  # segundos
+
+    @property
+    def uma_por_vez(self) -> bool:
+        return any(b in self.botoes for b in ("proxima", "anterior", "ultima"))
+
+
+class RespostasNaoCasam(SigaaError):
+    """As respostas não correspondem às questões: nada foi enviado (tentativa iniciada)."""
+
+    def __init__(self, problemas: list[str], questoes: list[Questao], tempo: int | None):
+        super().__init__("As respostas não correspondem às questões; NADA foi enviado.")
+        self.problemas = problemas
+        self.questoes = questoes
+        self.tempo_restante = tempo
+
+
+def _botao_por_valor(form: Tag, padrao: str) -> tuple[str, str] | None:
+    rx = re.compile(padrao, re.IGNORECASE)
+    for b in form.find_all("input", attrs={"type": re.compile("submit", re.IGNORECASE)}):
+        if b.get("name") and rx.search(clean(b.get("value"))):
+            return b["name"], b.get("value", "")
+    return None
+
+
+def parse_intro_questionario(html: str) -> IntroQuestionario:
+    """Tela "Questionário" com as instruções e o botão "Acessar Questionário"."""
+    soup = soup_of(html)
+    raiz = soup.select_one("#conteudo") or soup
+    texto = clean(raiz.get_text(" "))
+    intro = IntroQuestionario(mensagens=extract_messages(soup))
+    if m := re.search(r"Inicia em .+? e finaliza em .+?\d+\s*h\s*\d+", texto):
+        intro.periodo_texto = m.group(0)
+    m = re.search(
+        r"permite\s+(\d+)\s+tentativa\(s\)\s+e\s+voc[êe]\s+ainda\s+tem\s+(-?\d+)\s+tentativa",
+        texto,
+        re.IGNORECASE,
+    )
+    if m:
+        intro.tentativas_permitidas, intro.tentativas_restantes = int(m[1]), int(m[2])
+    intro.tentativa_em_andamento = bool(
+        re.search(r"iniciou uma resposta mas n[ãa]o a finalizou", texto, re.IGNORECASE)
+    )
+    if re.search(r"n[ãa]o pode responder este question[áa]rio", texto, re.IGNORECASE):
+        intro.pode_responder = False
+    for regra, rx in (
+        ("nota da última tentativa", r"[úu]ltima tentativa"),
+        ("nota da melhor tentativa", r"melhor tentativa"),
+        ("média das tentativas", r"m[ée]dia de suas tentativas"),
+    ):
+        if re.search(r"configurado para que a nota.*?" + rx, texto, re.IGNORECASE):
+            intro.regra_nota = regra
+            break
+    for form in soup.find_all("form"):
+        if botao := _botao_por_valor(form, r"^acessar question"):
+            intro.botao_acessar = botao
+            intro.form_id = form.get("id") or form.get("name")
+            intro.action = form.get("action") or ""
+            caixa = form.find("div", style=re.compile(r"border:\s*1px solid #CCC", re.IGNORECASE))
+            if caixa is not None:
+                intro.descricao = clean_multiline(caixa) or None
+            break
+    return intro
+
+
+def _rotulo_opcao(form: Tag, inp: Tag) -> str:
+    label = form.find("label", attrs={"for": inp.get("id")}) if inp.get("id") else None
+    texto = clean(label.get_text(" ")) if label is not None else ""
+    if not texto and inp.parent is not None:
+        texto = clean(inp.parent.get_text(" "))
+    return texto or inp.get("value", "")
+
+
+def _tipo_do_campo(nome: str, tag: Tag) -> str:
+    sufixo = nome.rsplit(":", 1)[-1]
+    for chave, tipo in _TIPOS_CAMPO:
+        if sufixo.startswith(chave):
+            return tipo
+    if tag.name == "textarea":
+        return "dissertativa"
+    typ = (tag.get("type") or "text").casefold()
+    return {"radio": "unica_escolha", "checkbox": "multipla_escolha", "text": "numerica"}.get(
+        typ, "desconhecido"
+    )
+
+
+def _limite(celula: Tag) -> str | None:
+    alvo = celula.find(id=re.compile(r"limiteCampoCaracteres$"))
+    if alvo is None or not clean(alvo.get_text()).isdigit():
+        return None
+    pai = alvo.find_parent(["p", "span", "div", "td"]) or celula
+    unidade = "palavras" if "palavra" in pai.get_text(" ").casefold() else "caracteres"
+    return f"{clean(alvo.get_text())} {unidade}"
+
+
+def parse_formulario_questionario(html: str) -> FormularioQuestionario | None:
+    """Formulário de respostas (``table[id$=dataTableQuestionario]``); ``None`` se ausente."""
+    soup = soup_of(html)
+    tabela = soup.find("table", id=re.compile(r"dataTableQuestionario$"))
+    form = tabela.find_parent("form") if tabela is not None else None
+    if tabela is None or form is None:
+        return None
+    questoes: list[Questao] = []
+    for i, span in enumerate(tabela.select("span.pergunta")):
+        celula = span.find_parent("td") or span.parent
+        m = _PERGUNTA_RE.match(clean(span.get_text(" ")))
+        numero, titulo = (int(m[1]), clean(m[2])) if m else (i + 1, clean(span.get_text(" ")))
+        desc = celula.select_one(".descricaoPergunta")
+        campos = [
+            t
+            for t in celula.find_all(["input", "textarea"])
+            if "dataTableQuestionario" in (t.get("name") or "") and not t.has_attr("disabled")
+        ]
+        if not campos:
+            continue
+        nome = campos[0]["name"]
+        tipo = _tipo_do_campo(nome, campos[0])
+        opcoes = [
+            t for t in campos if t.get("name") == nome and t.get("type") in {"radio", "checkbox"}
+        ]
+        questoes.append(
+            Questao(
+                numero=numero,
+                titulo=titulo,
+                enunciado=(clean_multiline(desc) or None) if desc is not None else None,
+                tipo=tipo,
+                alternativas=[_rotulo_opcao(form, o) for o in opcoes],
+                limite=_limite(celula) if tipo == "dissertativa" else None,
+                campo=nome,
+                valores=[o.get("value", "") for o in opcoes],
+            )
+        )
+    botoes = {}
+    for chave, rx in (
+        ("enviar", r"^enviar$"),
+        ("proxima", r"^pr[óo]xima"),
+        ("anterior", r"anterior"),
+        ("ultima", r"^[úu]ltima quest"),
+        ("sair", r"^sair"),
+    ):
+        if b := _botao_por_valor(form, rx):
+            botoes[chave] = b
+    tempo = re.search(r"var\s+tempoRestante\s*=\s*(-?\d+)", html)
+    return FormularioQuestionario(
+        form_id=form.get("id") or form.get("name") or "",
+        action=form.get("action") or "",
+        questoes=questoes,
+        botoes=botoes,
+        tempo_restante=int(tempo[1]) if tempo else None,
+    )
+
+
+def _n(s: str | None) -> str:
+    """Normaliza para comparar: sem acento, sem caixa, espaços simples."""
+    sem = unicodedata.normalize("NFKD", _norm(s or ""))
+    return "".join(c for c in sem if not unicodedata.combining(c))
+
+
+def _texto_questao(q: Questao) -> str:
+    return _n(f"{q.titulo} {q.enunciado or ''}")
+
+
+def _refere(q: Questao, chave: str) -> str | None:
+    """Como ``chave`` se refere a ``q``: "numero", "exata", "trecho" ou ``None``."""
+    k = _n(chave)
+    if m := _CHAVE_NUMERO_RE.match(k):
+        return "numero" if int(m[1]) == q.numero else None
+    if k in {_n(q.titulo), _n(q.enunciado), _texto_questao(q)}:
+        return "exata"
+    return "trecho" if k and k in _texto_questao(q) else None
+
+
+def _questao_da_chave(questoes: list[Questao], chave: str) -> tuple[int | None, str | None]:
+    refs = [(i, _refere(q, chave)) for i, q in enumerate(questoes)]
+    for tipo in ("numero", "exata", "trecho"):
+        achadas = [i for i, r in refs if r == tipo]
+        if len(achadas) == 1:
+            return achadas[0], None
+        if len(achadas) > 1:
+            nums = ", ".join(str(questoes[i].numero) for i in achadas)
+            return None, f"'{chave}' corresponde a mais de uma questão ({nums}); seja específico."
+    return None, f"'{chave}' não corresponde a nenhuma questão."
+
+
+def _alternativa(q: Questao, resposta: str) -> tuple[str | None, str | None]:
+    alvo = _n(resposta)
+    exatas = [i for i, a in enumerate(q.alternativas) if _n(a) == alvo]
+    if len(exatas) == 1:
+        return q.valores[exatas[0]], None
+    if m := _LETRA_RE.match(alvo):
+        i = ord(m[1]) - ord("a")
+        if 0 <= i < len(q.valores):
+            return q.valores[i], None
+    parciais = [i for i, a in enumerate(q.alternativas) if alvo and alvo in _n(a)]
+    if len(parciais) == 1:
+        return q.valores[parciais[0]], None
+    tipo = "ambígua" if parciais or exatas else "não encontrada"
+    return None, f"Questão {q.numero}: alternativa '{resposta}' {tipo}."
+
+
+def _lista(valor: str | list[str]) -> list[str]:
+    if isinstance(valor, list):
+        return [str(v) for v in valor if str(v).strip()]
+    partes = [p for p in re.split(r"\s*;\s*", str(valor)) if p.strip()]
+    if len(partes) == 1 and re.fullmatch(r"[a-zA-Z](\s*,\s*[a-zA-Z])+", partes[0].strip()):
+        partes = re.split(r"\s*,\s*", partes[0].strip())
+    return partes
+
+
+def valores_da_resposta(q: Questao, valor: str | list[str]) -> tuple[list[str], list[str]]:
+    """Valores a enviar no campo da questão e problemas (resposta incompatível com o tipo)."""
+    if q.tipo == "multipla_escolha":
+        escolhidas: list[str] = []
+        problemas: list[str] = []
+        for parte in _lista(valor):
+            v, p = _alternativa(q, parte)
+            if p:
+                problemas.append(p)
+            elif v is not None and v not in escolhidas:
+                escolhidas.append(v)
+        if not escolhidas and not problemas:
+            problemas.append(f"Questão {q.numero}: escolha ao menos uma alternativa.")
+        return escolhidas, problemas
+    if isinstance(valor, list):
+        if len(valor) != 1:
+            return [], [f"Questão {q.numero}: informe uma única resposta."]
+        valor = valor[0]
+    texto = str(valor).strip()
+    if q.tipo == "unica_escolha":
+        v, p = _alternativa(q, texto)
+        return ([v] if v is not None else []), ([p] if p else [])
+    if q.tipo == "verdadeiro_falso":
+        k = _n(texto)
+        if k in _VERDADEIRO:
+            return ["true"], []
+        if k in _FALSO:
+            return ["false"], []
+        return [], [f"Questão {q.numero}: responda Verdadeiro ou Falso (V/F)."]
+    if q.tipo == "numerica":
+        if _NUMERICA_RE.match(texto):
+            return [texto], []
+        return [], [f"Questão {q.numero}: a resposta deve ser um número."]
+    if q.tipo == "dissertativa":
+        if not texto:
+            return [], [f"Questão {q.numero}: a resposta dissertativa está vazia."]
+        if q.limite:
+            n, unidade = q.limite.split(" ", 1)
+            tamanho = len(texto.split()) if unidade == "palavras" else len(texto)
+            if tamanho > int(n):
+                return [], [f"Questão {q.numero}: passa do limite de {q.limite} ({tamanho})."]
+        return [texto], []
+    return [], [f"Questão {q.numero}: tipo de questão não suportado."]
+
+
+def casar_respostas(
+    questoes: list[Questao], respostas: dict[str, str | list[str]]
+) -> tuple[dict[int, list[str]], list[str]]:
+    """Casa cada chave (número ou enunciado) com uma questão e cada valor com o campo dela.
+
+    Devolve ``{índice da questão: valores}`` e a lista de problemas. Qualquer problema
+    (chave sem questão ou ambígua, duas chaves para a mesma questão, alternativa
+    inexistente, questão sem resposta) impede o envio.
+    """
+    preenchimento: dict[int, list[str]] = {}
+    chaves: dict[int, str] = {}
+    problemas: list[str] = []
+    for chave, valor in respostas.items():
+        i, p = _questao_da_chave(questoes, chave)
+        if i is None:
+            problemas.append(str(p))
+            continue
+        if i in chaves:
+            problemas.append(
+                f"Questão {questoes[i].numero} recebeu duas respostas ('{chaves[i]}' e '{chave}')."
+            )
+            continue
+        chaves[i] = chave
+        valores, probs = valores_da_resposta(questoes[i], valor)
+        problemas.extend(probs)
+        if not probs:
+            preenchimento[i] = valores
+    faltando = [str(q.numero) for i, q in enumerate(questoes) if i not in chaves]
+    if faltando:
+        problemas.append(
+            "Sem resposta para a(s) questão(ões) "
+            + ", ".join(faltando)
+            + " (o SIGAA exige todas respondidas)."
+        )
+    return preenchimento, problemas
+
+
+def validar_respostas(respostas: Any) -> list[str]:
+    """Formato das respostas, conferido antes de qualquer acesso ao questionário."""
+    if not isinstance(respostas, dict) or not respostas:
+        return ["Informe as respostas: {número ou enunciado da questão: resposta}."]
+    problemas = []
+    for chave, valor in respostas.items():
+        if not str(chave).strip():
+            problemas.append("Há uma resposta sem a identificação da questão.")
+        vazio = (
+            not [v for v in valor if str(v).strip()]
+            if isinstance(valor, list)
+            else not str(valor).strip()
+        )
+        if vazio:
+            problemas.append(f"A resposta da questão '{chave}' está vazia.")
+    return problemas
+
+
+class CamposRepetidos(dict):
+    """Campos do POST com nomes repetidos (checkboxes marcados na múltipla escolha).
+
+    ``FormSubmission.data`` é um ``dict`` e o cliente monta o corpo com ``data.items()``;
+    os pares de ``extras`` entram no corpo sem mudar o núcleo (sugestão: o núcleo aceitar
+    listas de valores).
+    """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.extras: list[tuple[str, str]] = []
+
+    def items(self):  # type: ignore[override]
+        return list(super().items()) + list(self.extras)
+
+
+def montar_respostas(
+    pagina: httpx.Response,
+    form: FormularioQuestionario,
+    preenchimento: dict[int, list[str]],
+    botao: str,
+) -> jsf.FormSubmission:
+    """POST do formulário com as respostas de ``preenchimento`` e o botão ``botao``."""
+    tag = jsf.find_form(soup_of(pagina.text), form.form_id)
+    data = CamposRepetidos(jsf.form_fields(tag))
+    for q in form.questoes:  # descarta o que veio marcado/preenchido na página
+        data.pop(q.campo, None)
+    for i, valores in preenchimento.items():
+        q = form.questoes[i]
+        if valores:
+            data[q.campo] = valores[0]
+            data.extras.extend((q.campo, v) for v in valores[1:])
+    name, value = form.botoes[botao]
+    data[name] = value
+    return jsf.FormSubmission(url=urljoin(str(pagina.url), form.action), data=data)
+
+
+def questao_para_usuario(q: Questao) -> dict[str, Any]:
+    return {
+        "numero": q.numero,
+        "titulo": q.titulo,
+        "enunciado": q.enunciado,
+        "tipo": q.tipo,
+        "alternativas": [
+            f"{_LETRAS[i]}) {a}" if i < len(_LETRAS) else a for i, a in enumerate(q.alternativas)
+        ],
+        "limite": q.limite,
+    }
+
+
+def _preenchimento_da_pagina(
+    form: FormularioQuestionario, respostas: dict[str, str | list[str]]
+) -> dict[int, list[str]]:
+    """Modo "uma questão por vez": preenche a(s) questão(ões) da página com a chave que se
+    refere só a ela (a conferência completa é feita no fim, antes de "Enviar")."""
+    out: dict[int, list[str]] = {}
+    for i, q in enumerate(form.questoes):
+        chaves = [k for k in respostas if _refere(q, k)]
+        if len(chaves) == 1:
+            valores, probs = valores_da_resposta(q, respostas[chaves[0]])
+            if not probs:
+                out[i] = valores
+    return out
+
+
+async def _enviar_respostas(
+    nav: Navegador,
+    pagina_intro: httpx.Response,
+    intro: IntroQuestionario,
+    respostas: dict[str, str | list[str]],
+) -> dict[str, Any]:
+    """INICIA a tentativa ("Acessar Questionário"), confere as respostas e envia."""
+    assert intro.botao_acessar is not None and intro.form_id
+    tag = jsf.find_form(soup_of(pagina_intro.text), intro.form_id)
+    dados = jsf.form_fields(tag)
+    dados[intro.botao_acessar[0]] = intro.botao_acessar[1]
+    pagina = await nav.enviar(
+        jsf.FormSubmission(url=urljoin(str(pagina_intro.url), intro.action or ""), data=dados)
+    )
+    form = parse_formulario_questionario(pagina.text)
+    if form is None or not form.questoes:
+        tipos = mensagens_por_tipo(pagina.text)
+        msgs = tipos["erros"] + tipos["avisos"]
+        return {"confirmado": False, "mensagens": msgs or ["O SIGAA não abriu o questionário."]}
+    if form.tempo_restante is not None and form.tempo_restante <= 0:
+        raise RespostasNaoCasam(
+            ["O tempo desta tentativa acabou; o SIGAA não aceitaria o envio."],
+            form.questoes,
+            form.tempo_restante,
+        )
+    if not form.uma_por_vez:
+        preenchimento, problemas = casar_respostas(form.questoes, respostas)
+        if problemas or "enviar" not in form.botoes:
+            raise RespostasNaoCasam(
+                problemas or ["Botão 'Enviar' não encontrado."], form.questoes, form.tempo_restante
+            )
+        final = await nav.enviar(montar_respostas(pagina, form, preenchimento, "enviar"))
+        return resultado_operacao(final.text)
+    # uma questão por vez: avança preenchendo; só envia se tudo casar no fim
+    vistas: list[Questao] = []
+    usadas: dict[int, list[str]] = {}
+    preench: dict[int, list[str]] = {}
+    for _ in range(LIMITE_QUESTOES):
+        preench = _preenchimento_da_pagina(form, respostas)
+        usadas.update({len(vistas) + i: v for i, v in preench.items()})
+        vistas.extend(form.questoes)
+        if "proxima" not in form.botoes:
+            break
+        pagina = await nav.enviar(montar_respostas(pagina, form, preench, "proxima"))
+        proximo = parse_formulario_questionario(pagina.text)
+        if proximo is None or not proximo.questoes:
+            raise SigaaError("O SIGAA não mostrou a próxima questão; nada foi enviado.")
+        form = proximo
+    else:
+        raise SigaaError("Questionário com questões demais; nada foi enviado.")
+    esperado, problemas = casar_respostas(vistas, respostas)
+    if not problemas and esperado != usadas:
+        problemas.append("Alguma resposta corresponde a mais de uma questão; seja específico.")
+    if problemas or "enviar" not in form.botoes:
+        raise RespostasNaoCasam(
+            problemas or ["Botão 'Enviar' não encontrado."], vistas, form.tempo_restante
+        )
+    final = await nav.enviar(montar_respostas(pagina, form, preench, "enviar"))
+    return resultado_operacao(final.text)
+
+
+def escolher_questionario(
+    itens: list[tuple[Questionario, Tag]], alvo: str
+) -> tuple[Questionario, Tag]:
+    """Questionário pelo título: exato (sem caixa/espaços) ou trecho único."""
+    a = _norm(alvo)
+    if not a:
+        raise SigaaError("Informe o título (ou parte dele) do questionário.")
+    exatos = [i for i in itens if _norm(i[0].titulo) == a]
+    candidatos = exatos or [i for i in itens if a in _norm(i[0].titulo)]
+    if len(candidatos) == 1:
+        return candidatos[0]
+    nomes = "; ".join(f"'{q.titulo}'" for q, _ in (candidatos or itens))
+    if not candidatos:
+        raise SigaaError(
+            f"Questionário '{alvo}' não encontrado. Questionários: {nomes or '(nenhum)'}"
+        )
+    raise SigaaError(f"Questionário '{alvo}' é ambíguo; especifique um destes: {nomes}")
+
+
+AVISO_RESPONDER = (
+    "NADA foi enviado e NENHUMA tentativa foi iniciada. ATENÇÃO: chamar com confirmar=true "
+    "vai INICIAR uma tentativa (ela passa a contar e o cronômetro do questionário, se houver, "
+    "começa), ler as questões, conferir se cada resposta casa com uma questão e, se tudo "
+    "casar, ENVIAR e FINALIZAR a tentativa. Se algo não casar, nada é enviado, mas a "
+    "tentativa fica iniciada: o retorno traz as questões para refazer as respostas, e chamar "
+    "de novo enquanto houver tempo continua a mesma tentativa. O SIGAA pode embaralhar "
+    "questões e alternativas: identifique questões pelo enunciado e alternativas pelo texto "
+    "(número/letra valem para a ordem exibida no momento do envio). Mostre esta prévia ao "
+    "usuário e só chame responder_questionario com confirmar=true após confirmação explícita."
+)
+
+
+@ferramenta(ESCRITA)
+async def responder_questionario(
+    turma: str,
+    questionario: str,
+    respostas: dict[str, str | list[str]],
+    confirmar: bool = False,
+) -> Any:
+    """Responde e envia um questionário da turma virtual (AÇÃO DE ESCRITA, consome tentativa).
+
+    Sem confirmar=true NADA é enviado nem iniciado: devolve uma prévia com o que o SIGAA
+    mostra antes de começar (período, tentativas permitidas/restantes, se há tentativa em
+    andamento, regra da nota) e as respostas que serão enviadas. As questões só ficam
+    visíveis depois de iniciar a tentativa. Com confirmar=true: INICIA a tentativa, lê as
+    questões, confere as respostas e, se TODAS casarem, envia e finaliza; se não casarem,
+    não envia e devolve as questões (a tentativa fica iniciada). Mostre a prévia ao usuário
+    e só confirme após confirmação explícita; nunca confirme por conta própria.
+
+    Args:
+        turma: código (ex.: DIN00059) ou nome da turma do semestre atual.
+        questionario: título do questionário (exato ou trecho único; veja listar_questionarios).
+        respostas: questão -> resposta. A chave é o enunciado/título da questão (ou trecho
+            único dele) ou o número ("1", "Questão 2"). A resposta: texto ou letra ("a",
+            "b"...) da alternativa; lista de alternativas (ou "a; c") na múltipla escolha;
+            "V"/"F" (Verdadeiro/Falso); texto livre na dissertativa; número na numérica.
+            Todas as questões precisam de resposta.
+        confirmar: true somente após confirmação explícita do usuário.
+    """
+    problemas = validar_respostas(respostas)
+    async with get_client().navegar() as nav:
+        lista = await _abrir(nav, turma, "Questionários")
+        q, tr = escolher_questionario(
+            _iter_questionarios(soup_of(lista.text), datetime.now(FUSO_SIGAA)), questionario
+        )
+        previa: dict[str, Any] = {
+            "turma": turma,
+            "questionario": q.titulo,
+            "inicio": q.inicio,
+            "fim": q.fim,
+            "aberto": q.aberto,
+            "respostas_a_enviar": [{"questao": k, "resposta": v} for k, v in respostas.items()]
+            if isinstance(respostas, dict)
+            else [],
+            "tempo_limite": "só é exibido depois de iniciar a tentativa (cronômetro)",
+        }
+        link = next((a for r, a in _links_jsf(tr) if _ICONE_RESPONDER.match(r)), None)
+        intro: IntroQuestionario | None = None
+        pagina_intro: httpx.Response | None = None
+        if link is None:
+            problemas.append(
+                "O SIGAA não oferece 'Responder' para este questionário (fora do período)."
+            )
+        else:
+            # tela de instruções: só leitura (a tentativa só conta em "Acessar Questionário")
+            pagina_intro = await nav.clicar_link(lista, link)
+            intro = parse_intro_questionario(pagina_intro.text)
+            dados_intro = to_dict(intro)
+            for interno in ("form_id", "action", "botao_acessar"):
+                dados_intro.pop(interno, None)
+            previa.update(dados_intro)
+            msgs = "; ".join(intro.mensagens)
+            if intro.botao_acessar is None:
+                problemas.append(
+                    "O SIGAA não oferece 'Acessar Questionário'" + (f": {msgs}" if msgs else ".")
+                )
+            elif not intro.pode_responder or intro.tentativas_restantes == 0:
+                problemas.append(
+                    "O SIGAA informa que você não pode responder este questionário"
+                    + (f": {msgs}" if msgs else " (sem tentativas restantes ou fora do prazo).")
+                )
+
+        async def executar() -> dict[str, Any]:
+            assert pagina_intro is not None and intro is not None
+            return await _enviar_respostas(nav, pagina_intro, intro, respostas)
+
+        try:
+            return await acao_escrita(
+                previa=previa,
+                problemas=problemas,
+                confirmar=confirmar,
+                executar=executar,
+                aviso=AVISO_RESPONDER,
+                cache_prefixo="questionarios:",
+                chave="enviado",
+                recusa="O SIGAA recusou as respostas",
+                sem_confirmacao=(
+                    "O SIGAA não exibiu mensagem de sucesso; confira no SIGAA (ícone "
+                    "'Visualizar resposta submetida') se as respostas foram registradas."
+                ),
+            )
+        except RespostasNaoCasam as e:
+            return {
+                "erro": str(e),
+                "enviado": False,
+                "tentativa_iniciada": True,
+                "problemas": e.problemas,
+                "questoes": [questao_para_usuario(x) for x in e.questoes],
+                "tempo_restante_segundos": e.tempo_restante,
+                "previa": previa,
+                "aviso": (
+                    "A tentativa foi INICIADA, mas nada foi enviado. Refaça as respostas com "
+                    "base nas questões acima e chame de novo (com confirmação do usuário) "
+                    "enquanto houver tempo; a mesma tentativa é retomada."
+                ),
+            }
