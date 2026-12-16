@@ -116,6 +116,19 @@ estudante (turma virtual, notas, documentos, calendário); depois o que é espec
 - `jsf.py`: interpreta `onclick="jsfcljs(...)"` e monta o POST com `javax.faces.ViewState`.
 - `parsers.py`: HTML → dataclasses de `models.py`. Sem I/O.
 
+## Compatível com qualquer IA
+
+O sigaa-mcp é para **qualquer cliente MCP** (Claude, ChatGPT/Codex, Gemini, Copilot, Cursor,
+modelos locais...), não só para o Claude:
+- nomes, descrições (docstrings) e mensagens de ferramentas devem ser neutros, sem citar um
+  cliente ou modelo específico;
+- use só recursos do protocolo MCP padrão (tools + annotations); não dependa de comportamento
+  de um cliente específico;
+- toda proteção de escrita fica no servidor (prévia + `confirmar`), nunca só no prompt;
+- retornos em JSON simples e autoexplicativo (modelos menores também precisam entender);
+- ao adicionar opção de execução, atualize `docs/clientes.md`;
+- o transporte HTTP só escuta em localhost sem `--permitir-rede` (não há autenticação).
+
 ## Boas práticas de código
 
 **Estilo**

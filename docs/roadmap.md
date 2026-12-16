@@ -25,6 +25,9 @@
 
 ## v0.3
 
+- [x] Transporte HTTP (Streamable HTTP) além de stdio; guia para qualquer cliente MCP
+- [ ] Autenticação (OAuth) no modo HTTP, para uso remoto seguro (ChatGPT/clientes web)
+
 - [ ] Senha no keyring do sistema operacional
 - [ ] Recursos MCP (`resources`) para materiais e histórico
 - [ ] Prompts MCP prontos ("resumo da semana", "risco de reprovação por falta")

@@ -27,7 +27,8 @@
 ## Observação importante sobre o cliente de IA
 
 Os dados retornados pelas ferramentas são enviados ao modelo de linguagem usado pelo cliente
-MCP. O estudante deve saber disso e decidir o que consultar. Isso deve estar claro na
+MCP. O estudante deve saber disso e decidir o que consultar. Com modelos locais (LM Studio,
+Ollama) os dados não saem do computador; veja `docs/clientes.md`. Isso deve estar claro na
 documentação para usuários finais.
 
 ## Uso responsável do SIGAA

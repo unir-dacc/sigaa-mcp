@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from . import features, parsers
@@ -115,8 +116,39 @@ async def atividades_pendentes(atualizar: bool = False) -> Any:
 features.carregar()
 
 
-def main() -> None:
-    mcp.run()
+_LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Ponto de entrada. stdio (padrão) serve para clientes locais (Claude, Cursor, VS Code,
+    Gemini CLI, Codex...); HTTP (streamable-http) para clientes que só falam com servidores
+    remotos/URL."""
+    import argparse
+
+    ap = argparse.ArgumentParser(prog="sigaa-mcp", description="Servidor MCP do SIGAA/UNIR")
+    ap.add_argument(
+        "--transport",
+        choices=["stdio", "http"],
+        default=os.environ.get("SIGAA_TRANSPORT", "stdio"),
+        help="stdio (padrão) ou http (Streamable HTTP em /mcp)",
+    )
+    ap.add_argument("--host", default=os.environ.get("SIGAA_HOST", "127.0.0.1"))
+    ap.add_argument("--port", type=int, default=int(os.environ.get("SIGAA_PORT", "8000")))
+    ap.add_argument(
+        "--permitir-rede",
+        action="store_true",
+        help="permite escutar fora do localhost (PERIGOSO: não há autenticação)",
+    )
+    args = ap.parse_args(argv)
+    if args.transport == "stdio":
+        mcp.run()
+        return
+    if args.host not in _LOOPBACK and not args.permitir_rede:
+        ap.error(
+            f"--host {args.host} exporia sua conta do SIGAA na rede sem autenticação. "
+            "Use 127.0.0.1 ou passe --permitir-rede se souber o que está fazendo."
+        )
+    mcp.run("streamable-http", host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

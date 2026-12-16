@@ -42,3 +42,54 @@ async def test_sem_credenciais_retorna_erro_amigavel():
         await s.initialize()
         res = await s.call_tool("listar_turmas", {})
         assert "SIGAA_USUARIO" in res.content[0].text
+
+
+async def test_transporte_http_lista_ferramentas():
+    """Mesmo servidor via Streamable HTTP (para clientes que só aceitam URL)."""
+    import asyncio
+    import socket
+
+    import httpx
+    from mcp.client.streamable_http import streamable_http_client
+
+    with socket.socket() as sk:
+        sk.bind(("127.0.0.1", 0))
+        porta = sk.getsockname()[1]
+    p = _params()
+    proc = await asyncio.create_subprocess_exec(
+        *[sys.executable, "-m", "sigaa_mcp.server", "--transport", "http", "--port", str(porta)],
+        env=p.env,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        url = f"http://127.0.0.1:{porta}/mcp"
+        async with httpx.AsyncClient() as h:
+            for _ in range(100):
+                try:
+                    await h.get(url, timeout=0.2)
+                    break
+                except httpx.HTTPError:
+                    await asyncio.sleep(0.1)
+        async with streamable_http_client(url) as streams, ClientSession(*streams[:2]) as s:
+            await s.initialize()
+            tools = {t.name for t in (await s.list_tools()).tools}
+            assert FERRAMENTAS <= tools
+    finally:
+        proc.terminate()
+        await asyncio.wait_for(proc.wait(), timeout=10)
+
+
+def test_http_recusa_host_externo_sem_flag():
+    import subprocess
+
+    r = subprocess.run(
+        [sys.executable, "-m", "sigaa_mcp.server", "--transport", "http", "--host", "0.0.0.0"],
+        env=_params().env,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert r.returncode != 0
+    assert "permitir-rede" in r.stderr

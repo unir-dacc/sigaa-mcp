@@ -1,15 +1,17 @@
 # sigaa-mcp
 
 Servidor [MCP (Model Context Protocol)](https://modelcontextprotocol.io) para o **SIGAA da UNIR**.
-Permite que assistentes de IA (Claude Desktop, Claude Code e outros clientes MCP) consultem, em
-nome do próprio estudante, informações acadêmicas como turmas, notas, frequência e o conteúdo da
-turma virtual.
+Funciona com **qualquer IA compatível com MCP**: Claude, ChatGPT/Codex, Gemini, GitHub Copilot,
+Cursor, Windsurf, Continue, Cline, LM Studio, modelos locais (Ollama) e apps próprios. A IA
+consulta, em nome do próprio estudante, turmas, notas, frequência, tarefas, materiais,
+documentos e o conteúdo da turma virtual.
 
 > Projeto do Departamento Acadêmico de Ciência da Computação (DACC/UNIR).
 
 O SIGAA da UNIR não oferece API pública, então o acesso é feito por **scraping** da interface
 web, com as credenciais do próprio estudante. O servidor roda **localmente** na máquina do
-estudante e é **somente leitura**.
+estudante. As ferramentas são de consulta, exceto `enviar_tarefa`, que só envia depois de uma
+prévia e da confirmação explícita (`confirmar=true`).
 
 ## Ferramentas disponíveis
 
@@ -185,15 +187,17 @@ cd sigaa-mcp
 uv sync
 ```
 
-### Claude Code
+### Configurar no seu cliente de IA
+
+O comando do servidor é sempre o mesmo:
 
 ```bash
-claude mcp add sigaa \
-  -e SIGAA_USUARIO=seu.login -e SIGAA_SENHA='sua-senha' \
-  -- uv --directory /caminho/para/sigaa-mcp run sigaa-mcp
+uv --directory /caminho/para/sigaa-mcp run sigaa-mcp            # stdio (padrão)
+uv --directory /caminho/para/sigaa-mcp run sigaa-mcp --transport http   # http://127.0.0.1:8000/mcp
 ```
 
-### Claude Desktop (`claude_desktop_config.json`)
+Exemplo no formato `mcpServers`, usado por Claude Desktop, Cursor, Windsurf, Gemini CLI, Cline e
+LM Studio:
 
 ```json
 {
@@ -207,6 +211,9 @@ claude mcp add sigaa \
 }
 ```
 
+**Guia de cada cliente** (Claude, VS Code/Copilot, Codex CLI, Continue, Ollama/Open WebUI,
+ChatGPT, SDKs...): [docs/clientes.md](docs/clientes.md).
+
 ### Variáveis de ambiente
 
 | Variável | Padrão | Descrição |
@@ -218,6 +225,8 @@ claude mcp add sigaa \
 | `SIGAA_CACHE_TTL` | `300` | Tempo de cache das respostas (s) |
 | `SIGAA_LOG` | `INFO` | Nível de log (vai para stderr) |
 | `SIGAA_DOWNLOAD_DIR` | `~/Downloads/sigaa` | Onde salvar materiais e documentos baixados |
+| `SIGAA_TRANSPORT` | `stdio` | `stdio` ou `http` (o mesmo que `--transport`) |
+| `SIGAA_HOST` / `SIGAA_PORT` | `127.0.0.1` / `8000` | Endereço do modo HTTP (só localhost sem `--permitir-rede`) |
 
 ## Exemplos de uso
 
@@ -245,6 +254,7 @@ uv run --env-file .env sigaa-debug menu DIN00059 "Frequência"
 
 ## Documentação
 
+- [Usando com qualquer IA (guia de clientes)](docs/clientes.md)
 - [Arquitetura](docs/arquitetura.md)
 - [Mapeamento do SIGAA da UNIR](docs/mapeamento-sigaa.md) — páginas, formulários e seletores
 - [Segurança e LGPD](docs/seguranca-lgpd.md)
