@@ -89,6 +89,8 @@ prévia, a recusa sem token, os problemas, o envio confirmado e o timeout.
 - [x] Matrícula on-line (decidida em 16/12/2026): `turmas_para_matricula` e
       `realizar_matricula` (regular, suplementar e extraordinárias; férias e flexibilização só
       consulta)
+- [x] Pesquisa/IC (decidido em 16/12/2026): `enviar_relatorio_ic` (rascunho ou envio ao
+      orientador), `submeter_trabalho_cic`, `justificar_ausencia_cic`
 
 ## Pendente
 
@@ -143,6 +145,10 @@ usuário para aquela ação** e, em vários casos, de haver dados na conta ou pe
       formulário real (texto do termo, select de fomento, radio Pública/Embargada,
       "Confirme Sua Senha"), recarga ao escolher "Embargada", mensagens de sucesso/embargo
       (conta sem produções acadêmicas: tudo modelado pelos JSPs)
+- [ ] Pesquisa/IC (`pesquisa_ic_escrita`): formulários de relatório parcial/final (conta
+      sem plano em andamento), formulário do CIC e as etapas vídeo → "Avançar" → termo →
+      "Submeter Resumo" (não aberto no real: o botão-seta chama-se "Enviar Trabalho
+      Completo"), justificativa (fora do período); mensagens de sucesso
 
 ### (b) Autenticação no modo HTTP
 
