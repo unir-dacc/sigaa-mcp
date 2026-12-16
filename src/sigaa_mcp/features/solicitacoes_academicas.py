@@ -190,17 +190,8 @@ def parse_solicitacoes(html: str) -> tuple[list[Solicitacao], list[str]]:
 
 def link_na_secao(html: str, secao: str, texto: str) -> Tag | None:
     """Link ``jsfcljs`` ``texto`` dentro do submenu ``secao`` do menu do portal (há textos
-    repetidos, como "Visualizar Solicitações Enviadas")."""
-    soup = soup_of(html)
-    alvo_secao, alvo = _norm(secao), _norm(texto)
-    for li in soup.find_all("li"):
-        rotulo = li.find(["span", "a"], recursive=False)
-        if rotulo is None or _norm(rotulo.get_text(" ")) != alvo_secao:
-            continue
-        for a in li.find_all("a"):
-            if _norm(a.get_text(" ")) == alvo and "jsfcljs" in (a.get("onclick") or ""):
-                return a
-    return None
+    repetidos, como "Visualizar Solicitações Enviadas"): ``jsf.link_na_secao``."""
+    return jsf.link_na_secao(html, secao, texto, somente_jsf=True)
 
 
 async def _abrir(nav: Navegador, portal: httpx.Response, tipo: TipoSolicitacao) -> httpx.Response:

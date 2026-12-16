@@ -3,8 +3,8 @@
 
 Não registra ferramentas (módulos que começam com ``_`` não são carregados por
 ``features.carregar()``). ``mensagens`` e ``erro_interno`` já são do núcleo
-(``parsers.extract_messages``/``parsers.erro_interno``); candidatos ao núcleo: ``eh_portal``,
-``linhas_tabela`` e ``link_na_secao``.
+(``parsers.extract_messages``/``parsers.erro_interno``), assim como ``link_na_secao``
+(``jsf.link_na_secao``), ``botao``/``opcao`` e ``campos_form`` (``jsf``).
 """
 
 from __future__ import annotations
@@ -70,17 +70,8 @@ def titulo_pagina(html: str | BeautifulSoup) -> str | None:
 
 def link_na_secao(html: str | BeautifulSoup, secao: str, texto: str) -> Tag | None:
     """Link ``jsfcljs`` ``texto`` dentro do submenu ``secao`` do menu do portal (há textos
-    repetidos entre seções)."""
-    soup = _soup(html)
-    alvo_secao, alvo = norm(secao), norm(texto)
-    for li in soup.find_all("li"):
-        rotulo = li.find(["span", "a"], recursive=False)
-        if rotulo is None or norm(rotulo.get_text(" ")) != alvo_secao:
-            continue
-        for a in li.find_all("a"):
-            if norm(a.get_text(" ")) == alvo and "jsfcljs" in (a.get("onclick") or ""):
-                return a
-    return None
+    repetidos entre seções): ``jsf.link_na_secao``."""
+    return jsf.link_na_secao(html, secao, texto, somente_jsf=True)
 
 
 async def abrir_menu(

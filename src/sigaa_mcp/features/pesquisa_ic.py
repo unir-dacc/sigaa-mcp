@@ -192,19 +192,9 @@ def mensagens(html: str | BeautifulSoup) -> list[str]:
 def link_menu(soup: BeautifulSoup | Tag, secao: str, texto: str) -> Tag | None:
     """Link ``jsfcljs`` do menu do portal pelo texto **e** pela seção (o item ``li`` acima
     dele). Necessário porque o mesmo texto aparece em seções diferentes. ``texto`` casa
-    pelo início (sem acentos), para tolerar grafias como "Declaracões"."""
-    alvo_secao, alvo = norm(secao), norm(texto)
-    for a in soup.find_all("a"):
-        if "jsfcljs" not in (a.get("onclick") or "") or not norm(a.get_text(" ")).startswith(alvo):
-            continue
-        for li in a.find_parents("li"):
-            cab = li.find(["a", "span"], recursive=False)
-            if cab is None or cab is a:
-                continue
-            if norm(cab.get_text(" ")) == alvo_secao:
-                return a
-            break
-    return None
+    pelo início (sem acentos), para tolerar grafias como "Declaracões" (``jsf.link_na_secao``
+    com ``exact=False``)."""
+    return jsf.link_na_secao(soup, secao, texto, exact=False, somente_jsf=True)
 
 
 async def abrir_menu(nav: Navegador, secao: str, texto: str) -> httpx.Response:

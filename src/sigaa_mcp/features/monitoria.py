@@ -120,31 +120,9 @@ def link_no_menu(html: str | BeautifulSoup, caminho: tuple[str, ...]) -> Tag | N
     ``("Monitoria", "Meus Certificados", "Certificados de Projetos")``.
 
     Desambigua textos repetidos em seções diferentes ("Consultar Projetos" de Pesquisa e de
-    Monitoria). Aceita links ``jsfcljs`` e links GET (``href`` real).
+    Monitoria). Aceita links ``jsfcljs`` e links GET (``href`` real): ``jsf.link_na_secao``.
     """
-    soup = _soup(html)
-    *secoes, texto = caminho
-    alvo = norm(texto)
-
-    def raizes(raiz: Tag, resto: list[str]) -> list[Tag]:
-        if not resto:
-            return [raiz]
-        out: list[Tag] = []
-        rotulo_alvo = norm(resto[0])
-        for li in raiz.find_all("li"):
-            rotulo = li.find(["span", "a"], recursive=False)
-            if rotulo is not None and norm(rotulo.get_text(" ")) == rotulo_alvo:
-                out += raizes(li, resto[1:])
-        return out
-
-    for raiz in raizes(soup, list(secoes)):
-        for a in raiz.find_all("a"):
-            if norm(a.get_text(" ")) != alvo:
-                continue
-            href = a.get("href") or ""
-            if "jsfcljs" in (a.get("onclick") or "") or href not in {"", "#"}:
-                return a
-    return None
+    return jsf.link_na_secao(html, caminho[:-1], caminho[-1])
 
 
 async def abrir_menu(

@@ -175,3 +175,56 @@ def test_opcoes_e_opcao_por_texto():
         jsf.opcao_por_texto(sel, "engenharia", "cursos")
     with pytest.raises(SigaaError, match="Cursos 'medicina' não encontrado. Opções: ENGENHARIA"):
         jsf.opcao_por_texto(sel, "medicina", "cursos")
+
+
+# --------------------------------------------------------------------------- menu do portal
+
+
+def _l(id_: str, texto: str) -> str:
+    return (
+        f'<a href="#" onclick="jsfcljs(document.getElementById(\'form\'),'
+        f"{{'form:{id_}':'form:{id_}'}},'');return false\">{texto}</a>"
+    )
+
+
+MENU = f"""
+<ul id="main-menu">
+ <li><span>Pesquisa</span><ul>
+   <li>{_l("p1", "Consultar Projetos")}</li>
+   <li><span>Certificados e Declaracões</span><ul><li>{_l("p2", "Iniciação Científica")}</li></ul></li>
+ </ul></li>
+ <li><a href="#">Monitoria</a><ul>
+   <li>{_l("m1", "Consultar Projetos")}</li>
+   <li><a href="/sigaa/monitoria/meus_projetos.jsf">Meus Projetos de Monitoria</a></li>
+   <li><span>Meus Certificados</span><ul>
+     <li>{_l("m2", "Meus Certificados Antigos")}</li>
+     <li>{_l("m3", "Certificados de Projetos")}</li>
+     <li>{_l("m4", "Certificados")}</li></ul></li>
+ </ul></li>
+</ul>
+"""
+
+
+def test_link_na_secao():
+    soup = parsers.soup_of(MENU)
+
+    def id_(a):
+        return a["onclick"].split("'form:")[1].split("'")[0] if a is not None else None
+
+    assert id_(jsf.link_na_secao(soup, "Pesquisa", "consultar projetos")) == "p1"
+    assert id_(jsf.link_na_secao(MENU, "Monitoria", "Consultar Projetos")) == "m1"  # html str
+    assert id_(jsf.link_na_secao(soup, ("Monitoria", "Meus Certificados"), "Certificados")) == "m4"
+    assert id_(jsf.link_na_secao(soup, ("Pesquisa", "Meus Certificados"), "Certificados")) is None
+    # sem acentos/maiúsculas; exact=False: igual > começa com > contém
+    assert (
+        id_(jsf.link_na_secao(soup, "certificados e declaracoes", "iniciacao cientifica")) == "p2"
+    )
+    assert jsf.link_na_secao(soup, "Monitoria", "Certificados de") is None
+    assert id_(jsf.link_na_secao(soup, "Monitoria", "Certificados de", exact=False)) == "m3"
+    assert id_(jsf.link_na_secao(soup, "Monitoria", "Certificados", exact=False)) == "m4"
+    assert id_(jsf.link_na_secao(soup, "Monitoria", "Antigos", exact=False)) == "m2"
+    # links GET valem, exceto com somente_jsf
+    get = jsf.link_na_secao(soup, "Monitoria", "Meus Projetos de Monitoria")
+    assert get["href"] == "/sigaa/monitoria/meus_projetos.jsf"
+    assert jsf.link_na_secao(soup, "Monitoria", get.text, somente_jsf=True) is None
+    assert jsf.link_na_secao(soup, "Extensão", "Consultar Projetos") is None

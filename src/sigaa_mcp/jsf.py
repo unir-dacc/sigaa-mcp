@@ -261,6 +261,53 @@ def find_link(soup: BeautifulSoup | Tag, text: str, *, exact: bool = True) -> Ta
     return None
 
 
+def _rotulo_secao(li: Tag) -> str:
+    """Rótulo de um item de menu ``li``: o 1º ``span``/``a`` filho direto."""
+    rotulo = li.find(["span", "a"], recursive=False)
+    return normalizar(rotulo.get_text(" ")) if rotulo is not None else ""
+
+
+def link_na_secao(
+    raiz: str | BeautifulSoup | Tag,
+    secao: str | tuple[str, ...],
+    texto: str,
+    *,
+    exact: bool = True,
+    somente_jsf: bool = False,
+) -> Tag | None:
+    """Link ``texto`` do menu do portal dentro da seção ``secao``: o ``li`` cujo rótulo (1º
+    ``span``/``a`` filho direto) é ``secao``. ``secao`` pode ser um caminho de seções
+    aninhadas, ex.: ``("Monitoria", "Meus Certificados")``.
+
+    Desambigua textos repetidos em seções diferentes ("Consultar Projetos" de Pesquisa e de
+    Monitoria). Textos comparados sem acentos/maiúsculas (``parsers.normalizar``);
+    ``exact=False`` aceita o texto no início (de preferência) ou no meio do link (ex.:
+    "Certificados e Declara" para a grafia "Declaracões"), mas um link de texto igual vence.
+    Aceita links ``jsfcljs`` e links GET (``href`` real); ``somente_jsf=True`` só ``jsfcljs``.
+    """
+    soup = BeautifulSoup(raiz, "lxml") if isinstance(raiz, str) else raiz
+    secoes = [secao] if isinstance(secao, str) else list(secao)
+    alvo = normalizar(texto)
+
+    raizes: list[Tag] = [soup]
+    for s in secoes:
+        rotulo = normalizar(s)
+        raizes = [li for r in raizes for li in r.find_all("li") if _rotulo_secao(li) == rotulo]
+
+    candidatos: list[tuple[int, Tag]] = []
+    for r in raizes:
+        for a in r.find_all("a"):
+            eh_jsf = "jsfcljs" in (a.get("onclick") or "")
+            if not eh_jsf and (somente_jsf or (a.get("href") or "") in {"", "#"}):
+                continue
+            t = normalizar(a.get_text(" "))
+            if t == alvo:
+                return a
+            if not exact and alvo and alvo in t:
+                candidatos.append((0 if t.startswith(alvo) else 1, a))
+    return min(candidatos, key=lambda c: c[0])[1] if candidatos else None
+
+
 def titulo_link(a: Tag) -> str:
     """Rótulo de um link-ícone: ``title`` do ``<a>`` ou ``title``/``alt`` da ``<img>`` interna."""
     if t := (a.get("title") or "").strip():

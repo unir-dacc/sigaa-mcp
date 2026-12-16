@@ -176,16 +176,7 @@ def mensagens(html: str | BeautifulSoup) -> list[str]:
 
 def link_menu_extensao(html: str | BeautifulSoup, texto: str) -> Tag | None:
     """Link ``jsfcljs`` ``texto`` dentro da seção "Extensão" do menu do portal."""
-    soup = soup_of(html) if isinstance(html, str) else html
-    alvo = _norm(texto)
-    for li in soup.find_all("li"):
-        rotulo = li.find("a", recursive=False) or li.find("span", recursive=False)
-        if rotulo is None or _norm(rotulo.get_text(" ")) != "extensao":
-            continue
-        for a in li.find_all("a"):
-            if _norm(a.get_text(" ")) == alvo and "jsfcljs" in (a.get("onclick") or ""):
-                return a
-    return None
+    return jsf.link_na_secao(html, "Extensão", texto, somente_jsf=True)
 
 
 def eh_portal(html: str | BeautifulSoup) -> bool:
