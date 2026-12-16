@@ -10,8 +10,9 @@ documentos e o conteúdo da turma virtual.
 
 O SIGAA da UNIR não oferece API pública, então o acesso é feito por **scraping** da interface
 web, com as credenciais do próprio estudante. O servidor roda **localmente** na máquina do
-estudante. As ferramentas são de consulta, exceto `enviar_tarefa`, que só envia depois de uma
-prévia e da confirmação explícita (`confirmar=true`).
+estudante. A maioria das ferramentas é de consulta; as de escrita (enviar tarefa, postar em
+fórum, reservar livro, alterar foto...) só agem depois de uma prévia e da confirmação explícita
+(`confirmar=true` com o `token_confirmacao` da prévia).
 
 ## Ferramentas disponíveis
 
@@ -52,7 +53,7 @@ turma com aquele código no histórico).
 
 Lista tirada do portal do discente do SIGAA da UNIR (v4.19.16, dez/2026).
 
-**Legenda:** ✅ implementado · 🟡 parcial · ⬜ ainda não implementado · ✍️ ação de escrita (sempre com prévia + `confirmar=true`) · ⛔ fora do escopo
+**Legenda:** ✅ implementado · 🟡 parcial · ⬜ ainda não implementado · ✍️ ação de escrita (sempre com prévia + `confirmar=true` e `token_confirmacao`) · ⛔ fora do escopo
 (ação de escrita sensível ou irreversível, que o MCP não deve fazer sozinho)
 
 ### Resumo
@@ -254,12 +255,13 @@ ChatGPT, SDKs...): [docs/clientes.md](docs/clientes.md).
 | `SIGAA_DOWNLOAD_DIR` | `~/Downloads/sigaa` | Onde salvar materiais e documentos baixados |
 | `SIGAA_TRANSPORT` | `stdio` | `stdio` ou `http` (o mesmo que `--transport`) |
 | `SIGAA_HOST` / `SIGAA_PORT` | `127.0.0.1` / `8000` | Endereço do modo HTTP (só localhost sem `--permitir-rede`) |
-| `SIGAA_UPLOAD_DIRS` | — (qualquer pasta comum) | Pastas, separadas por `:`, de onde ferramentas de escrita podem enviar arquivos (`enviar_tarefa`, `registrar_aacc`). Sempre recusados: arquivos/pastas ocultos, `.env*`, chaves e credenciais (`~/.ssh`, `~/.gnupg`, `~/.config`, `~/.aws`, `~/.kube`, `*.pem`, `*.key`, `id_rsa*`, `.netrc`, `.pgpass`, `credentials*`, `*.kdbx`), pastas do sistema e a pasta do próprio sigaa-mcp |
+| `SIGAA_UPLOAD_DIRS` | — (qualquer pasta comum) | Pastas, separadas por `:`, de onde ferramentas de escrita podem enviar arquivos (`enviar_tarefa`, `registrar_aacc`, `alterar_foto`, `solicitar_ficha_catalografica`...). Sempre recusados: arquivos/pastas ocultos, `.env*`, chaves e credenciais (`~/.ssh`, `~/.gnupg`, `~/.config`, `~/.aws`, `~/.kube`, `*.pem`, `*.key`, `id_rsa*`, `.netrc`, `.pgpass`, `credentials*`, `*.kdbx`), pastas do sistema e a pasta do próprio sigaa-mcp |
 | `SIGAA_UPLOAD_MAX` | `52428800` | Tamanho máximo (bytes) de um arquivo enviado |
 | `SIGAA_CONFIRMACAO_VALIDADE` | `600` | Validade (s) do `token_confirmacao` devolvido na prévia de uma escrita |
 | `SIGAA_TIMEOUT_ESCRITA` / `SIGAA_TIMEOUT_UPLOAD` | `90` / `120` | Timeout (s) dos envios de escrita / com arquivo (as consultas usam 30 s) |
 
-**Escritas** (enviar tarefa, registrar AACC, postar em fórum, mensagem, voto, renovação...):
+**Escritas** (enviar tarefa, registrar AACC, postar em fórum, mensagem, voto, renovação,
+questionário, avaliação institucional, foto, grupo/perfil da turma, biblioteca...):
 a primeira chamada só devolve uma **prévia** com `token_confirmacao`; a ação só acontece numa
 segunda chamada com `confirmar=true` e esse token (uso único, válido por 10 min e amarrado aos
 mesmos parâmetros). Se o SIGAA não responder durante o envio, a resposta traz

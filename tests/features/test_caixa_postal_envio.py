@@ -621,7 +621,7 @@ async def test_enviar_para_pessoa_achada_com_curinga():
     (ana,) = busca["destinatarios"]
     assert ana["nome"] == "ANA D'ÁVILA RAMOS"
     rotas.consultas.clear()
-    r = await cp.enviar(c, [pedro["ref"], ana["ref"]], "A", "B", confirmar=True)
+    r = await confirmar(cp.enviar, c, [pedro["ref"], ana["ref"]], "A", "B")
     assert r["enviado"] is True
     assert rotas.selecoes == ["66666666666", "88888888888"]
     assert rotas.consultas == ["pedro alves do campo", "ana d'avila ramos", "%ana%d%avila%ramos"]

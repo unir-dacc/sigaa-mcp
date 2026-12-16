@@ -4,6 +4,8 @@ devolvendo páginas estranhas: a resposta é sempre JSON (``{"erro": ...}`` leg�
 as que outras features registrarem depois."""
 
 import json
+import re
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -23,6 +25,8 @@ def _valor(nome: str, esquema: dict[str, Any], arquivo: str, pasta: str) -> Any:
         return pasta
     if "array" in tipos:
         return ["X1"]
+    if "object" in tipos:
+        return {"1": "X1"}
     if "integer" in tipos:
         return 1
     if "number" in tipos:
@@ -120,10 +124,19 @@ async def test_nenhuma_ferramenta_deixa_excecao_escapar(monkeypatch, ambiente, c
                 continue
             if a.get("confirmar"):  # escrita com token inválido nunca executa
                 dados = json.loads(texto)
-                if any(dados.get(k) is True for k in EXECUTADO):
+                executou = [
+                    k for k, v in dados.items() if v is True or k in EXECUTADO and v is None
+                ]
+                if executou or "erro" not in dados:
                     falhas.append(f"{tool.name}: executou sem token válido: {texto[:200]}")
     assert not falhas, "\n".join(falhas)
 
 
-#: Nomes do campo "executado" nas ferramentas de escrita (parâmetro ``chave`` de acao_escrita).
-EXECUTADO = ("executado", "enviado", "publicado", "votado", "renovado", "inscrito", "registrado")
+#: Nomes do campo "executado" das ferramentas de escrita (parâmetro ``chave`` de
+#: ``acao_escrita``), lidos do código: ``None`` neles (resultado incerto) também é execução.
+EXECUTADO = {"executado"} | set(
+    re.findall(
+        r'chave="(\w+)"',
+        "".join(p.read_text("utf-8") for p in Path(app.__file__).parent.rglob("*.py")),
+    )
+)
