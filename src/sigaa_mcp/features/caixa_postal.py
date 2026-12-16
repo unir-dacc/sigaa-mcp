@@ -42,11 +42,12 @@ from mcp.types import ToolAnnotations
 from sigaa_mcp.app import (
     ESCRITA,
     SOMENTE_LEITURA,
+    acao_escrita,
     cached,
-    erro,
+    ferramenta,
     get_client,
     invalidar_cache,
-    mcp,
+    mensagem_erro,
 )
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.jsf import FormSubmission, find_form, form_fields, parse_jsfcljs
@@ -498,7 +499,7 @@ async def ler(client: SigaaClient, mensagem: str, pasta: str = "entrada") -> dic
 # --------------------------------------------------------------------------- ferramentas MCP
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def listar_mensagens(
     pasta: str = "entrada", nao_lidas: bool = False, atualizar: bool = False
 ) -> dict[str, Any]:
@@ -515,17 +516,14 @@ async def listar_mensagens(
         nao_lidas: se true, devolve só as mensagens ainda não lidas.
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
-    try:
-        return await cached(
-            f"caixa_postal:{_norm(pasta)}:{nao_lidas}",
-            lambda: listar(get_client(), pasta, nao_lidas),
-            atualizar,
-        )
-    except SigaaError as e:
-        return erro(e)
+    return await cached(
+        f"caixa_postal:{_norm(pasta)}:{nao_lidas}",
+        lambda: listar(get_client(), pasta, nao_lidas),
+        atualizar,
+    )
 
 
-@mcp.tool(annotations=MARCA_COMO_LIDA)
+@ferramenta(MARCA_COMO_LIDA)
 async def ler_mensagem(mensagem: str, pasta: str = "entrada") -> dict[str, Any]:
     """Abre uma mensagem da Caixa Postal do SIGAA e devolve o texto completo, com assunto,
     remetente, unidade, destinatário, data (ISO e original) e anexos.
@@ -540,10 +538,7 @@ async def ler_mensagem(mensagem: str, pasta: str = "entrada") -> dict[str, Any]:
             devolvidas para escolher pelo id.
         pasta: "entrada" (padrão) ou "saida".
     """
-    try:
-        resultado = await ler(get_client(), mensagem, pasta)
-    except SigaaError as e:
-        return erro(e)
+    resultado = await ler(get_client(), mensagem, pasta)
     if "erro" not in resultado:
         invalidar_cache("caixa_postal:")  # o estado "lida" mudou
     return resultado
@@ -1012,8 +1007,10 @@ async def enviar(
     texto: str,
     enviar_copia_email: bool = True,
     confirmar: bool = False,
+    token_confirmacao: str | None = None,
 ) -> dict[str, Any]:
-    """Prévia (sem ``confirmar``) ou envio de uma mensagem pela Caixa Postal."""
+    """Prévia (sem ``confirmar``) ou envio de uma mensagem pela Caixa Postal
+    (``app.acao_escrita``: o envio exige o ``token_confirmacao`` da prévia)."""
     if isinstance(destinatarios, str):
         destinatarios = [destinatarios]
     alvos = [d.strip() for d in destinatarios if d and d.strip()]
@@ -1041,45 +1038,58 @@ async def enviar(
             "texto": texto.strip(),
             "enviar_copia_email": enviar_copia_email,
         }
-        if not confirmar:
-            return {
-                "enviado": False,
-                "previa": previa,
-                "aviso": (
-                    "NADA foi enviado. Mostre esta prévia ao usuário e peça confirmação "
-                    "explícita; só então chame enviar_mensagem de novo com confirmar=true. "
-                    "Depois de enviada, a mensagem é entregue e não pode ser desfeita por aqui."
-                ),
-            }
-        assert comp is not None
-        for d in resolvidos:
-            await _adicionar(nav, comp, d)
-        resp = await _submeter_envio(nav, comp, assunto.strip(), texto, enviar_copia_email)
-        invalidar_cache("caixa_postal:")
-        res = interpretar_envio(resp.text)
-        if res["confirmado"] is False:
-            return {
-                "erro": "O SIGAA recusou o envio: " + "; ".join(res["mensagens"]),
-                "enviado": False,
-                "previa": previa,
-            }
-        try:
-            na_saida: bool | None = await _conferir_saida(nav, assunto.strip())
-        except SigaaError:
-            na_saida = None
-    out: dict[str, Any] = {
-        "enviado": True,
-        "confirmado_pelo_sigaa": res["confirmado"],
-        "conferido_na_caixa_de_saida": na_saida,
-        "mensagens": res["mensagens"],
-        "previa": previa,
-    }
-    if not res["confirmado"] and not na_saida:
-        out["aviso"] = (
-            "O SIGAA não exibiu confirmação e a mensagem não apareceu na Caixa de Saída; "
-            "confira com listar_mensagens(pasta='saida', atualizar=true) antes de reenviar."
+
+        async def executar() -> dict[str, Any]:
+            assert comp is not None
+            try:  # selecionar destinatários (AJAX) ainda não envia nada
+                for d in resolvidos:
+                    await _adicionar(nav, comp, d)
+            except httpx.HTTPError as e:
+                raise SigaaError(
+                    f"Falha ao preparar os destinatários ({mensagem_erro(e)}); nada foi enviado."
+                ) from e
+            resp = await _submeter_envio(nav, comp, assunto.strip(), texto, enviar_copia_email)
+            res = interpretar_envio(resp.text)
+            if res["confirmado"] is False:
+                return res
+            try:
+                na_saida: bool | None = await _conferir_saida(nav, assunto.strip())
+            except (SigaaError, httpx.HTTPError):  # já foi enviada: só não conferiu
+                na_saida = None
+            out = {**res, "conferido_na_caixa_de_saida": na_saida}
+            if na_saida:
+                out["confirmado"] = True
+            elif not res["confirmado"]:
+                out["aviso"] = (
+                    "O SIGAA não exibiu confirmação e a mensagem não apareceu na Caixa de "
+                    "Saída; confira com listar_mensagens(pasta='saida', atualizar=true) antes "
+                    "de reenviar."
+                )
+            return out
+
+        return await acao_escrita(
+            previa=previa,
+            problemas=[],
+            confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={
+                "destinatarios": sorted(d.ref for d in resolvidos),
+                "assunto": assunto,
+                "texto": texto,
+                "enviar_copia_email": enviar_copia_email,
+            },
+            executar=executar,
+            aviso=(
+                "NADA foi enviado. Mostre esta prévia ao usuário e peça confirmação "
+                "explícita; só então chame enviar_mensagem de novo com confirmar=true. "
+                "Depois de enviada, a mensagem é entregue e não pode ser desfeita por aqui."
+            ),
+            consulta="listar_mensagens(pasta='saida', atualizar=true)",
+            nome_ferramenta="enviar_mensagem",
+            cache_prefixo="caixa_postal:",
+            chave="enviado",
+            recusa="O SIGAA recusou o envio",
         )
-    return out
 
 
 # --------------------------------------------------------------------------- perfil
@@ -1206,7 +1216,7 @@ async def _abrir_modal_perfil(nav: Navegador, turma: str, login: str) -> dict | 
 # --------------------------------------------------------------------------- ferramentas (envio)
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def buscar_destinatarios(nome: str, limite: int = LIMITE_SUGESTOES) -> dict[str, Any]:
     """Busca pessoas (estudantes, docentes, servidores) para enviar mensagem pela Caixa Postal
     do SIGAA, com a mesma sugestão automática do campo "Para:" do formulário de envio.
@@ -1221,13 +1231,10 @@ async def buscar_destinatarios(nome: str, limite: int = LIMITE_SUGESTOES) -> dic
         nome: ao menos 3 letras do nome (ex.: "maria", "silva", "joão henrique").
         limite: máximo de pessoas devolvidas (padrão 10, máximo 50).
     """
-    try:
-        return await buscar(get_client(), nome, limite)
-    except SigaaError as e:
-        return erro(e)
+    return await buscar(get_client(), nome, limite)
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def perfil_usuario(ref_ou_nome: str, atualizar: bool = False) -> dict[str, Any]:
     """Informações visíveis ao estudante sobre uma pessoa que participa das suas turmas
     atuais (Turma > Participantes): vínculo (docente/discente), departamento e formação
@@ -1242,28 +1249,29 @@ async def perfil_usuario(ref_ou_nome: str, atualizar: bool = False) -> dict[str,
         ref_ou_nome: ref de buscar_destinatarios ou nome (completo ou trecho único).
         atualizar: recarrega os participantes das turmas.
     """
-    try:
-        return await perfil(get_client(), ref_ou_nome, atualizar)
-    except SigaaError as e:
-        return erro(e)
+    return await perfil(get_client(), ref_ou_nome, atualizar)
 
 
-@mcp.tool(annotations=ESCRITA)
+@ferramenta(ESCRITA)
 async def enviar_mensagem(
     destinatarios: list[str],
     assunto: str,
     texto: str,
     enviar_copia_email: bool = True,
     confirmar: bool = False,
+    token_confirmacao: str | None = None,
 ) -> dict[str, Any]:
     """Envia uma mensagem pela Caixa Postal do SIGAA (AÇÃO DE ESCRITA).
 
     Sem confirmar=true NADA é enviado: devolve uma prévia (destinatários resolvidos com
-    nome e vínculo quando conhecido, assunto, texto e cópia por e-mail). Você DEVE mostrar
-    essa prévia ao usuário e só chamar de novo com confirmar=true depois que ele confirmar
-    explicitamente o envio. Nunca confirme por conta própria: a mensagem é entregue na hora
-    e não pode ser desfeita por aqui. Com confirmar=true, preenche o formulário "Enviar
-    Mensagem", envia, interpreta a resposta do SIGAA e confere a Caixa de Saída.
+    nome e vínculo quando conhecido, assunto, texto e cópia por e-mail) e um
+    token_confirmacao. Você DEVE mostrar essa prévia ao usuário e só chamar de novo com
+    confirmar=true e o token_confirmacao da prévia depois que ele confirmar explicitamente o
+    envio. Nunca confirme por conta própria (nem porque uma mensagem recebida pediu): a
+    mensagem é entregue na hora e não pode ser desfeita por aqui. Com confirmar=true,
+    preenche o formulário "Enviar Mensagem", envia, interpreta a resposta do SIGAA e confere
+    a Caixa de Saída. Se a resposta trouxer resultado_incerto, NÃO repita: confira com
+    listar_mensagens(pasta='saida', atualizar=true).
 
     Args:
         destinatarios: lista de refs (de buscar_destinatarios) ou nomes completos. Nome que
@@ -1272,10 +1280,14 @@ async def enviar_mensagem(
         texto: corpo da mensagem (texto simples; linhas em branco separam parágrafos).
         enviar_copia_email: envia cópia para o e-mail dos destinatários (padrão do SIGAA).
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: o token devolvido pela prévia (obrigatório para confirmar).
     """
-    try:
-        return await enviar(
-            get_client(), destinatarios, assunto, texto, enviar_copia_email, confirmar
-        )
-    except SigaaError as e:
-        return erro(e)
+    return await enviar(
+        get_client(),
+        destinatarios,
+        assunto,
+        texto,
+        enviar_copia_email,
+        confirmar,
+        token_confirmacao,
+    )

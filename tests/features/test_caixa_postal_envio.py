@@ -12,6 +12,7 @@ import pytest
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import caixa_postal as cp
 
+from ..escrita import confirmar
 from ..fake_sigaa import FakeSigaa, make_client
 from .test_caixa_postal import ENTRADA, SAIDA, Rotas, _msg, caixa_html
 
@@ -474,13 +475,13 @@ async def test_enviar_confirmado_dois_destinatarios():
     rotas, _, c = _cliente()
     busca = await cp.buscar(c, "maria")
     ref = busca["destinatarios"][1]["ref"]
-    r = await cp.enviar(
+    r = await confirmar(
+        cp.enviar,
         c,
         [ref, "Carlos Aluno Exemplo"],
         "Grupo do trabalho",
         "Oi!\n\nVamos marcar?",
         enviar_copia_email=False,
-        confirmar=True,
     )
     assert r["enviado"] is True
     assert r["confirmado_pelo_sigaa"] is True
@@ -508,11 +509,42 @@ async def test_enviar_confirmado_dois_destinatarios():
 async def test_enviar_recusado_pelo_sigaa():
     rotas, _, c = _cliente(recusar=True)
     busca = await cp.buscar(c, "carlos")
-    r = await cp.enviar(c, [busca["destinatarios"][0]["ref"]], "A", "B", confirmar=True)
+    r = await confirmar(cp.enviar, c, [busca["destinatarios"][0]["ref"]], "A", "B")
     assert r["enviado"] is False
     assert "recusou" in r["erro"] and "Campo obrigatório" in r["erro"]
     assert len(rotas.envios) == 1
     assert rotas.envios[0]["form:enviarEmail"] == "on"
+    await c.aclose()
+
+
+async def test_enviar_sem_token_ou_com_outro_texto_nao_envia():
+    rotas, _, c = _cliente()
+    busca = await cp.buscar(c, "carlos")
+    ref = busca["destinatarios"][0]["ref"]
+    r = await cp.enviar(c, [ref], "A", "B", confirmar=True)
+    assert r["enviado"] is False and "token_confirmacao" in r["erro"]
+    previa = await cp.enviar(c, [ref], "A", "B")
+    r = await cp.enviar(
+        c, [ref], "A", "Outro", confirmar=True, token_confirmacao=previa["token_confirmacao"]
+    )
+    assert r["enviado"] is False and "não corresponde" in r["erro"]
+    assert rotas.envios == []
+    await c.aclose()
+
+
+async def test_timeout_no_envio_e_resultado_incerto():
+    _rotas, fake, c = _cliente()
+    busca = await cp.buscar(c, "carlos")
+    ref = busca["destinatarios"][0]["ref"]
+
+    def lento(req, dados):
+        if req.headers.get("content-type", "").startswith("multipart/"):
+            raise httpx.ReadTimeout("lento", request=req)
+
+    fake.rotas.insert(0, lento)
+    r = await confirmar(cp.enviar, c, [ref], "A", "B")
+    assert r["enviado"] is None and r["resultado_incerto"] is True
+    assert "listar_mensagens(pasta='saida'" in r["erro"] and "NÃO repita" in r["erro"]
     await c.aclose()
 
 
