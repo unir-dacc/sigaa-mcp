@@ -23,6 +23,14 @@ estudante e é **somente leitura**.
 | `calendario_academico` | Calendário acadêmico (período atual ou outro), com filtro de eventos futuros |
 | `listar_turmas_anteriores` | Todas as turmas já cursadas, por período |
 | `turma_virtual_anterior` | Conteúdo da turma virtual de uma turma antiga |
+| `listar_tarefas` | Tarefas da turma: prazos, se está aberta, se foi enviada, nota/comentário |
+| `enviar_tarefa` | Envia arquivo como resposta de tarefa (**escrita**: prévia e só envia com `confirmar=true`) |
+| `listar_materiais` | Arquivos, links e vídeos da turma (tópicos + menu Arquivos) |
+| `baixar_material` | Baixa um arquivo da turma para `SIGAA_DOWNLOAD_DIR` |
+| `indices_academicos` | MC, IRA, IECH, IEPL etc. com estatísticas |
+| `baixar_historico` | Histórico escolar (PDF) |
+| `baixar_declaracao_vinculo` | Declaração de vínculo (PDF) |
+| `baixar_atestado_matricula` | Atestado de matrícula (HTML imprimível, com código de verificação) |
 | `listar_noticias` | Notícias de uma turma, com texto completo |
 | `noticias_recentes` | Notícias mais recentes de todas as turmas do semestre |
 
@@ -46,15 +54,14 @@ Lista tirada do portal do discente do SIGAA da UNIR (v4.19.16, dez/2026).
 - [x] Atividades e avaliações agendadas de todas as turmas
 - [x] Calendário acadêmico (qualquer período, datas ISO, só eventos futuros)
 - [x] Turmas de semestres anteriores e as turmas virtuais delas
+- [x] Tarefas: listar (prazos, situação, nota) e **enviar** com prévia + confirmação
+- [x] Materiais da turma: listar e baixar arquivos
+- [x] Índices acadêmicos (MC, IRA, IECH, IEPL...)
+- [x] Baixar histórico (PDF), declaração de vínculo (PDF) e atestado de matrícula
 - [x] Notícias da turma e notícias recentes de todas as turmas (texto completo ainda não validado no real: a conta de teste não tem notícias)
 
 **O que o MCP ainda não faz**
-- [ ] Enviar tarefas / atividades (planejado, com confirmação explícita)
-- [ ] Detalhes de tarefas (enunciado, status de entrega)
-- [ ] Baixar arquivos/materiais
 - [ ] Fóruns
-- [ ] Histórico, atestado e declarações (PDF)
-- [ ] Índices acadêmicos (MC, IRA etc.)
 - [ ] ACC: consultar atividades complementares e horas por categoria
 - [ ] ACC: **registrar** nova atividade complementar com comprovante (com confirmação)
 - [ ] Biblioteca (empréstimos, renovação)
@@ -71,9 +78,9 @@ oficiais, compras/créditos do RU e assinaturas de documentos.
 | Blocos laterais: Atividades, Avaliações, Notícias, Andamento das aulas | ✅ | `turma_virtual`, `atividades_pendentes` |
 | Frequência (mapa de frequências e percentuais) | ✅ | `consultar_frequencia` |
 | Ver Notas (por turma) | 🟡 | via `consultar_notas` (relatório geral) |
-| Tarefas: listar, prazos, status de envio | ⬜ | |
-| Tarefas: **enviar atividade** | ⬜ | planejado, com confirmação |
-| Arquivos: baixar materiais | ⬜ | |
+| Tarefas: listar, prazos, status de envio | ✅ | `listar_tarefas` |
+| Tarefas: **enviar atividade** | ✅ | `enviar_tarefa` (prévia + `confirmar=true`) |
+| Arquivos: listar e baixar materiais | ✅ | `listar_materiais`, `baixar_material` |
 | Notícias (texto completo) | 🟡 | `listar_noticias`, `noticias_recentes` |
 | Fóruns: ler | ⬜ | |
 | Fóruns: postar | ⛔ | |
@@ -93,10 +100,10 @@ oficiais, compras/créditos do RU e assinaturas de documentos.
 |---|:---:|---|
 | Consultar Minhas Notas | ✅ | `consultar_notas` |
 | Minhas turmas do semestre | ✅ | `listar_turmas` |
-| Consultar Índices Acadêmicos | ⬜ | |
-| Emitir Histórico | ⬜ | |
-| Emitir Atestado de Matrícula (inclusive período suplementar) | ⬜ | |
-| Emitir Declaração de Vínculo | ⬜ | |
+| Consultar Índices Acadêmicos | ✅ | `indices_academicos` |
+| Emitir Histórico | ✅ | `baixar_historico` |
+| Emitir Atestado de Matrícula | ✅ | `baixar_atestado_matricula` |
+| Emitir Declaração de Vínculo | ✅ | `baixar_declaracao_vinculo` |
 | Calendário Acadêmico | ✅ | `calendario_academico` |
 | Ver turmas anteriores (lista e turma virtual) | ✅ | `listar_turmas_anteriores`, `turma_virtual_anterior` |
 | Consultar Turmas do Próx. Semestre | ⬜ | |
@@ -210,6 +217,7 @@ claude mcp add sigaa \
 | `SIGAA_INTERVALO` | `1.0` | Intervalo mínimo entre requisições (s) |
 | `SIGAA_CACHE_TTL` | `300` | Tempo de cache das respostas (s) |
 | `SIGAA_LOG` | `INFO` | Nível de log (vai para stderr) |
+| `SIGAA_DOWNLOAD_DIR` | `~/Downloads/sigaa` | Onde salvar materiais e documentos baixados |
 
 ## Exemplos de uso
 
