@@ -9,7 +9,6 @@ rótulo/valor de páginas de detalhe, escolha de um item por nome e filtros de p
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from urllib.parse import urljoin
@@ -17,38 +16,30 @@ from urllib.parse import urljoin
 import httpx
 from bs4 import BeautifulSoup, Tag
 
-from sigaa_mcp import jsf
+from sigaa_mcp import jsf, parsers
 from sigaa_mcp.client import Navegador, SigaaError
-from sigaa_mcp.parsers import clean, clean_multiline, extract_messages, soup_of
-
-#: "Matricula: 2023..." que o SIGAA põe em algumas mensagens "Ops!" (dado pessoal).
-_MATRICULA_RE = re.compile(r"\s*\bMatr[íi]cula\s*:?\s*\d{6,}\.?", re.IGNORECASE)
-_CPF_RE = re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b")
-_EMAIL_RE = re.compile(r"\b[\w.+-]+@([\w-]+\.)+[\w-]+\b")
-_TELEFONE_RE = re.compile(r"(?<!\d)(?:\(?\d{2}\)?\s?)?9?\d{4}[-\s]\d{4}(?!\d)")
-#: Rótulos de campos com dados pessoais (do estudante ou de terceiros): nunca devolvidos.
-ROTULO_PESSOAL = re.compile(
-    r"^(?:(?:discente|aluno|estudante|interessado|manifestante|requerente|matricula|cpf|rg|"
-    r"identidade|e-?mail|telefone|celular|fone|endereco|cep|data de nascimento|criad[oa] por|"
-    r"criador|autor)\b|nome(?: completo| do (?:discente|aluno|usuario|interessado))?\s*$)"
+from sigaa_mcp.parsers import (
+    COLUNAS_PESSOAIS,
+    cabecalho_tabela,
+    clean,
+    clean_multiline,
+    extract_messages,
+    ler_tabela,
+    normalizar,
 )
+from sigaa_mcp.parsers import anonimizar as parsers_anonimizar
+
+#: Rótulos de campos com dados pessoais (do estudante ou de terceiros): nunca devolvidos
+#: (``parsers.COLUNAS_PESSOAIS``).
+ROTULO_PESSOAL = COLUNAS_PESSOAIS
 
 
-def norm(texto: str | None) -> str:
-    """Texto sem acentos, espaços repetidos e caixa (para comparar rótulos e nomes)."""
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+norm = normalizar
 
 
-def anonimizar(texto: str) -> str:
-    """Remove matrícula, CPF, telefones e e-mails não institucionais de um texto livre."""
-    texto = _MATRICULA_RE.sub("", texto)
-    texto = _CPF_RE.sub("[CPF omitido]", texto)
-    texto = _EMAIL_RE.sub(
-        lambda m: m.group(0) if m.group(0).casefold().endswith("unir.br") else "[e-mail omitido]",
-        texto,
-    )
-    return _TELEFONE_RE.sub("[telefone omitido]", texto).strip()
+#: Remove matrícula, CPF, telefones e e-mails não institucionais (``parsers.anonimizar``).
+anonimizar = parsers_anonimizar
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:
@@ -64,24 +55,11 @@ def mensagens(html: str | BeautifulSoup) -> list[str]:
 
 def eh_portal(html: str | BeautifulSoup) -> bool:
     """A resposta é o próprio portal beta (o SIGAA volta a ele quando não há dados)?"""
-    soup = soup_of(html) if isinstance(html, str) else html
-    return soup.select_one("#main-menu") is not None
+    return parsers.eh_portal(html)
 
 
-def linha_cabecalho(tabela: Tag) -> Tag | None:
-    """``thead tr`` ou, sem ``thead``, a 1ª linha com ``th``."""
-    return tabela.select_one("thead tr") or next(
-        (tr for tr in tabela.find_all("tr") if tr.find("th", recursive=False)), None
-    )
-
-
-def cabecalho(tabela: Tag) -> list[str]:
-    """Rótulos das colunas (``thead`` ou 1ª linha com ``th``; ``colspan`` expandido)."""
-    tr = linha_cabecalho(tabela)
-    cab: list[str] = []
-    for c in tr.find_all(["th", "td"], recursive=False) if tr is not None else []:
-        cab += [clean(c.get_text(" "))] * int(c.get("colspan") or 1)
-    return cab
+#: Rótulos das colunas, ``colspan`` expandido (``parsers.cabecalho_tabela``).
+cabecalho = cabecalho_tabela
 
 
 @dataclass
@@ -95,50 +73,20 @@ class Linha:
     grupo: str | None = None
 
 
-def _eh_grupo(tr: Tag, td: Tag) -> bool:
-    """Linha de agrupamento (``td.subFormulario`` ou texto em negrito), não mensagem."""
-    if "vazio" in (tr.get("class") or []):
-        return False
-    return (
-        "subFormulario" in (td.get("class") or [])
-        or "bold" in (td.get("style") or "")
-        or td.find(["b", "strong"]) is not None
-    )
-
-
 def linhas_listagem(
     soup: BeautifulSoup | Tag, filtrar: re.Pattern[str] = ROTULO_PESSOAL
 ) -> tuple[list[Linha], list[str]]:
     """Linhas de todas as ``table.listagem`` (exceto tabelas aninhadas) e as mensagens de
-    linhas vazias (``tr.vazio`` ou célula única com ``colspan``, como "Nenhum item...")."""
+    linhas vazias (``tr.vazio`` ou célula única com ``colspan``, como "Nenhum item..."):
+    ``parsers.ler_tabela`` com agrupamentos e textos anonimizados."""
     linhas: list[Linha] = []
     msgs: list[str] = []
     for tabela in soup.select("table.listagem"):
         if tabela.find_parent("table", class_="listagem") is not None:
             continue
-        cab = cabecalho(tabela)
-        tr_cab = linha_cabecalho(tabela)
-        grupo: str | None = None
-        for tr in tabela.find_all("tr"):
-            if tr.find_parent("table") is not tabela or tr.find_parent("thead") is not None:
-                continue
-            tds = tr.find_all("td", recursive=False)
-            if not tds or tr is tr_cab:
-                continue
-            if len(tds) == 1 and (len(cab) > 1 or "vazio" in (tr.get("class") or [])):
-                t = clean(tds[0].get_text(" "))
-                if _eh_grupo(tr, tds[0]):
-                    grupo = t or grupo
-                elif t and t not in msgs:
-                    msgs.append(anonimizar(t))
-                continue
-            celulas = [clean(td.get_text(" ")) for td in tds]
-            campos: dict[str, str] = {}
-            for rotulo, valor in zip(cab, celulas, strict=False):
-                if rotulo and valor and not filtrar.match(norm(rotulo)):
-                    campos.setdefault(rotulo, anonimizar(valor))
-            if campos:
-                linhas.append(Linha(campos=campos, tr=tr, grupo=grupo))
+        lidas, vazias = ler_tabela(tabela, excluir=filtrar, grupos=True, anonimizar_textos=True)
+        linhas += [Linha(campos=li.campos, tr=li.tr, grupo=li.grupo) for li in lidas]
+        msgs += [m for m in vazias if m not in msgs]
     return linhas, msgs
 
 
@@ -230,11 +178,7 @@ def texto_titulo(soup: BeautifulSoup) -> str:
 
 
 #: Ícones/links de ação que estas features nunca acionam (só consulta).
-ACAO_PROIBIDA = re.compile(
-    r"responder|enviar|cadastrar|remover|excluir|cancelar|inativar|alterar|participar|"
-    r"solicitar|editar|apagar|desativar|sair",
-    re.IGNORECASE,
-)
+ACAO_PROIBIDA = jsf.acoes_proibidas(r"responder", r"participar", r"sair")
 _VISUALIZAR = re.compile(r"visualizar|abrir|\bver\b|detalh|exibir|ler\b", re.IGNORECASE)
 _SRC_PROIBIDO = re.compile(r"email_go|delete|remov|cross|alterar|edit", re.IGNORECASE)
 

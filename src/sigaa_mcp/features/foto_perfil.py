@@ -335,21 +335,10 @@ def tamanho_legivel(n: float) -> str:
     return str(n)
 
 
-def _texto_textarea(ta: Tag) -> str:
-    """Valor de um ``<textarea>`` como o navegador envia (sem a 1ª quebra de linha)."""
-    t = ta.get_text()
-    if t.startswith("\r\n"):
-        return t[2:]
-    return t.removeprefix("\n")
-
-
 def campos_envio(form: Tag, f: FormularioFoto, confirmacao: dict[str, str]) -> dict[str, str]:
     """Campos de texto do POST "Gravar perfil": os valores atuais do perfil (reenviados sem
     alteração) + opção "arquivo", "Confirme Seus Dados" (``{name: valor}``) e o botão."""
-    data = jsf.form_fields(form)
-    for ta in form.find_all("textarea"):
-        if ta.get("name"):
-            data[ta["name"]] = _texto_textarea(ta)
+    data = jsf.form_fields(form)  # textarea sem a 1ª quebra de linha, como o navegador
     if f.radio_arquivo:
         data[f.radio_arquivo[0]] = f.radio_arquivo[1]
     data.update(confirmacao)

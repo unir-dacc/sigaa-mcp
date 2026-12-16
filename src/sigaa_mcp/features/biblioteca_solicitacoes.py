@@ -41,8 +41,10 @@ from sigaa_mcp.models import to_dict
 from sigaa_mcp.parsers import (
     clean,
     extract_messages,
+    linhas_sugestao,
     normalizar,
     resultado_operacao,
+    soup_ajax,
     soup_of,
 )
 from sigaa_mcp.uploads import ArquivoUpload, preparar_upload
@@ -125,11 +127,8 @@ def _rotulo_limpo(texto: str) -> str:
     return clean(texto).rstrip(" :*").strip()
 
 
-def _soup_ajax(texto: str) -> BeautifulSoup:
-    """Resposta A4J é XHTML; o parser HTML lê bem e não depende do XML ser válido."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
-        return soup_of(texto)
+#: Resposta A4J (XHTML) lida pelo parser HTML (``parsers.soup_ajax``).
+_soup_ajax = soup_ajax
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:
@@ -137,23 +136,15 @@ def mensagens(html: str | BeautifulSoup) -> list[str]:
     return extract_messages(html)
 
 
-_A4J_RE = re.compile(r"A4J\.AJAX\.Submit\(\s*'(?P<form>[^']+)'")
-_A4J_PARAM_RE = re.compile(r"'([^']+)'\s*:\s*(?:'([^']*)'|(-?\d+))")
-
-
-def a4j_parametros(onclick: str) -> tuple[dict[str, str], str]:
-    """``parameters`` e ``containerId`` de um ``A4J.AJAX.Submit(...)`` (RichFaces 3.3)."""
-    params_m = re.search(r"'parameters'\s*:\s*\{(.*?)\}", onclick or "", re.DOTALL)
-    container_m = re.search(r"'containerId'\s*:\s*'([^']+)'", onclick or "")
-    params = {k: v or n for k, v, n in _A4J_PARAM_RE.findall(params_m[1])} if params_m else {}
-    return params, (container_m.group(1) if container_m else "_viewRoot")
+#: ``parameters`` e ``containerId`` de um ``A4J.AJAX.Submit(...)`` (``jsf.a4j_parametros``).
+a4j_parametros = jsf.a4j_parametros
 
 
 def a4j_submissao(
     base: dict[str, str], url: str, onclick: str, extra: dict[str, str] | None = None
 ) -> jsf.FormSubmission:
-    """POST AJAX de um ``A4J.AJAX.Submit``: campos do formulário + ``parameters`` +
-    ``AJAXREQUEST``. (Mesmo padrão de ``caixa_postal.a4j_submission``; candidato ao núcleo.)"""
+    """POST AJAX de um ``A4J.AJAX.Submit`` sobre campos já lidos (``base``): ``parameters``
+    + ``AJAXREQUEST`` + ``extra``. Com o formulário em mãos, use ``jsf.a4j_submission``."""
     params, container = a4j_parametros(onclick)
     dados = dict(base)
     dados.update(params)
@@ -657,19 +648,7 @@ def parse_form_perfil(html: str, base_url: str) -> _FormPerfil:
 
 def parse_sugestoes(xml: str) -> list[str]:
     """Sugestões do autocomplete (``tr.richfaces_suggestionEntry``; 1º ``td`` oculto)."""
-    soup = _soup_ajax(xml)
-    tabela = soup.find("table", id=re.compile(r":suggest$"))
-    if tabela is None:
-        return []
-    out: list[str] = []
-    for tr in tabela.select("tr.richfaces_suggestionEntry"):
-        tds = tr.find_all("td")
-        if not tds:
-            continue
-        valor = clean(tds[-1].get_text(" ")) or clean(tds[0].get_text(" "))
-        if valor:
-            out.append(valor)
-    return out
+    return [v for tds in linhas_sugestao(xml, r":suggest$") if (v := tds[-1] or tds[0])]
 
 
 def _campos_perfil(fp: _FormPerfil) -> dict[str, Any]:

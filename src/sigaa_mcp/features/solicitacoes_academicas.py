@@ -18,18 +18,17 @@ devolvidos.
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 from bs4 import BeautifulSoup, Tag
 
-from sigaa_mcp import jsf
+from sigaa_mcp import jsf, parsers
 from sigaa_mcp.app import SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import clean, extract_messages, ler_tabela, normalizar, soup_of
 
 
 @dataclass(frozen=True)
@@ -83,7 +82,7 @@ POR_CHAVE = {t.chave: t for t in TIPOS}
 #: Colunas com dados pessoais do próprio estudante (não devolvidas).
 _COLUNAS_PESSOAIS = re.compile(r"^(discente|aluno|nome|matricula|cpf|e-?mail)\b")
 #: Links/ícones de ação que nunca são clicados aqui (só consulta).
-_ACOES = re.compile(r"solicitar|trancar|iniciar|cancelar|remover|excluir", re.IGNORECASE)
+_ACOES = jsf.acoes_proibidas(r"iniciar")
 
 
 @dataclass
@@ -109,9 +108,8 @@ class GrupoSolicitacoes:
 # --------------------------------------------------------------------------- parsers
 
 
-def _norm(texto: str | None) -> str:
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+_norm = normalizar
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:
@@ -128,16 +126,7 @@ def mensagens(html: str | BeautifulSoup) -> list[str]:
 
 def eh_portal(html: str | BeautifulSoup) -> bool:
     """A resposta é o próprio portal (o SIGAA volta para ele quando não há dados)?"""
-    soup = soup_of(html) if isinstance(html, str) else html
-    return any(jsf.find_link(soup, t.link) is not None for t in TIPOS[:3])
-
-
-def _cabecalho(tabela: Tag) -> list[str]:
-    tr = tabela.select_one("thead tr") or tabela.find("tr")
-    cab: list[str] = []
-    for c in tr.find_all(["th", "td"], recursive=False) if tr is not None else []:
-        cab += [clean(c.get_text(" "))] * int(c.get("colspan") or 1)
-    return cab
+    return parsers.eh_portal(html, [t.link for t in TIPOS[:3]])
 
 
 def _atalhos(s: Solicitacao) -> None:
@@ -152,7 +141,8 @@ def _atalhos(s: Solicitacao) -> None:
 
 
 def parse_solicitacoes(html: str) -> tuple[list[Solicitacao], list[str]]:
-    """Linhas das ``table.listagem`` da página (cabeçalho lido dinamicamente) e mensagens.
+    """Linhas das ``table.listagem`` da página (``parsers.ler_tabela``: cabeçalho lido
+    dinamicamente) e mensagens.
 
     Linha única com ``colspan`` ("Nenhum Solicitação Cadastrada.") vira mensagem; colunas
     pessoais (Discente, Matrícula...) e de ícones ficam de fora.
@@ -163,27 +153,12 @@ def parse_solicitacoes(html: str) -> tuple[list[Solicitacao], list[str]]:
         return [], msgs
     out: list[Solicitacao] = []
     for tabela in soup.select("table.listagem"):
-        cab = _cabecalho(tabela)
-        for tr in tabela.find_all("tr"):
-            if tr.find_parent("thead") is not None or tr.find_parent("table") is not tabela:
-                continue
-            tds = tr.find_all("td", recursive=False)
-            if not tds:
-                continue
-            if len(tds) == 1:
-                t = clean(tds[0].get_text(" "))
-                if t and t not in msgs and int(tds[0].get("colspan") or 1) > 1:
-                    msgs.append(t)
-                continue
-            s = Solicitacao()
-            for rotulo, td in zip(cab, tds, strict=False):
-                valor = clean(td.get_text(" "))
-                if not rotulo or not valor or _COLUNAS_PESSOAIS.match(_norm(rotulo)):
-                    continue
-                s.campos.setdefault(rotulo, valor)
-            if s.campos:
-                _atalhos(s)
-                out.append(s)
+        linhas, vazias = ler_tabela(tabela, excluir=_COLUNAS_PESSOAIS)
+        msgs += [m for m in vazias if m not in msgs]
+        for linha in linhas:
+            s = Solicitacao(campos=dict(linha.campos))
+            _atalhos(s)
+            out.append(s)
     return out, msgs
 
 
@@ -192,17 +167,8 @@ def parse_solicitacoes(html: str) -> tuple[list[Solicitacao], list[str]]:
 
 def link_na_secao(html: str, secao: str, texto: str) -> Tag | None:
     """Link ``jsfcljs`` ``texto`` dentro do submenu ``secao`` do menu do portal (há textos
-    repetidos, como "Visualizar Solicitações Enviadas")."""
-    soup = soup_of(html)
-    alvo_secao, alvo = _norm(secao), _norm(texto)
-    for li in soup.find_all("li"):
-        rotulo = li.find(["span", "a"], recursive=False)
-        if rotulo is None or _norm(rotulo.get_text(" ")) != alvo_secao:
-            continue
-        for a in li.find_all("a"):
-            if _norm(a.get_text(" ")) == alvo and "jsfcljs" in (a.get("onclick") or ""):
-                return a
-    return None
+    repetidos, como "Visualizar Solicitações Enviadas"): ``jsf.link_na_secao``."""
+    return jsf.link_na_secao(html, secao, texto, somente_jsf=True)
 
 
 async def _abrir(nav: Navegador, portal: httpx.Response, tipo: TipoSolicitacao) -> httpx.Response:

@@ -20,21 +20,28 @@ projetos ou cargos (que trazem nomes e matrículas de estudantes).
 from __future__ import annotations
 
 import re
-import unicodedata
 import warnings
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
 import httpx
-from bs4 import BeautifulSoup, Tag, XMLParsedAsHTMLWarning
+from bs4 import Tag, XMLParsedAsHTMLWarning
 
 from sigaa_mcp import jsf
 from sigaa_mcp.app import SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.features import _consultas_portal as cp
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, data_iso, hoje_sigaa, soup_of
+from sigaa_mcp.parsers import (
+    clean,
+    data_iso,
+    hoje_sigaa,
+    linhas_sugestao,
+    normalizar,
+    soup_ajax,
+    soup_of,
+)
 
 SECAO_PRODUCOES = "Produções Intelectuais"
 LINK_DEFESAS = "Consultar Defesas de Pós-graduação"
@@ -133,18 +140,13 @@ def _horas(texto: str | None) -> int | None:
     return int(float(m.group(0).replace(",", "."))) if m else None
 
 
-def _soup_ajax(texto: str) -> BeautifulSoup:
-    """Resposta A4J é XHTML; o parser HTML lê bem."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
-        return soup_of(texto)
+#: Resposta A4J (XHTML) lida pelo parser HTML (``parsers.soup_ajax``).
+_soup_ajax = soup_ajax
 
 
 def texto_consulta(texto: str) -> str:
     """Consulta do autocomplete: sem acento, minúsculas e espaços simples (preserva %)."""
-    sem = unicodedata.normalize("NFKD", texto)
-    sem = "".join(c for c in sem if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", sem).strip().casefold()
+    return normalizar(texto)
 
 
 # --------------------------------------------------------------------------- defesas
@@ -442,15 +444,11 @@ def parse_form_ch(pagina: httpx.Response) -> _FormCH:
 def parse_sugestoes_docente(xml: str) -> list[str]:
     """Nomes sugeridos (``tr.richfaces_suggestionEntry``: nome oculto, SIAPE, nome). O
     SIAPE não é devolvido."""
-    tabela = _soup_ajax(xml).find("table", id=re.compile(r"suggest$"))
-    if tabela is None:
-        return []
-    nomes = []
-    for tr in tabela.select("tr.richfaces_suggestionEntry"):
-        tds = tr.find_all("td")
-        if tds and (nome := cp.valor(tds[0].get_text(" ")) or cp.valor(tds[-1].get_text(" "))):
-            nomes.append(nome)
-    return nomes
+    return [
+        nome
+        for tds in linhas_sugestao(xml, r"suggest$")
+        if (nome := cp.valor(tds[0]) or cp.valor(tds[-1]))
+    ]
 
 
 def docente_do_relatorio(html: str) -> str | None:

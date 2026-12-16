@@ -800,11 +800,8 @@ class RespostasNaoCasam(SigaaError):
 
 
 def _botao_por_valor(form: Tag, padrao: str) -> tuple[str, str] | None:
-    rx = re.compile(padrao, re.IGNORECASE)
-    for b in form.find_all("input", attrs={"type": re.compile("submit", re.IGNORECASE)}):
-        if b.get("name") and rx.search(clean(b.get("value"))):
-            return b["name"], b.get("value", "")
-    return None
+    b = jsf.botao_por_valor(form, padrao)
+    return (b["name"], b.get("value", "")) if b is not None else None
 
 
 def parse_intro_questionario(html: str) -> IntroQuestionario:

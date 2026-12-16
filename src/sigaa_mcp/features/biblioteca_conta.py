@@ -13,14 +13,13 @@ from __future__ import annotations
 
 import hashlib
 import re
-import warnings
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 from urllib.parse import urljoin
 
 import httpx
-from bs4 import BeautifulSoup, Tag, XMLParsedAsHTMLWarning
+from bs4 import BeautifulSoup, Tag
 
 from sigaa_mcp import jsf
 from sigaa_mcp.app import ESCRITA, SOMENTE_LEITURA, acao_escrita, cached, ferramenta, get_client
@@ -39,7 +38,8 @@ from sigaa_mcp.parsers import (
     extract_messages,
     hoje_sigaa,
     mensagens_por_tipo,
-    soup_of,
+    soup_ajax,
+    valor_ou_none,
 )
 
 #: Mensagens do SIGAA (núcleo: ``ul.erros/info``, "Ops!" do portal beta, sem avisos globais).
@@ -72,11 +72,8 @@ _PERIODO_AGEND_RE = re.compile(
 )
 
 
-def _sopa(html: str) -> BeautifulSoup:
-    """``soup_of`` sem o aviso do bs4 nas respostas AJAX (XHTML servido como text/xml)."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
-        return soup_of(html)
+#: ``soup_of`` sem o aviso do bs4 nas respostas AJAX (``parsers.soup_ajax``).
+_sopa = soup_ajax
 
 
 def _norm(s: str | None) -> str:
@@ -88,9 +85,8 @@ def _int(s: str | None) -> int | None:
     return int(m.group()) if m else None
 
 
-def _vazio(s: str | None) -> str | None:
-    s = clean(s)
-    return None if s in {"", "-", "--"} else s
+#: Texto limpo; vazio, "-", "--" ou "---" viram ``None`` (``parsers.valor_ou_none``).
+_vazio = valor_ou_none
 
 
 # --------------------------------------------------------------------------- modelos
@@ -202,11 +198,7 @@ def _listagem(raiz: Tag) -> Tag | None:
 
 def _botao(form: Tag, padrao: str) -> Tag | None:
     """``input[type=submit]`` cujo valor casa com ``padrao`` (regex, sem maiúsculas)."""
-    rx = re.compile(padrao, re.IGNORECASE)
-    for inp in form.find_all("input", attrs={"type": "submit"}):
-        if inp.get("name") and rx.search(inp.get("value") or ""):
-            return inp
-    return None
+    return jsf.botao_por_valor(form, padrao)
 
 
 def _submissao(form: Tag, base_url: str, botao: Tag | None = None, **campos: str) -> Any:
@@ -231,25 +223,18 @@ def submissao_a4j(
     ``valor`` do campo, ``AJAXREQUEST`` (``containerId``) e os ``parameters`` do onchange.
     """
     onchange = campo.get("onchange") or ""
-    m = re.search(r"'parameters'\s*:\s*\{(.*?)\}", onchange)
-    if "A4J.AJAX.Submit" not in onchange or m is None:
+    sub = None
+    if re.search(r"'parameters'\s*:\s*\{", onchange):
+        novo = {**(dados or {}), campo["name"]: valor}
+        sub = jsf.a4j_submission(form, onchange, base_url, dados=novo, contar_eventos=False)
+    if sub is None:
         raise SigaaError(f"Campo '{campo.get('name')}' sem AJAX reconhecível (layout mudou?).")
-    data = jsf.form_fields(form)
-    data.update(dados or {})
-    data[campo["name"]] = valor
-    data.update(dict(re.findall(r"'([^']*)'\s*:\s*'([^']*)'", m.group(1))))
-    cont = re.search(r"'containerId'\s*:\s*'([^']*)'", onchange)
-    data["AJAXREQUEST"] = cont.group(1) if cont else "_viewRoot"
-    return jsf.FormSubmission(url=urljoin(base_url, form.get("action") or base_url), data=data)
+    return sub
 
 
 def _viewstate(html: str) -> str | None:
     """ViewState devolvido numa resposta AJAX (``span#ajax-view-state``) ou página."""
-    soup = _sopa(html)
-    inp = soup.select_one("#ajax-view-state input") or soup.find(
-        "input", attrs={"name": "javax.faces.ViewState"}
-    )
-    return inp.get("value") if inp is not None else None
+    return jsf.viewstate(_sopa(html))
 
 
 def interpretar_resultado(html: str, sucesso: str) -> dict[str, Any]:

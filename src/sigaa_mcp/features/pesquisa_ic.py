@@ -21,7 +21,6 @@ A identificação do próprio estudante (coluna "Discente", matrícula) não é 
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -41,7 +40,7 @@ from sigaa_mcp.downloads import (
     salvar_sem_sobrescrever,
 )
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, hoje_sigaa, soup_of
+from sigaa_mcp.parsers import clean, extract_messages, hoje_sigaa, normalizar, soup_of
 
 URL_MEUS_PLANOS = "/sigaa/pesquisa/planoTrabalho/wizard.do?dispatch=listarPorDiscente"
 URL_CONSULTAR_PROJETOS = (
@@ -176,10 +175,8 @@ class ArquivoBaixado:
 _SIM_NAO = {"sim": True, "não": False, "nao": False}
 
 
-def norm(texto: str | None) -> str:
-    """Texto sem acentos, espaços normalizados e em minúsculas (para comparar rótulos)."""
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+norm = normalizar
 
 
 def _soup(html: str | BeautifulSoup) -> BeautifulSoup:
@@ -195,19 +192,9 @@ def mensagens(html: str | BeautifulSoup) -> list[str]:
 def link_menu(soup: BeautifulSoup | Tag, secao: str, texto: str) -> Tag | None:
     """Link ``jsfcljs`` do menu do portal pelo texto **e** pela seção (o item ``li`` acima
     dele). Necessário porque o mesmo texto aparece em seções diferentes. ``texto`` casa
-    pelo início (sem acentos), para tolerar grafias como "Declaracões"."""
-    alvo_secao, alvo = norm(secao), norm(texto)
-    for a in soup.find_all("a"):
-        if "jsfcljs" not in (a.get("onclick") or "") or not norm(a.get_text(" ")).startswith(alvo):
-            continue
-        for li in a.find_parents("li"):
-            cab = li.find(["a", "span"], recursive=False)
-            if cab is None or cab is a:
-                continue
-            if norm(cab.get_text(" ")) == alvo_secao:
-                return a
-            break
-    return None
+    pelo início (sem acentos), para tolerar grafias como "Declaracões" (``jsf.link_na_secao``
+    com ``exact=False``)."""
+    return jsf.link_na_secao(soup, secao, texto, exact=False, somente_jsf=True)
 
 
 async def abrir_menu(nav: Navegador, secao: str, texto: str) -> httpx.Response:

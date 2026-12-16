@@ -309,3 +309,170 @@ def test_turmas_anteriores_e_escolha():
     with pytest.raises(SigaaError, match="ambígua") as e:
         parsers.escolher_turma_anterior(linhas, "TST00010")
     assert not isinstance(e.value, TurmaNaoEncontrada)
+
+
+# --------------------------------------------------------------------------- respostas AJAX
+
+
+def test_soup_ajax_sem_aviso_e_linhas_sugestao(recwarn):
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml">'
+        '<body><table id="form:suggestion:suggest">'
+        '<tr class="richfaces_suggestionEntry"><td style="display:none">FULANO DE TAL (fulano)'
+        "</td><td> Fulano  de Tal </td></tr>"
+        '<tr class="richfaces_suggestionEntry"></tr>'
+        '<tr class="outra"><td>ignorada</td></tr>'
+        "</table></body></html>"
+    )
+    assert parsers.linhas_sugestao(xml) == [["FULANO DE TAL (fulano)", "Fulano de Tal"]]
+    assert parsers.linhas_sugestao(xml, r"suggestion:suggest$") == parsers.linhas_sugestao(
+        parsers.soup_ajax(xml)
+    )
+    assert parsers.linhas_sugestao(xml, r"^outra$") == []
+    assert not [w for w in recwarn if "XMLParsedAsHTML" in type(w.message).__name__]
+
+
+# --------------------------------------------------------------------------- portal x interna
+
+
+def test_breadcrumb_e_eh_portal():
+    assert parsers.eh_portal(fx.PORTAL) and parsers.eh_portal(fx.PORTAL_OPS)
+    assert parsers.breadcrumb(fx.PORTAL) is None
+    interna = (
+        '<h2 class="title"><a href="/sigaa/portais/discente/discente.jsf">Portal do Discente</a>'
+        ' &gt; Meus Projetos</h2><form id="form" action="/sigaa/portais/discente/discente.jsf">'
+        "</form>"
+    )
+    assert parsers.breadcrumb(interna).name == "h2"
+    assert not parsers.eh_portal(interna)  # breadcrumb vence o form#form do portal
+    assert parsers.breadcrumb("<h2>Portal Discente &gt; X</h2>") is not None
+    assert parsers.eh_portal('<div id="main-menu"></div>')
+    menu = (
+        "<a href=\"#\" onclick=\"jsfcljs(document.getElementById('f'),{'a':'a'},'')\">"
+        "Consultar Adesões</a>"
+    )
+    assert parsers.eh_portal(menu, ["consultar adesoes"])
+    assert not parsers.eh_portal(menu)  # sem marcas, um link só não basta
+    assert not parsers.eh_portal('<a href="/x">Consultar Adesões</a>', ["Consultar Adesões"])
+    assert not parsers.eh_portal("<p>Lista vazia</p>")
+
+
+# --------------------------------------------------------------------------- tabelas
+
+LISTAGEM = """
+<table class="listagem"><caption>Solicitações</caption>
+ <thead>
+  <tr><th colspan="3">Agrupamento superior</th></tr>
+  <tr><th>Código</th><th>Nome do Discente</th><th colspan="2">Situação*</th><th></th></tr>
+ </thead>
+ <tbody>
+  <tr><td colspan="5" class="subFormulario">2026.1</td></tr>
+  <tr><td>A1</td><td>FULANO DE TAL</td><td>Deferida</td><td>-</td>
+      <td><a href="#" title="Visualizar"><img/></a><table><tr><td>aninhada</td></tr></table></td></tr>
+  <tr><td>A2</td><td>CICLANO</td><td>--</td><td></td><td></td></tr>
+  <tr><td><b>2026.2</b></td></tr>
+  <tr><td>A3</td><td>BELTRANO</td><td>Em análise (fulano@gmail.com)</td><td>x</td><td></td></tr>
+  <tr><th>Projeto</th><th>Matrícula</th></tr>
+  <tr><td>P1</td><td>2023001234</td></tr>
+  <tr class="vazio"><td>Nenhum item foi encontrado. Matrícula: 2023001234</td></tr>
+  <tr><td colspan="5">Nenhum item foi encontrado. Matrícula: 2023001234</td></tr>
+ </tbody>
+ <tfoot><tr><td colspan="5">3 registro(s)</td></tr></tfoot>
+</table>
+"""
+
+
+def test_cabecalho_e_linhas_proprias():
+    tabela = parsers.soup_of(LISTAGEM).find("table")
+    assert parsers.cabecalho_tabela(tabela) == [
+        "Código",
+        "Nome do Discente",
+        "Situação",
+        "Situação",
+        "",
+    ]
+    linhas = parsers.linhas_proprias(tabela)
+    assert len(linhas) == 9  # sem thead, tfoot e a linha da tabela aninhada
+    sem_thead = parsers.soup_of("<table><tr><td>x</td></tr><tr><th>A</th><th>B</th></tr></table>")
+    assert parsers.cabecalho_tabela(sem_thead.find("table")) == ["A", "B"]
+    assert parsers.cabecalho_tabela(parsers.soup_of("<table></table>").find("table")) == []
+
+
+def test_ler_tabela():
+    tabela = parsers.soup_of(LISTAGEM).find("table")
+    linhas, msgs = parsers.ler_tabela(tabela)
+    # "Nome do Discente" é pessoal; "-"/"--"/"" ficam de fora; colspan repete o rótulo
+    assert [li.campos for li in linhas] == [
+        {"Código": "A1", "Situação": "Deferida"},
+        {"Código": "A2"},
+        {"Código": "A3", "Situação": "Em análise (fulano@gmail.com)"},
+        {"Projeto": "P1"},  # cabeçalho novo no meio da tabela; "Matrícula" é pessoal
+    ]
+    assert linhas[0].celulas[-1].find("a")["title"] == "Visualizar" and linhas[0].grupo is None
+    assert msgs == ["2026.1", "2026.2", "Nenhum item foi encontrado. Matrícula: 2023001234"]
+
+    linhas, msgs = parsers.ler_tabela(tabela, grupos=True, anonimizar_textos=True, excluir=None)
+    assert [(li.campos.get("Código"), li.grupo) for li in linhas] == [
+        ("A1", "2026.1"),
+        ("A2", "2026.1"),
+        ("A3", "2026.2"),
+        (None, "2026.2"),
+    ]
+    assert linhas[0].campos["Nome do Discente"] == "FULANO DE TAL"  # excluir=None
+    assert linhas[2].campos["Situação"] == "Em análise ([e-mail omitido])"
+    assert msgs == ["Nenhum item foi encontrado."]  # matrícula anonimizada
+
+
+def test_ler_tabela_uma_coluna_e_vazia():
+    html = (
+        "<table class='listagem'><thead><tr><th>Arquivo</th></tr></thead>"
+        "<tr><td>plano.pdf</td></tr></table>"
+        "<table class='listagem'><tr><th>A</th><th>B</th></tr>"
+        "<tr><td>Sem registros</td></tr></table>"
+    )
+    um, outro = parsers.soup_of(html).find_all("table")
+    assert [li.campos for li in parsers.ler_tabela(um)[0]] == [{"Arquivo": "plano.pdf"}]
+    assert parsers.ler_tabela(outro) == ([], ["Sem registros"])
+
+
+def test_colunas_pessoais_e_anonimizar():
+    for r in (
+        "Nome",
+        "Nome do Discente",
+        "Matrícula",
+        "CPF",
+        "E-mail",
+        "Telefone",
+        "Interessado",
+        "Manifestante",
+        "Criada por",
+        "Discente",
+        "SIAPE",
+    ):
+        assert parsers.COLUNAS_PESSOAIS.match(parsers.normalizar(r)), r
+    for r in ("Nome do Projeto", "Código", "Situação", "Título"):
+        assert not parsers.COLUNAS_PESSOAIS.match(parsers.normalizar(r)), r
+    texto = (
+        "Ops! Matrícula: 2023001234. CPF 123.456.789-09, fone (69) 99999-1234, "
+        "a@gmail.com e secretaria@unir.br"
+    )
+    assert parsers.anonimizar(texto) == (
+        "Ops! CPF [CPF omitido], fone [telefone omitido], [e-mail omitido] e secretaria@unir.br"
+    )
+
+
+def test_indice_coluna():
+    cab = ["#", "Componente Curricular", "Situação", "Situação Anterior", "Status"]
+    assert parsers.indice_coluna(cab, "situa") == 2
+    assert parsers.indice_coluna(cab, "status", "situacao") == 4  # prioridade dos prefixos
+    assert parsers.indice_coluna(cab, "#") == 0
+    assert parsers.indice_coluna(cab, "docente") is None
+    assert parsers.indice_coluna(cab, "docente", padrao=1) == 1
+
+
+@pytest.mark.parametrize(
+    ("entrada", "saida"),
+    [(None, None), ("", None), ("  -  ", None), ("--", None), ("---", None), (" a\n b ", "a b")],
+)
+def test_valor_ou_none(entrada, saida):
+    assert parsers.valor_ou_none(entrada) == saida

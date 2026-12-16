@@ -23,13 +23,11 @@ Mapeamento em ``docs/features/grupo_perfil_turma.md``. Ambas são ações de ESC
 from __future__ import annotations
 
 import re
-import warnings
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urljoin
 
 import httpx
-from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
 
 from sigaa_mcp import jsf
 from sigaa_mcp.app import (
@@ -50,6 +48,7 @@ from sigaa_mcp.parsers import (
     extract_messages,
     mensagens_por_tipo,
     resultado_operacao,
+    soup_ajax,
     soup_of,
 )
 
@@ -61,10 +60,8 @@ def _norm(s: str | None) -> str:
     return re.sub(r"\s+", " ", s or "").strip().casefold()
 
 
-def _soup_ajax(texto: str) -> BeautifulSoup:
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
-        return soup_of(texto)
+#: Resposta A4J (XHTML) lida pelo parser HTML (``parsers.soup_ajax``).
+_soup_ajax = soup_ajax
 
 
 # --------------------------------------------------------------------------- grupo

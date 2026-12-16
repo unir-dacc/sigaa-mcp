@@ -28,7 +28,6 @@ itens (``_conferir_item_leitura``).
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -42,6 +41,7 @@ from sigaa_mcp.downloads import (
     eh_anexo,
     eh_html,
     extensao_de,
+    html_autonomo,
     mime_de,
     pasta_destino,
     salvar_sem_sobrescrever,
@@ -51,8 +51,11 @@ from sigaa_mcp.parsers import (
     clean,
     clean_multiline,
     extract_messages,
+    indice_coluna,
     normalizar_periodo,
+    sem_acento,
     soup_of,
+    valor_ou_none,
 )
 
 # --------------------------------------------------------------------------- itens do menu
@@ -230,14 +233,12 @@ class ComprovanteBaixado:
 # --------------------------------------------------------------------------- helpers
 
 
-def _vazio(v: str | None) -> str | None:
-    v = clean(v)
-    return None if v in {"", "-", "--", "---"} else v
+#: Texto limpo; vazio, "-", "--" ou "---" viram ``None`` (``parsers.valor_ou_none``).
+_vazio = valor_ou_none
 
 
 def _sem_acento(texto: str) -> str:
-    sem = unicodedata.normalize("NFKD", texto)
-    return "".join(c for c in sem if not unicodedata.combining(c)).casefold()
+    return sem_acento(texto).casefold()
 
 
 #: Mensagens do SIGAA (``parsers.extract_messages``: inclui o "Ops!" do portal beta, que vira
@@ -300,15 +301,9 @@ def _cabecalho(tabela: Tag) -> list[str]:
     return [clean(c.get_text(" ")) for c in tr.find_all(["th", "td"], recursive=False)]
 
 
-def _coluna(cabecalho: list[str], *nomes: str) -> int | None:
-    """Índice da primeira coluna cujo cabeçalho começa com um dos ``nomes`` (sem acento)."""
-    cab = [_sem_acento(c) for c in cabecalho]
-    for nome in nomes:
-        alvo = _sem_acento(nome)
-        for i, c in enumerate(cab):
-            if c.startswith(alvo):
-                return i
-    return None
+#: Índice da 1ª coluna que começa com um dos prefixos, em ordem de prioridade
+#: (``parsers.indice_coluna``).
+_coluna = indice_coluna
 
 
 def _celula(tds: list[Tag], i: int | None) -> Tag | None:
@@ -888,16 +883,8 @@ async def resultado_processamento(client: SigaaClient) -> ResultadoProcessamento
     return montar_resultado(comp.text, relatorios)
 
 
-def _html_autonomo(html: bytes, base: str, charset: str | None) -> bytes:
-    """HTML salvo que abre fora do SIGAA: ``<meta charset>`` e ``<base href>``."""
-    tags = b""
-    if charset and not re.search(rb"<meta[^>]+charset", html, re.IGNORECASE):
-        tags += f'<meta charset="{charset}">'.encode("ascii")
-    if not re.search(rb"<base\b", html, re.IGNORECASE):
-        tags += f'<base href="{base}">'.encode("ascii")
-    if m := re.search(rb"<head\b[^>]*>", html, re.IGNORECASE):
-        return html[: m.end()] + tags + html[m.end() :]
-    return tags + html
+#: HTML salvo que abre fora do SIGAA (``downloads.html_autonomo``).
+_html_autonomo = html_autonomo
 
 
 async def baixar_comprovante(

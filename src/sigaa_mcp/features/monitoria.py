@@ -23,7 +23,6 @@ Os helpers genéricos daqui (``mensagens``, ``eh_portal``, ``link_no_menu``, ``a
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -38,6 +37,7 @@ from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.downloads import (
     eh_html,
     extensao_de,
+    html_autonomo,
     mime_de,
     pasta_destino,
     salvar_sem_sobrescrever,
@@ -45,20 +45,21 @@ from sigaa_mcp.downloads import (
 )
 from sigaa_mcp.features.documentos import (
     Autenticacao,
-    _html_autonomo,
     _resolver_documento,
     parse_autenticacao,
 )
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import breadcrumb as parsers_breadcrumb
+from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of, valor_ou_none
+from sigaa_mcp.parsers import eh_portal as parsers_eh_portal
+from sigaa_mcp.parsers import ler_tabela as parsers_ler_tabela
 
 # --------------------------------------------------------------------------- utilitários
 
 #: Ações que este módulo (e ``estagio``) nunca clica: escrita ou fora do escopo.
-ACOES_PROIBIDAS = re.compile(
-    r"inscrever|inscri[çc][ãa]o|aceitar|recusar|banc[áa]ri|cadastrar|alterar|enviar|remover|"
-    r"excluir|cancelar|assinar|frequ[êe]ncia|desligamento|pr[ée]-?cadastro|renovar|rescindir",
-    re.IGNORECASE,
+#: ``jsf.ACOES_PROIBIDAS`` + dados bancários, frequência, desligamento e pré-cadastro.
+ACOES_PROIBIDAS = jsf.acoes_proibidas(
+    r"banc[áa]ri", r"frequ[êe]ncia", r"desligamento", r"pr[ée]-?cadastro"
 )
 #: Avisos do sistema que aparecem em toda página (mesmo critério de ``parsers``).
 _GLOBAL_RE = re.compile(r"ser[áa] reiniciado|manuten[çc][ãa]o programada", re.IGNORECASE)
@@ -69,39 +70,22 @@ _PESSOAIS_RE = re.compile(
 )
 
 
-def norm(texto: str | None) -> str:
-    """Minúsculas, sem acentos e com espaços simples (para comparar rótulos)."""
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+norm = normalizar
 
 
-def valor(texto: str | None) -> str | None:
-    """Texto limpo; vazio, "-" ou "--" viram ``None``."""
-    t = clean(texto)
-    return None if t in {"", "-", "--", "---"} else t
+#: Texto limpo; vazio, "-", "--" ou "---" viram ``None`` (``parsers.valor_ou_none``).
+valor = valor_ou_none
 
 
 def _soup(html: str | BeautifulSoup) -> BeautifulSoup:
     return soup_of(html) if isinstance(html, str) else html
 
 
-def breadcrumb(html: str | BeautifulSoup) -> Tag | None:
-    """``<h2>Portal do Discente > ...</h2>`` das páginas internas (o portal não tem). Algumas
-    instalações escrevem "Portal Discente"."""
-    for h2 in _soup(html).find_all("h2"):
-        if re.search(r"portal (do )?discente", norm(h2.get_text(" "))):
-            return h2
-    return None
-
-
-def eh_portal(html: str | BeautifulSoup) -> bool:
-    """A resposta é o próprio portal do discente? (Sem dados, o SIGAA volta para ele com
-    "Ops! ...".)"""
-    soup = _soup(html)
-    if breadcrumb(soup) is not None:
-        return False
-    form = soup.find("form", id="form")
-    return form is not None and "portais/discente" in (form.get("action") or "")
+#: ``<h2>Portal do Discente > ...</h2>`` das páginas internas (``parsers.breadcrumb``).
+breadcrumb = parsers_breadcrumb
+#: A resposta é o próprio portal do discente? (``parsers.eh_portal``.)
+eh_portal = parsers_eh_portal
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:
@@ -123,31 +107,9 @@ def link_no_menu(html: str | BeautifulSoup, caminho: tuple[str, ...]) -> Tag | N
     ``("Monitoria", "Meus Certificados", "Certificados de Projetos")``.
 
     Desambigua textos repetidos em seções diferentes ("Consultar Projetos" de Pesquisa e de
-    Monitoria). Aceita links ``jsfcljs`` e links GET (``href`` real).
+    Monitoria). Aceita links ``jsfcljs`` e links GET (``href`` real): ``jsf.link_na_secao``.
     """
-    soup = _soup(html)
-    *secoes, texto = caminho
-    alvo = norm(texto)
-
-    def raizes(raiz: Tag, resto: list[str]) -> list[Tag]:
-        if not resto:
-            return [raiz]
-        out: list[Tag] = []
-        rotulo_alvo = norm(resto[0])
-        for li in raiz.find_all("li"):
-            rotulo = li.find(["span", "a"], recursive=False)
-            if rotulo is not None and norm(rotulo.get_text(" ")) == rotulo_alvo:
-                out += raizes(li, resto[1:])
-        return out
-
-    for raiz in raizes(soup, list(secoes)):
-        for a in raiz.find_all("a"):
-            if norm(a.get_text(" ")) != alvo:
-                continue
-            href = a.get("href") or ""
-            if "jsfcljs" in (a.get("onclick") or "") or href not in {"", "#"}:
-                return a
-    return None
+    return jsf.link_na_secao(html, caminho[:-1], caminho[-1])
 
 
 async def abrir_menu(
@@ -259,24 +221,10 @@ def campos_da_linha(cab: list[str], tr: Tag) -> dict[str, str]:
 
 def ler_tabela(tabela: Tag) -> tuple[list[tuple[Tag, dict[str, str]]], list[str]]:
     """Linhas de dados (``tr``, campos) de uma ``table.listagem`` e as mensagens de linha
-    única ("Usuário atual não possui certificados pendentes de impressão.")."""
-    cab: list[str] = []
-    linhas: list[tuple[Tag, dict[str, str]]] = []
-    msgs: list[str] = []
-    for tr in linhas_da_tabela(tabela):
-        cels = celulas(tr)
-        if not cels:
-            continue
-        if eh_linha_cabecalho(tr):
-            cab = cabecalho(cels)
-            continue
-        if len(cels) == 1:
-            if (t := valor(cels[0].get_text(" "))) and t not in msgs:
-                msgs.append(t)
-            continue
-        if campos := campos_da_linha(cab, tr):
-            linhas.append((tr, campos))
-    return linhas, msgs
+    única ("Usuário atual não possui certificados pendentes de impressão.")
+    (``parsers.ler_tabela``)."""
+    linhas, msgs = parsers_ler_tabela(tabela, excluir=_PESSOAIS_RE)
+    return [(linha.tr, linha.campos) for linha in linhas], msgs
 
 
 def tabela_com(soup: BeautifulSoup, padrao: str) -> Tag | None:
@@ -881,7 +829,7 @@ async def baixar_certificado(
     if mime == "text/html":
         autenticacao = parse_autenticacao(r.text)
         url = httpx.URL(str(r.url))
-        conteudo = _html_autonomo(conteudo, f"{url.scheme}://{url.host}/", r.charset_encoding)
+        conteudo = html_autonomo(conteudo, f"{url.scheme}://{url.host}/", r.charset_encoding)
     base = sanitizar_nome((doc.projeto or doc.origem)[:60], doc.origem)
     nome = f"{doc.documento}_monitoria_{base}_{date.today():%Y-%m-%d}{ext}"
     caminho = salvar_sem_sobrescrever(pasta_destino(pasta, "monitoria"), nome, conteudo)

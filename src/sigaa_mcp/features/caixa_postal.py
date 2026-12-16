@@ -51,8 +51,17 @@ from sigaa_mcp.app import (
 )
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.jsf import FormSubmission, find_form, form_fields, parse_jsfcljs
+from sigaa_mcp.jsf import a4j_submission as jsf_a4j_submission
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, parse_turmas_portal, soup_of
+from sigaa_mcp.parsers import (
+    clean,
+    extract_messages,
+    linhas_sugestao,
+    normalizar,
+    parse_turmas_portal,
+    soup_ajax,
+    soup_of,
+)
 
 URL_CAIXA = "/sigaa/abrirCaixaPostal.jsf"
 #: Máximo de mensagens devolvidas por ``listar_mensagens``.
@@ -613,26 +622,16 @@ def _guardar(d: Destinatario) -> None:
     _REFS[d.ref] = d
 
 
-def _soup_ajax(texto: str) -> BeautifulSoup:
-    """Resposta A4J é XHTML; o parser HTML lê bem e não depende do XML ser válido."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
-        return soup_of(texto)
+#: Resposta A4J (XHTML) lida pelo parser HTML (``parsers.soup_ajax``).
+_soup_ajax = soup_ajax
 
 
 def parse_sugestoes(xml: str) -> list[Destinatario]:
     """Linhas ``tr.richfaces_suggestionEntry`` da tabela ``form:suggestion:suggest``."""
-    soup = _soup_ajax(xml)
-    tabela = soup.find("table", id=re.compile(r"suggestion:suggest$"))
-    if tabela is None:
-        return []
     vistos: set[str] = set()
     out: list[Destinatario] = []
-    for tr in tabela.select("tr.richfaces_suggestionEntry"):
-        tds = tr.find_all("td")
-        if not tds:
-            continue
-        valor = clean(tds[0].get_text(" ")) or clean(tds[-1].get_text(" "))
+    for tds in linhas_sugestao(xml, r"suggestion:suggest$"):
+        valor = tds[0] or tds[-1]
         m = _SUGESTAO_RE.match(valor)
         if not m or not m.group("login").strip():
             continue
@@ -705,28 +704,9 @@ def parse_participantes(html: str) -> list[Participante]:
     return out
 
 
-_A4J_RE = re.compile(r"A4J\.AJAX\.Submit\(\s*'(?P<form>[^']+)'")
-_A4J_PARAM_RE = re.compile(r"'([^']+)'\s*:\s*(?:'([^']*)'|(-?\d+))")
-
-
-def a4j_submission(soup: BeautifulSoup, onclick: str, base_url: str) -> FormSubmission | None:
-    """Monta o POST de um ``A4J.AJAX.Submit('form', event, {...})`` (RichFaces 3.3).
-
-    Campos do formulário + ``parameters`` do onclick + ``AJAXREQUEST`` = ``containerId``
-    (ou ``_viewRoot``). Candidato a ir para ``jsf.py`` no núcleo.
-    """
-    m = _A4J_RE.search(onclick or "")
-    if m is None:
-        return None
-    params_m = re.search(r"'parameters'\s*:\s*\{(.*?)\}", onclick, re.DOTALL)
-    container_m = re.search(r"'containerId'\s*:\s*'([^']+)'", onclick)
-    form = find_form(soup, m.group("form"))
-    dados = form_fields(form)
-    if params_m:
-        dados.update({k: v or n for k, v, n in _A4J_PARAM_RE.findall(params_m[1])})
-    dados["AJAXREQUEST"] = container_m.group(1) if container_m else "_viewRoot"
-    dados["AJAX:EVENTS_COUNT"] = "1"
-    return FormSubmission(url=urljoin(base_url, form.get("action") or base_url), data=dados)
+#: POST de um ``A4J.AJAX.Submit('form', event, {...})`` (``jsf.a4j_submission``; nome
+#: mantido porque ``grupo_perfil_turma`` o importa daqui).
+a4j_submission = jsf_a4j_submission
 
 
 def parse_modal_perfil(xml: str) -> dict[str, str | None] | None:
@@ -755,9 +735,7 @@ def _contem_todos(nome: str, consulta: str) -> bool:
 def texto_consulta(texto: str) -> str:
     """Consulta como o autocomplete do SIGAA a compara: sem acento, minúsculas e espaços
     simples. Preserva ``%`` (curinga do ``LIKE``) e o resto do que foi digitado."""
-    sem = unicodedata.normalize("NFKD", texto)
-    sem = "".join(c for c in sem if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", sem).strip().casefold()
+    return normalizar(texto)
 
 
 def _so_letras(texto: str) -> str:

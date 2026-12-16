@@ -21,21 +21,27 @@ Somente leitura: nunca clica em inscrição on-line nem em cadastrar/enviar/edit
 
 from __future__ import annotations
 
-import io
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 from bs4 import BeautifulSoup, Tag
 
-from sigaa_mcp import jsf
+from sigaa_mcp import downloads, jsf, parsers
 from sigaa_mcp.app import DOWNLOAD_LOCAL, SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.downloads import eh_html, eh_pdf, pasta_destino, salvar_sem_sobrescrever
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import (
+    cabecalho_tabela,
+    clean,
+    extract_messages,
+    ler_tabela,
+    normalizar,
+    soup_of,
+    valor_ou_none,
+)
 
 # --------------------------------------------------------------------------- modelos
 
@@ -129,11 +135,7 @@ class CertificadoBaixado:
 # --------------------------------------------------------------------------- utilitários
 
 #: Links que nunca são clicados por este módulo (inscrição, relatórios, cadastros).
-_PROIBIDO = re.compile(
-    r"inscri[çc][ãa]o\s+on-?line|inscrever|enviar|cadastrar|submeter|cancelar|remover|"
-    r"excluir|editar|alterar",
-    re.IGNORECASE,
-)
+_PROIBIDO = jsf.ACOES_PROIBIDAS
 _GLOBAL_RE = re.compile(r"ser[áa] reiniciado|manuten[çc][ãa]o programada", re.IGNORECASE)
 #: Colunas com dados pessoais do próprio estudante (nome, CPF...): nunca devolvidas.
 _COLUNA_PESSOAL = re.compile(
@@ -145,14 +147,12 @@ _CODIGO_RE = re.compile(r"^[A-Z]{2}[\dx]{3}-\d{4}$")
 MENU_CERTIFICADOS = "Certificados e Declarações"
 
 
-def _norm(texto: str | None) -> str:
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+_norm = normalizar
 
 
-def _vazio(v: str | None) -> str | None:
-    v = clean(v)
-    return None if v in {"", "-", "--"} else v
+#: Texto limpo; vazio, "-", "--" ou "---" viram ``None`` (``parsers.valor_ou_none``).
+_vazio = valor_ou_none
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:
@@ -178,54 +178,31 @@ def mensagens(html: str | BeautifulSoup) -> list[str]:
 
 def link_menu_extensao(html: str | BeautifulSoup, texto: str) -> Tag | None:
     """Link ``jsfcljs`` ``texto`` dentro da seção "Extensão" do menu do portal."""
-    soup = soup_of(html) if isinstance(html, str) else html
-    alvo = _norm(texto)
-    for li in soup.find_all("li"):
-        rotulo = li.find("a", recursive=False) or li.find("span", recursive=False)
-        if rotulo is None or _norm(rotulo.get_text(" ")) != "extensao":
-            continue
-        for a in li.find_all("a"):
-            if _norm(a.get_text(" ")) == alvo and "jsfcljs" in (a.get("onclick") or ""):
-                return a
-    return None
+    return jsf.link_na_secao(html, "Extensão", texto, somente_jsf=True)
 
 
 def eh_portal(html: str | BeautifulSoup) -> bool:
     """O SIGAA voltou para o portal (acontece quando não há dados)?"""
-    return link_menu_extensao(html, "Consultar Ações") is not None
+    return parsers.eh_portal(html) or link_menu_extensao(html, "Consultar Ações") is not None
 
 
-def _cabecalho(tabela: Tag) -> list[str]:
-    tr = tabela.select_one("thead tr")
-    if tr is None:
-        tr = next((t for t in tabela.find_all("tr") if t.find("th", recursive=False)), None)
-    cab: list[str] = []
-    for c in tr.find_all(["th", "td"], recursive=False) if tr is not None else []:
-        cab += [clean(c.get_text(" "))] * int(c.get("colspan") or 1)
-    return cab
+#: Rótulos das colunas, ``colspan`` expandido (``parsers.cabecalho_tabela``).
+_cabecalho = cabecalho_tabela
 
 
 def linhas_listagem(tabela: Tag) -> list[tuple[dict[str, str], list[Tag]]]:
-    """Linhas de uma ``table.listagem`` simples: ``({rótulo: texto}, células)``.
+    """Linhas de uma ``table.listagem`` simples: ``({rótulo: texto}, células td)``
+    (``parsers.ler_tabela``).
 
-    Colunas sem rótulo (ícones) e colunas pessoais ficam de fora do dicionário; linhas com
-    uma única célula (aviso de lista vazia) são ignoradas (``mensagens`` as lê).
+    Colunas sem rótulo (ícones), vazias e pessoais ficam de fora do dicionário; linhas com
+    uma única célula (aviso de lista vazia) não são itens (``mensagens`` as lê).
     """
-    cab = _cabecalho(tabela)
-    out: list[tuple[dict[str, str], list[Tag]]] = []
-    for tr in tabela.find_all("tr"):
-        if tr.find_parent("table") is not tabela or tr.find_parent("thead") is not None:
-            continue
-        tds = tr.find_all("td", recursive=False)
-        if len(tds) < 2:
-            continue
-        campos: dict[str, str] = {}
-        for rotulo, td in zip(cab, tds, strict=False):
-            if rotulo and not _COLUNA_PESSOAL.match(_norm(rotulo)):
-                campos.setdefault(rotulo, clean(td.get_text(" ")))
-        if any(campos.values()):  # linha vazia (só ícones) não é item
-            out.append((campos, tds))
-    return out
+    linhas, _ = ler_tabela(tabela, excluir=_COLUNA_PESSOAL)
+    return [
+        (linha.campos, tds)
+        for linha in linhas
+        if len(tds := linha.tr.find_all("td", recursive=False)) >= 2
+    ]
 
 
 def _campo(campos: dict[str, str], *prefixos: str) -> str | None:
@@ -526,14 +503,9 @@ def parse_ch_visualizar(html: str) -> int | float | None:
 
 
 def texto_pdf(conteudo: bytes) -> str:
-    """Texto do PDF (em memória), com espaços normalizados."""
-    from pypdf import PdfReader  # tardio: só quem extrai a CH paga a importação
-
-    try:
-        leitor = PdfReader(io.BytesIO(conteudo))
-        return clean(" ".join(p.extract_text() or "" for p in leitor.pages))
-    except Exception as e:  # pypdf lança vários tipos para PDFs malformados
-        raise SigaaError(f"Não foi possível ler o PDF do certificado ({type(e).__name__}).") from e
+    """Texto do PDF (em memória), com espaços normalizados (``downloads.texto_pdf``); PDF
+    ilegível -> ``SigaaError``."""
+    return downloads.texto_pdf(conteudo, erro="Não foi possível ler o PDF do certificado")
 
 
 _CH_PDF = (
@@ -585,13 +557,7 @@ def _dados_busca(form: Tag, termo: str | None, ano: int | None) -> dict[str, str
     """Campos de ``formBuscaAtividade`` como o navegador enviaria, com os filtros marcados.
 
     Sem termo nem ano, filtra pelo ano já preenchido pelo SIGAA (o atual)."""
-    data = jsf.form_fields(form)
-    for sel in form.find_all("select"):
-        nome = sel.get("name")
-        sem_opcao = sel.find("option") is None
-        multiplo_vazio = sel.has_attr("multiple") and sel.find("option", selected=True) is None
-        if nome and (sem_opcao or multiplo_vazio):
-            data.pop(nome, None)  # o navegador não envia select vazio/múltiplo sem seleção
+    data = jsf.form_fields(form)  # sem select vazio/múltiplo sem seleção, como o navegador
     p = "formBuscaAtividade:"
     termo = clean(termo)
     if termo and _CODIGO_RE.match(termo.upper()):

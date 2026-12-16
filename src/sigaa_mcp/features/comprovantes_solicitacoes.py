@@ -35,12 +35,12 @@ from sigaa_mcp.downloads import (
     eh_anexo,
     eh_html,
     extensao_de,
+    html_autonomo,
     mime_de,
     pasta_destino,
     salvar_sem_sobrescrever,
 )
 from sigaa_mcp.features._consultas_portal import cabecalho, eh_portal, linhas_tabela, link_na_secao
-from sigaa_mcp.features.documentos import _html_autonomo
 from sigaa_mcp.features.matricula import Autenticacao, parse_comprovante, separar_componente
 from sigaa_mcp.models import to_dict
 from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
@@ -267,7 +267,7 @@ async def baixar_comprovante_solicitacoes_de(
             raise SigaaError(f"O SIGAA não emitiu o comprovante ({TIPOS[tipo].descricao}): {msgs}")
         numero, periodo, autenticacao = comp.numero, comp.periodo, comp.autenticacao
         url = httpx.URL(str(r.url))
-        conteudo = _html_autonomo(conteudo, f"{url.scheme}://{url.host}/", r.charset_encoding)
+        conteudo = html_autonomo(conteudo, f"{url.scheme}://{url.host}/", r.charset_encoding)
         mime = "text/html"
     nome = (
         f"comprovante_solicitacoes_{tipo}_{periodo or f'{date.today():%Y-%m-%d}'}"

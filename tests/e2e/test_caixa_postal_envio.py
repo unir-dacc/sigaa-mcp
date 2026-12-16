@@ -16,6 +16,8 @@ import pytest_asyncio
 from sigaa_mcp.client import Navegador, SigaaClient
 from sigaa_mcp.features import caixa_postal as cp
 
+from ..escrita import sem_token
+
 pytestmark = [
     pytest.mark.e2e,
     pytest.mark.asyncio(loop_scope="module"),
@@ -60,7 +62,7 @@ async def client():
 
 
 def _sem_login(obj) -> None:
-    texto = json.dumps(obj, ensure_ascii=False)
+    texto = json.dumps(sem_token(obj), ensure_ascii=False)
     assert not re.search(r"\d{11}", texto), "possível CPF/login no retorno"
 
 

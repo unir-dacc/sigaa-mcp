@@ -22,7 +22,6 @@ questionário socioeconômico do Cadastro Único não são devolvidos.
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -31,12 +30,19 @@ from urllib.parse import urljoin
 import httpx
 from bs4 import BeautifulSoup, Tag
 
-from sigaa_mcp import jsf
+from sigaa_mcp import jsf, parsers
 from sigaa_mcp.app import DOWNLOAD_LOCAL, SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.downloads import eh_pdf, mime_de, pasta_destino, salvar_sem_sobrescrever
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import (
+    cabecalho_tabela,
+    clean,
+    extract_messages,
+    ler_tabela,
+    normalizar,
+    soup_of,
+)
 
 # --------------------------------------------------------------------------- menu
 
@@ -50,9 +56,7 @@ BOLSA_AUXILIO = "Acompanhar Solicitação de Bolsa Auxílio"
 DESBLOQUEIO_RU = "Acompanhar Solicitação de Desbloqueio do RU"
 
 #: Itens de menu/links que alteram algo no SIGAA: nunca clicados por este módulo.
-_ACOES = re.compile(
-    r"^\s*(aderir|assinar|solicita[çcr]|renovar|cadastrar|enviar|participar)", re.IGNORECASE
-)
+_ACOES = jsf.acoes_proibidas(r"^\s*solicita[çc]", r"^\s*participar")
 #: Colunas com dados pessoais do próprio estudante (não devolvidas).
 _COLUNAS_PESSOAIS = re.compile(r"^(nome do discente|discente|aluno|matricula|cpf|e-?mail)\b")
 
@@ -130,9 +134,8 @@ class DocumentoBaixado:
 # --------------------------------------------------------------------------- parsers
 
 
-def _norm(texto: str | None) -> str:
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+_norm = normalizar
 
 
 def _soup(html: str | BeautifulSoup) -> BeautifulSoup:
@@ -148,18 +151,11 @@ def mensagens(html: str | BeautifulSoup) -> list[str]:
 
 def eh_portal(html: str | BeautifulSoup) -> bool:
     """A resposta é o próprio portal (o SIGAA volta para ele quando não há dados)?"""
-    return jsf.find_link(_soup(html), CONSULTAR_ADESOES) is not None
+    return parsers.eh_portal(html, (CONSULTAR_ADESOES,))
 
 
-def _cabecalho(tabela: Tag) -> list[str]:
-    tr = tabela.select_one("thead tr")
-    if tr is None:
-        tr = next((t for t in tabela.find_all("tr") if t.find("th", recursive=False)), None)
-    cab: list[str] = []
-    for c in tr.find_all(["th", "td"], recursive=False) if tr is not None else []:
-        rotulo = clean(c.get_text(" ")).rstrip("*").strip()
-        cab += [rotulo] * int(c.get("colspan") or 1)
-    return cab
+#: Rótulos das colunas sem o "*" de obrigatório (``parsers.cabecalho_tabela``).
+_cabecalho = cabecalho_tabela
 
 
 def _linhas_dados(tabela: Tag) -> list[Tag]:
@@ -181,23 +177,10 @@ def _titulo(tabela: Tag) -> str | None:
 
 def parse_tabela(tabela: Tag) -> Tabela:
     """Linhas pelo cabeçalho (colunas sem rótulo, vazias e pessoais ficam de fora); linha
-    única com ``colspan`` ("Não foi encontrada nenhuma...") vira mensagem."""
-    cab = _cabecalho(tabela)
-    res = Tabela(titulo=_titulo(tabela))
-    for tr in _linhas_dados(tabela):
-        tds = tr.find_all("td", recursive=False)
-        if len(tds) == 1 and int(tds[0].get("colspan") or 1) > 1:
-            if (t := clean(tds[0].get_text(" "))) and t not in res.mensagens:
-                res.mensagens.append(t)
-            continue
-        linha: dict[str, str] = {}
-        for rotulo, td in zip(cab, tds, strict=False):
-            valor = clean(td.get_text(" "))
-            if rotulo and valor and not _COLUNAS_PESSOAIS.match(_norm(rotulo)):
-                linha.setdefault(rotulo, valor)
-        if linha:
-            res.linhas.append(linha)
-    return res
+    única com ``colspan`` ("Não foi encontrada nenhuma...") vira mensagem
+    (``parsers.ler_tabela``)."""
+    linhas, msgs = ler_tabela(tabela, excluir=_COLUNAS_PESSOAIS)
+    return Tabela(titulo=_titulo(tabela), linhas=[li.campos for li in linhas], mensagens=msgs)
 
 
 def parse_tabelas(html: str | BeautifulSoup) -> list[Tabela]:
