@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import Any
 
 from . import features, parsers
 from .app import SOMENTE_LEITURA as _SOMENTE_LEITURA
 from .app import cached as _cached
 from .app import chave_turma, mcp
+from .app import erro as _erro
 from .app import ferramenta as _ferramenta
 from .app import get_client as _get_client
 from .models import to_dict
@@ -30,17 +32,23 @@ async def consultar_notas(periodo: str | None = None, atualizar: bool = False) -
     """Notas de todas as disciplinas cursadas (relatório 'Consultar Minhas Notas').
 
     Args:
-        periodo: filtra por período letivo, ex.: "2026.2". Vazio = todos.
+        periodo: filtra por período letivo, ex.: "2026.2" (também aceita "2026/2" ou
+            "2026-2"). Vazio = todos.
         atualizar: ignora o cache e busca de novo no SIGAA.
     """
+    per = None
+    if periodo and periodo.strip():
+        per = parsers.normalizar_periodo(periodo)
+        if per is None or not re.fullmatch(r"\s*\d{4}\s*[./-]\s*\d\s*", periodo):
+            return _erro(f"Período inválido: '{periodo}'. Use o formato AAAA.S (ex.: 2026.2).")
 
     async def f():
         html = await _get_client().html_relatorio_notas()
         return to_dict(parsers.parse_relatorio_notas(html))
 
     dados = await _cached("notas", f, atualizar)
-    if periodo:
-        dados = [p for p in dados if p["periodo"] == periodo.strip()]
+    if per:
+        dados = [p for p in dados if parsers.normalizar_periodo(p["periodo"]) == per]
     return dados
 
 
