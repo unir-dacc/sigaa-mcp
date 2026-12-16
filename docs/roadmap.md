@@ -23,6 +23,23 @@
 - [ ] `calendario_academico`
 - [ ] Datas normalizadas (ISO 8601) e prazos calculados ("vence em 2 dias")
 
+## Ações de escrita (decididas em 15/12/2026)
+
+Todas com prévia + `confirmar=true`, testes de integração cobrindo a recusa sem confirmação, e
+execução real só com autorização explícita do usuário para aquela ação específica.
+
+- [ ] Fóruns: postar tópico e responder (turma e curso)
+- [ ] Questionários: responder (cuidado: iniciar pode consumir tentativa / iniciar cronômetro)
+- [ ] Enquetes: votar
+- [ ] Turma: alterar nome do grupo; Gerenciar Perfil (perfil na turma)
+- [ ] Avaliação Institucional: preencher
+- [ ] Atividades de Campo: inscrever-se
+- [ ] Biblioteca: cadastro nos serviços, reservas, agendamento, interesse (DSI), ficha
+      catalográfica, empréstimo entre bibliotecas, compra de livros, documento de quitação
+      (**encerra o vínculo**: prévia com aviso destacado)
+- [ ] Alterar foto do perfil
+- [ ] Avisar ausência do professor
+
 ## v0.3
 
 - [x] Transporte HTTP (Streamable HTTP) além de stdio; guia para qualquer cliente MCP

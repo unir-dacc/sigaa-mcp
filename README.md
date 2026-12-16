@@ -42,7 +42,7 @@ Todas aceitam `atualizar=true` para ignorar o cache (padrão: 5 minutos).
 
 Lista tirada do portal do discente do SIGAA da UNIR (v4.19.16, dez/2026).
 
-**Legenda:** ✅ implementado · 🟡 parcial · ⬜ ainda não implementado · ⛔ fora do escopo
+**Legenda:** ✅ implementado · 🟡 parcial · ⬜ ainda não implementado · ✍️ ação de escrita (sempre com prévia + `confirmar=true`) · ⛔ fora do escopo
 (ação de escrita sensível ou irreversível, que o MCP não deve fazer sozinho)
 
 ### Resumo
@@ -69,8 +69,15 @@ Lista tirada do portal do discente do SIGAA da UNIR (v4.19.16, dez/2026).
 - [ ] Biblioteca (empréstimos, renovação)
 - [ ] Pesquisa, extensão, monitoria, bolsas, estágio
 
-**O que o MCP não vai fazer:** matrícula, trancamento, avaliação institucional, solicitações
-oficiais, compras/créditos do RU e assinaturas de documentos.
+**Ações de escrita planejadas** (todas com prévia e `confirmar=true`): postar em fóruns, responder
+questionários, votar em enquetes, alterar nome do grupo e perfil na turma, preencher a avaliação
+institucional, inscrição em atividades de campo, serviços da biblioteca (cadastro, reservas,
+agendamento, interesses, ficha catalográfica, empréstimo entre bibliotecas, compra de livros,
+documento de quitação), alterar foto e avisar ausência do professor.
+
+**O que o MCP não vai fazer:** matrícula, trancamento, solicitações oficiais (turmas, reposição,
+diploma), inscrições em extensão/monitoria/mobilidade/estágio, bolsas e RU, relatórios de IC,
+dados pessoais e senha, ouvidoria, compra de créditos e assinaturas de documentos.
 
 ### Turma virtual
 
@@ -85,16 +92,17 @@ oficiais, compras/créditos do RU e assinaturas de documentos.
 | Arquivos: listar e baixar materiais | ✅ | `listar_materiais`, `baixar_material` |
 | Notícias (texto completo) | 🟡 | `listar_noticias`, `noticias_recentes` |
 | Fóruns: ler | ⬜ | |
-| Fóruns: postar | ⛔ | |
+| Fóruns: postar tópico e responder | ⬜ ✍️ | planejado |
 | Questionários: ver | ⬜ | |
-| Questionários: responder | ⛔ | |
-| Enquetes: votar | ⛔ | |
+| Questionários: responder | ⬜ ✍️ | planejado |
+| Enquetes: votar | ⬜ ✍️ | planejado |
 | Plano de Curso, Visualizar Programa, Referências | ⬜ | |
 | Participantes, Ver Grupo | ⬜ | |
+| Alterar nome do grupo | ⬜ ✍️ | planejado |
 | Conteúdo/Página web, Vídeos | ⬜ | |
 | Avaliações (lista completa) | ⬜ | |
 | Situação dos Discentes, Linha do Tempo | ⬜ | |
-| Gerenciar Perfil | ⛔ | |
+| Gerenciar Perfil (perfil na turma) | ⬜ ✍️ | planejado |
 
 ### Ensino
 
@@ -120,10 +128,11 @@ oficiais, compras/créditos do RU e assinaturas de documentos.
 | Solicitar Turma Específica / de Férias / de Pós-graduação | ⛔ | |
 | Trancamento Parcial e Geral | ⛔ | |
 | Reposição de Avaliação (solicitar) | ⛔ | |
-| Avaliação Institucional (preencher) | ⛔ | |
+| Avaliação Institucional (preencher) | ⬜ ✍️ | planejado |
 | Produções Acadêmicas (Termo de Autorização) | ⛔ | |
 | Solicitar Validação de Documentos para Diploma | ⛔ | |
-| Atividades de Campo | ⬜ | |
+| Atividades de Campo (buscar) | ⬜ | |
+| Atividades de Campo (inscrever-se) | ⬜ ✍️ | planejado |
 
 ### Biblioteca
 
@@ -133,9 +142,10 @@ oficiais, compras/créditos do RU e assinaturas de documentos.
 | Renovar Meus Empréstimos | ⬜ (escrita leve, com confirmação) |
 | Pesquisar Material / Artigo no Acervo | ⬜ |
 | Reservas: visualizar | ⬜ |
-| Reservas: solicitar, Agendamento de Empréstimo | ⛔ |
-| Situação / Documento de Quitação | ⬜ |
-| Cadastro, Disseminação Seletiva, Ficha Catalográfica, Empréstimo entre Bibliotecas, Compra de Livros | ⛔ |
+| Reservas: solicitar, Agendamento de Empréstimo | ⬜ ✍️ |
+| Situação na biblioteca | ⬜ |
+| Emitir Documento de Quitação (**encerra o vínculo com a biblioteca**) | ⬜ ✍️ |
+| Cadastro nos serviços, Disseminação Seletiva (interesse), Ficha Catalográfica, Empréstimo entre Bibliotecas, Compra de Livros | ⬜ ✍️ |
 | Biblioteca Digital, Repositório Institucional (links externos) | ⬜ |
 
 ### Pesquisa, Extensão, Monitoria e Ações Associadas
@@ -175,7 +185,9 @@ oficiais, compras/créditos do RU e assinaturas de documentos.
 | Acompanhar Manifestações (Ouvidoria) | ⬜ |
 | Comunidades Virtuais (consultar) | ⬜ |
 | Produções Intelectuais: Acervo dos Docentes, Defesas de Pós-graduação | ⬜ |
-| Compra de Créditos, Avisar Ausência do Professor, Ouvidoria (contato), CAENE, Psicologia, Mesário Voluntário, Comprovar Vacinação, Senha por Celular, Assinatura no SIPAC | ⛔ |
+| Avisar Ausência do Professor | ⬜ ✍️ |
+| Alterar foto do perfil | ⬜ ✍️ |
+| Compra de Créditos, Ouvidoria (contato), CAENE, Psicologia, Mesário Voluntário, Comprovar Vacinação, Senha por Celular, Assinatura no SIPAC | ⛔ |
 
 ## Instalação
 

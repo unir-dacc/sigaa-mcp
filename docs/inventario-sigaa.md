@@ -17,6 +17,14 @@ download (binário) · escrita (altera dados no SIGAA).
 `turma_virtual`, `atividades_pendentes`) · 🔄 em andamento nesta onda · 🟡 parcial ·
 ⬜ não faz · ⛔ fora do escopo (escrita sensível/irreversível).
 
+> **Decisão de escopo (15/12/2026):** passam a ser implementadas como ações de escrita com
+> prévia + `confirmar=true`: postar em fóruns (turma e curso), responder questionários, votar
+> em enquetes, alterar nome do grupo, Gerenciar Perfil, preencher Avaliação Institucional,
+> inscrição em Atividades de Campo, serviços da biblioteca (cadastro, reservas, agendamento,
+> DSI, ficha catalográfica, empréstimo entre bibliotecas, compra de livros, documento de
+> quitação), alterar foto e avisar ausência do professor. Os demais ⛔ continuam fora do escopo.
+
+
 **Prioridade**: 1 = básico, comum a todo SIGAA e a qualquer estudante · 2 = útil e frequente ·
 3 = específico · 4 = nichado.
 
