@@ -1,10 +1,12 @@
 """Fluxo completo do cliente contra um SIGAA falso (httpx.MockTransport)."""
 
+import httpx
 import pytest
 
 from sigaa_mcp import parsers
-from sigaa_mcp.client import LoginError
+from sigaa_mcp.client import LoginError, SigaaClient, SigaaError, TurmaNaoEncontrada
 
+from . import fixtures as fx
 from .fake_sigaa import FakeSigaa
 from .fake_sigaa import make_client as make
 
@@ -52,4 +54,148 @@ async def test_relogin_quando_sessao_expira():
     html = await c.html_portal()
     assert parsers.is_logged_in(html)
     assert sum(1 for p, _ in fake.posts if p.startswith("/sigaa/logar.do")) == 2
+    await c.aclose()
+
+
+# --------------------------------------------------------------------------- sessão perdida
+
+
+def test_sessao_perdida_so_le_html():
+    url = "https://sigaa.unir.br/sigaa/ava/index.jsf"
+    req = httpx.Request("POST", url)
+    login = httpx.Response(200, html=fx.LOGIN, request=req)
+    assert SigaaClient._sessao_perdida(login)
+    expirou = httpx.Response(200, html="<p>Sua sessão expirou.</p>", request=req)
+    assert SigaaClient._sessao_perdida(expirou)
+    # um PDF (ou outro binário) que por acaso contenha o texto nunca é a tela de login
+    pdf = httpx.Response(
+        200,
+        content=b"%PDF-1.4 loginForm sessao expirou",
+        headers={"content-type": "application/pdf"},
+        request=req,
+    )
+    assert not SigaaClient._sessao_perdida(pdf)
+    redirecionado = httpx.Response(
+        200,
+        content=b"%PDF",
+        headers={"content-type": "application/pdf"},
+        request=httpx.Request("GET", "https://sigaa.unir.br/sigaa/verTelaLogin.do"),
+    )
+    assert SigaaClient._sessao_perdida(redirecionado)
+
+
+async def test_navegador_get_refaz_login_se_a_sessao_caiu():
+    fake = FakeSigaa()
+    c = make(fake)
+    await c.html_portal()
+    fake.logado = False  # o servidor derrubou a sessão
+    async with c.navegar() as nav:
+        r = await nav.get("/sigaa/portais/discente/turmas.jsf")
+    assert "Todas as Turmas Virtuais" in r.text
+    assert sum(1 for p, _ in fake.posts if p.startswith("/sigaa/logar.do")) == 2
+    await c.aclose()
+
+
+async def test_navegador_get_sem_login_previo():
+    fake = FakeSigaa()
+    c = make(fake)
+    async with c.navegar() as nav:
+        r = await nav.get("/sigaa/portais/discente/turmas.jsf")
+    assert "Todas as Turmas Virtuais" in r.text
+    assert "/sigaa/portais/discente/beta/discente.jsf" not in fake.gets  # nem passou no portal
+    await c.aclose()
+
+
+async def test_clique_com_sessao_expirada_vira_sigaa_error():
+    def expira(req, dados):
+        if "formMenu:j_id_jsp_222_60" in dados:
+            return httpx.Response(200, html=fx.LOGIN)
+
+    c = make(FakeSigaa(rotas=[expira]))
+    with pytest.raises(SigaaError, match="expirou"):
+        await c.html_turma_menu("TST00001", "Frequência")
+    assert c._logado is False  # a próxima chamada refaz o login
+    await c.aclose()
+
+
+async def test_timeout_por_requisicao():
+    timeouts: list[tuple[str, float]] = []
+
+    def espia(req, dados):
+        timeouts.append((req.url.path, req.extensions["timeout"]["read"]))
+
+    c = make(FakeSigaa(rotas=[espia]))
+    async with c.navegar() as nav:
+        pagina = await nav.abrir_turma("TST00001")
+        await nav.clicar(pagina, "Frequência", timeout=99)
+        await nav.get("/sigaa/portais/discente/turmas.jsf", timeout=77)
+    assert timeouts[-2] == ("/sigaa/ava/index.jsf", 99)
+    assert timeouts[-1] == ("/sigaa/portais/discente/turmas.jsf", 77)
+    assert timeouts[0][1] == 30  # padrão do cliente nas demais
+    assert c._http.timeout.read == 30
+    await c.aclose()
+
+
+# --------------------------------------------------------------------------- abrir_turma
+
+
+async def test_abrir_turma_atual_pelo_portal():
+    fake = FakeSigaa()
+    c = make(fake)
+    async with c.navegar() as nav:
+        pagina = await nav.abrir_turma("outra disciplina")
+    assert parsers.cabecalho_turma_virtual(pagina.text)["codigo"] == "TST00002"
+    assert "/sigaa/portais/discente/turmas.jsf" not in fake.gets  # nem consultou a lista
+    await c.aclose()
+
+
+async def test_abrir_turma_antiga_pela_lista_de_turmas_anteriores():
+    fake = FakeSigaa()
+    c = make(fake)
+    async with c.navegar() as nav:
+        pagina = await nav.abrir_turma("TST00009")  # não está em "Minhas turmas"
+        freq = await nav.clicar(pagina, "Frequência")
+    assert parsers.cabecalho_turma_virtual(pagina.text)["periodo"] == "2026.1"
+    path, post = fake.posts[-2]
+    assert path == "/sigaa/portais/discente/turmas.jsf" and post["frontEndIdTurma"] == "ID09"
+    assert parsers.parse_frequencia(freq.text).resumo
+    await c.aclose()
+
+
+async def test_abrir_turma_com_periodo():
+    fake = FakeSigaa()
+    c = make(fake)
+    html = await c.html_turma("TST00010", periodo="2024.1")
+    assert parsers.cabecalho_turma_virtual(html)["periodo"] == "2024.1"
+    assert fake.posts[-1][1]["frontEndIdTurma"] == "ID10B"
+    # turma atual com o período atual continua indo pelo portal
+    n = len(fake.gets)
+    await c.html_turma("TST00001", periodo="2026.2")
+    assert "/sigaa/portais/discente/turmas.jsf" not in fake.gets[n:]
+    # turma atual com período antigo vai pela lista (e não acha)
+    with pytest.raises(TurmaNaoEncontrada, match="no período 2025.1"):
+        await c.html_turma("TST00001", periodo="2025.1")
+    with pytest.raises(SigaaError, match="Período inválido"):
+        await c.html_turma("TST00001", periodo="semestre passado")
+    await c.aclose()
+
+
+async def test_abrir_turma_inexistente_ou_ambigua():
+    c = make(FakeSigaa())
+    with pytest.raises(TurmaNaoEncontrada, match="TST00001 Disciplina Exemplo") as e:
+        await c.html_turma("NAO00000")
+    assert "listar_turmas_anteriores" in str(e.value)
+    with pytest.raises(SigaaError, match="informe o período"):
+        await c.html_turma("TST00010")  # cursada em 2026.1 e 2024.1
+    await c.aclose()
+
+
+async def test_abrir_turma_confere_cabecalho():
+    def turma_errada(req, dados):
+        if dados.get("frontEndIdTurma") == "AAAA1111":
+            return httpx.Response(200, html=fx.turma_virtual("TST00002", "Outra", "2026.2"))
+
+    c = make(FakeSigaa(rotas=[turma_errada]))
+    with pytest.raises(SigaaError, match="abriu outra turma"):
+        await c.html_turma("TST00001")
     await c.aclose()

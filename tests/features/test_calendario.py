@@ -5,6 +5,7 @@ from datetime import date
 import httpx
 import pytest
 
+from sigaa_mcp import parsers
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import calendario as cal
 from sigaa_mcp.models import to_dict
@@ -127,14 +128,14 @@ DETALHE = """
     ],
 )
 def test_data_iso(texto, esperado):
-    assert cal.data_iso(texto) == esperado
+    assert parsers.data_iso(texto) == esperado
 
 
 def test_intervalo_iso():
-    assert cal.intervalo_iso("De 05/08/2030 até 16/12/2030") == ("2030-08-05", "2030-12-16")
-    assert cal.intervalo_iso("Em 10/10/2030") == ("2030-10-10", "2030-10-10")
-    assert cal.intervalo_iso("A partir de 10/10/2030") == ("2030-10-10", None)
-    assert cal.intervalo_iso("Não Definido") == (None, None)
+    assert parsers.intervalo_iso("De 05/08/2030 até 16/12/2030") == ("2030-08-05", "2030-12-16")
+    assert parsers.intervalo_iso("Em 10/10/2030") == ("2030-10-10", "2030-10-10")
+    assert parsers.intervalo_iso("A partir de 10/10/2030") == ("2030-10-10", None)
+    assert parsers.intervalo_iso("Não Definido") == (None, None)
 
 
 @pytest.mark.parametrize(
@@ -142,7 +143,7 @@ def test_intervalo_iso():
     [("2030/2", "2030.2"), ("2030-1", "2030.1"), ("Calendário 2030.2", "2030.2"), ("x", None)],
 )
 def test_normalizar_periodo(texto, esperado):
-    assert cal.normalizar_periodo(texto) == esperado
+    assert parsers.normalizar_periodo(texto) == esperado
 
 
 def test_filtrar_futuros():
@@ -170,7 +171,7 @@ def test_parse_lista_e_escolha():
     assert escolhido.descricao == "CALENDÁRIO GERAL"  # prefere o geral ao EaD
     assert "'id':'222'" in link["onclick"]
     assert cal.escolher_calendario(itens, "1999.1") is None
-    assert cal.semestre_atual(LISTA) == "2030.2"
+    assert parsers.semestre_atual(LISTA) == "2030.2"
 
 
 def test_parse_calendario():
@@ -242,7 +243,7 @@ async def test_ferramenta_mcp(monkeypatch):
 
     c = make_client(FakeSigaa(rotas=[_rota]))
     monkeypatch.setattr(cal, "get_client", lambda: c)
-    monkeypatch.setattr(cal, "hoje_unir", lambda: date(2030, 9, 1))
+    monkeypatch.setattr(cal, "hoje_sigaa", lambda: date(2030, 9, 1))
     app.invalidar_cache("calendario:")
     tudo = await cal.calendario_academico()
     futuros = await cal.calendario_academico(apenas_futuros=True)

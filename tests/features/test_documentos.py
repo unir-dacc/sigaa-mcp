@@ -12,6 +12,7 @@ from sigaa_mcp import app
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import documentos as doc
 
+from .. import fixtures as fx
 from ..fake_sigaa import FakeSigaa, make_client
 
 PORTAL_PATH = "/sigaa/portais/discente/beta/discente.jsf"
@@ -241,14 +242,6 @@ def test_numero(texto, esperado):
     assert doc._numero(texto) == esperado
 
 
-def test_salvar_sem_sobrescrever(tmp_path: Path):
-    a = doc.salvar_sem_sobrescrever(tmp_path / "sub", "x", ".pdf", b"1")
-    b = doc.salvar_sem_sobrescrever(tmp_path / "sub", "x", ".pdf", b"2")
-    c = doc.salvar_sem_sobrescrever(tmp_path / "sub", "x", ".pdf", b"3")
-    assert [p.name for p in (a, b, c)] == ["x.pdf", "x_2.pdf", "x_3.pdf"]
-    assert a.read_bytes() == b"1" and c.read_bytes() == b"3"
-
-
 def test_html_autonomo():
     html = doc._html_autonomo(b"<html><head><title>t", "https://s/", "ISO-8859-1")
     assert html.startswith(b'<html><head><meta charset="ISO-8859-1"><base href="https://s/">')
@@ -285,7 +278,7 @@ async def test_baixar_historico_pdf_direto(tmp_path: Path):
     assert any("form:j_id_jsp_900_9" in d for _, d in fake.posts)
     # segunda emissão no mesmo dia não sobrescreve
     r2 = await doc.baixar_documento(c, "historico", "o histórico", str(tmp_path))
-    assert r2.caminho != r.caminho and Path(r2.caminho).name.endswith("_2.pdf")
+    assert r2.caminho != r.caminho and Path(r2.caminho).name.endswith(" (1).pdf")
     assert len(list(tmp_path.iterdir())) == 2
     await c.aclose()
 
@@ -348,7 +341,7 @@ def cliente_falso(monkeypatch):
 async def test_ferramentas(cliente_falso, tmp_path: Path, monkeypatch):
     r = await doc.indices_academicos()
     assert r["periodo"] == "2026.2" and r["indices"][0]["valor"] == 7.5
-    monkeypatch.setattr(doc, "DOWNLOAD_DIR", str(tmp_path))
+    monkeypatch.setattr(app, "DOWNLOAD_DIR", str(tmp_path))
     h = await doc.baixar_historico()
     assert Path(h["caminho"]).parent == tmp_path / "documentos"
     assert h["mime"] == "application/pdf"
@@ -359,7 +352,12 @@ async def test_ferramentas(cliente_falso, tmp_path: Path, monkeypatch):
 
 
 async def test_ferramenta_erro_legivel(monkeypatch, tmp_path: Path):
-    c = make_client(FakeSigaa())  # portal padrão: sem links de documentos
+    def portal_sem_links(req, dados):
+        if req.method == "GET" and req.url.path == PORTAL_PATH:
+            html = fx.PORTAL.replace("Emitir Histórico", "Outro item")
+            return httpx.Response(200, text=html)
+
+    c = make_client(FakeSigaa(rotas=[portal_sem_links]))
     monkeypatch.setattr(app, "_client", c)
     r = await doc.baixar_historico(pasta=str(tmp_path))
     assert "erro" in r and "Emitir Histórico" in r["erro"]

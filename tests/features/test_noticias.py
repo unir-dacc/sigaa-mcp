@@ -3,6 +3,7 @@
 import httpx
 import pytest
 
+from sigaa_mcp import app
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import noticias as nt
 
@@ -254,6 +255,30 @@ async def test_listar_noticias_turma():
     assert r["noticias"][2]["texto"] == "Olá, turma!\nBem-vindos."
     assert rotas.detalhes_abertos == ["102", "101", "103"]
     assert r["mensagens"] == []
+    await c.aclose()
+
+
+async def test_listar_noticias_turma_antiga_com_periodo(monkeypatch):
+    """Turma de outro semestre: abre por "Ver turmas anteriores" (POST em turmas.jsf)."""
+    rotas = Rotas(noticias={"ID10B": NOTICIAS["BBBB2222"]})
+
+    def turma_antiga(req, dados):
+        if req.url.path == "/sigaa/portais/discente/turmas.jsf" and "frontEndIdTurma" in dados:
+            rotas.turma = dados["frontEndIdTurma"]
+            return httpx.Response(200, text=TURMA)
+
+    fake = FakeSigaa(rotas=[turma_antiga, rotas])
+    c = make_client(fake)
+    monkeypatch.setattr(nt, "get_client", lambda: c)
+    app.invalidar_cache("noticias:")
+    r = await nt.listar_noticias("TST00010", periodo="2024.1")
+    assert [n["titulo"] for n in r["noticias"]] == ["Material novo"]
+    assert r["noticias"][0]["texto"] == "Slides no SIGAA."
+    assert rotas.detalhes_abertos == ["201"]
+    assert "noticias:tst00010:2024.1" in app._cache  # cache separado por período
+    r = await nt.listar_noticias("TST00010")  # cursada em dois períodos: pede o período
+    assert "erro" in r and "informe o período" in r["erro"]
+    app.invalidar_cache("noticias:")
     await c.aclose()
 
 

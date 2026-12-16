@@ -17,20 +17,35 @@ from urllib.parse import urljoin
 import httpx
 
 from . import jsf, parsers
+from .erros import LoginError, SigaaError, TurmaNaoEncontrada
+from .models import TurmaAnterior
+
+__all__ = [
+    "LoginError",
+    "Navegador",
+    "SigaaClient",
+    "SigaaError",
+    "TurmaNaoEncontrada",
+]
 
 log = logging.getLogger(__name__)
 
 PORTAL_DISCENTE = "/sigaa/portais/discente/beta/discente.jsf"
+TURMAS_ANTERIORES = "/sigaa/portais/discente/turmas.jsf"
 TELA_LOGIN = "/sigaa/verTelaLogin.do"
 USER_AGENT = "sigaa-mcp/0.1 (+https://github.com/unir-dacc/sigaa-mcp)"
 
-
-class SigaaError(RuntimeError):
-    """Erro de alto nível exibido ao usuário."""
+SESSAO_EXPIRADA = "Sessão do SIGAA expirou durante a navegação; tente novamente."
 
 
-class LoginError(SigaaError):
-    pass
+def _timeout(timeout: float | None) -> Any:
+    return httpx.USE_CLIENT_DEFAULT if timeout is None else timeout
+
+
+def eh_html(r: httpx.Response) -> bool:
+    """A resposta é uma página HTML? (sem ``content-type``, assume que sim)."""
+    ct = r.headers.get("content-type", "").casefold()
+    return not ct or "html" in ct
 
 
 class SigaaClient:
@@ -69,19 +84,23 @@ class SigaaClient:
             await asyncio.sleep(espera)
         self._ultimo_request = time.monotonic()
 
-    async def _get(self, url: str) -> httpx.Response:
+    async def _get(self, url: str, timeout: float | None = None) -> httpx.Response:
         await self._throttle()
         log.debug("GET %s", url)
-        r = await self._http.get(url)
+        r = await self._http.get(url, timeout=_timeout(timeout))
         r.raise_for_status()
         return r
 
     async def _post(
-        self, url: str, data: dict[str, str], files: dict[str, Any] | None = None
+        self,
+        url: str,
+        data: dict[str, str],
+        files: dict[str, Any] | None = None,
+        timeout: float | None = None,
     ) -> httpx.Response:
         await self._throttle()
         log.debug("POST %s (%d campos, %d arquivos)", url, len(data), len(files or {}))
-        r = await self._http.post(url, data=data, files=files)
+        r = await self._http.post(url, data=data, files=files, timeout=_timeout(timeout))
         r.raise_for_status()
         return r
 
@@ -129,13 +148,15 @@ class SigaaClient:
 
     @staticmethod
     def _sessao_perdida(r: httpx.Response) -> bool:
+        """Tela de login ou "sessão expirou". Só lê o corpo de páginas HTML (um PDF ou
+        outro binário nunca é a tela de login, e decodificá-lo seria caro)."""
+        if "verTelaLogin" in str(r.url):
+            return True
+        if not eh_html(r):
+            return False
         txt = r.text
-        return (
-            parsers.is_login_page(txt)
-            or "sessão expirou" in txt.lower()
-            or "sessao expirou" in txt.lower()
-            or "verTelaLogin" in str(r.url)
-        )
+        baixo = txt.lower()
+        return parsers.is_login_page(txt) or "sessão expirou" in baixo or "sessao expirou" in baixo
 
     # ------------------------------------------------------------------ navegação
 
@@ -149,38 +170,121 @@ class SigaaClient:
             r = await self._get(PORTAL_DISCENTE)
         return r
 
-    async def _submit(
-        self, sub: jsf.FormSubmission, files: dict[str, Any] | None = None
-    ) -> httpx.Response:
-        r = await self._post(sub.url, sub.data, files)
+    async def _get_pagina(self, url: str, timeout: float | None = None) -> httpx.Response:
+        """GET com login garantido; se a sessão caiu, refaz o login e tenta uma vez mais
+        (seguro: um GET não depende do ViewState de páginas anteriores)."""
+        await self._ensure_login()
+        r = await self._get(url, timeout)
         if self._sessao_perdida(r):
             self._logado = False
-            raise SigaaError("Sessão do SIGAA expirou durante a navegação; tente novamente.")
+            await self._login()
+            r = await self._get(url, timeout)
+            if self._sessao_perdida(r):
+                self._logado = False
+                raise SigaaError(SESSAO_EXPIRADA)
         return r
 
-    async def _clicar(self, r: httpx.Response, texto: str, *, exact: bool = True) -> httpx.Response:
+    async def _submit(
+        self,
+        sub: jsf.FormSubmission,
+        files: dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> httpx.Response:
+        r = await self._post(sub.url, sub.data, files, timeout)
+        if self._sessao_perdida(r):
+            self._logado = False
+            raise SigaaError(SESSAO_EXPIRADA)
+        return r
+
+    async def _clicar(
+        self, r: httpx.Response, texto: str, *, exact: bool = True, timeout: float | None = None
+    ) -> httpx.Response:
         soup = parsers.soup_of(r.text)
         try:
             sub = jsf.submission_for_link(soup, texto, str(r.url), exact=exact)
         except jsf.JsfError as e:
             raise SigaaError(str(e)) from e
-        return await self._submit(sub)
+        return await self._submit(sub, timeout=timeout)
 
-    async def _abrir_turma(self, turma: str) -> httpx.Response:
-        portal = await self._portal()
-        link = parsers.find_turma_link(portal.text, turma)
-        if link is None:
-            disponiveis = ", ".join(
-                f"{t.codigo} {t.nome}" for t in parsers.parse_turmas_portal(portal.text)
-            )
-            raise SigaaError(
-                f"Turma '{turma}' não encontrada (ou ambígua). Turmas atuais: {disponiveis}"
-            )
+    async def _clicar_link(
+        self, pagina: httpx.Response, link: Any, timeout: float | None = None
+    ) -> httpx.Response:
         acao = jsf.parse_jsfcljs(link.get("onclick", ""))
         if acao is None:
-            raise SigaaError("Link da turma em formato não suportado.")
-        sub = jsf.build_submission(parsers.soup_of(portal.text), acao, str(portal.url))
-        return await self._submit(sub)
+            raise SigaaError("Link em formato não suportado (sem jsfcljs).")
+        try:
+            sub = jsf.build_submission(parsers.soup_of(pagina.text), acao, str(pagina.url))
+        except jsf.JsfError as e:
+            raise SigaaError(str(e)) from e
+        return await self._submit(sub, timeout=timeout)
+
+    @staticmethod
+    def _conferir_turma(pagina: httpx.Response, codigo: str | None, periodo: str | None) -> None:
+        """Confere no cabeçalho da turma virtual se o SIGAA abriu a turma pedida."""
+        cab = parsers.cabecalho_turma_virtual(pagina.text)
+        if cab["codigo"] and codigo and cab["codigo"].casefold() != codigo.casefold():
+            raise SigaaError(
+                f"O SIGAA abriu outra turma ({cab['codigo']}) em vez de {codigo}; tente de novo."
+            )
+        if cab["periodo"] and periodo and cab["periodo"] != periodo:
+            raise SigaaError(
+                f"O SIGAA abriu a turma de {cab['periodo']} em vez de {periodo}; tente de novo."
+            )
+
+    async def _abrir_turma_anterior(
+        self, turma: str, periodo: str | None = None
+    ) -> tuple[TurmaAnterior, httpx.Response]:
+        """Abre uma turma pela lista "Ver turmas anteriores" (todas as turmas já cursadas,
+        inclusive as atuais): GET da lista + POST JSF do link da linha."""
+        lista = await self._get_pagina(TURMAS_ANTERIORES)
+        linhas = parsers.linhas_turmas_anteriores(lista.text)
+        if not linhas:
+            parsers.parse_turmas_anteriores(lista.text)  # erro de layout (ou lista vazia)
+        alvo, link = parsers.escolher_turma_anterior(linhas, turma, periodo)
+        if link is None:
+            raise SigaaError(
+                f"A turma {alvo.codigo} ({alvo.periodo}) não tem link de acesso à turma virtual."
+            )
+        pagina = await self._clicar_link(lista, link)
+        self._conferir_turma(pagina, alvo.codigo, alvo.periodo)
+        return alvo, pagina
+
+    async def _abrir_turma(self, turma: str, periodo: str | None = None) -> httpx.Response:
+        """Turma virtual pelo código/nome. Procura primeiro em "Minhas turmas" do portal
+        (semestre atual); se não achar, ou se ``periodo`` for de outro semestre, usa a
+        lista "Ver turmas anteriores"."""
+        per = None
+        if periodo and periodo.strip():
+            per = parsers.normalizar_periodo(periodo)
+            if per is None:
+                raise SigaaError(f"Período inválido: '{periodo}'. Use o formato AAAA.S.")
+        portal = await self._portal()
+        link = parsers.find_turma_link(portal.text, turma)
+        if link is not None:
+            tr = link.find_parent("tr")
+            per_portal = parsers.periodo_da_linha(tr) if tr is not None else None
+            if per is None or per_portal == per:
+                acao = jsf.parse_jsfcljs(link.get("onclick", ""))
+                if acao is None:
+                    raise SigaaError("Link da turma em formato não suportado.")
+                sub = jsf.build_submission(parsers.soup_of(portal.text), acao, str(portal.url))
+                pagina = await self._submit(sub)
+                codigo = parsers.clean(tr.find("td").get_text(" ")) if tr and tr.find("td") else ""
+                self._conferir_turma(pagina, codigo if codigo else None, per_portal)
+                return pagina
+        try:
+            return (await self._abrir_turma_anterior(turma, per))[1]
+        except TurmaNaoEncontrada as e:
+            if per is not None:
+                raise
+            atuais = ", ".join(
+                f"{t.codigo} {t.nome}" for t in parsers.parse_turmas_portal(portal.text)
+            )
+            raise TurmaNaoEncontrada(
+                f"Turma '{turma}' não encontrada nas turmas atuais ({atuais or 'nenhuma'}) "
+                "nem nas anteriores. Use listar_turmas ou listar_turmas_anteriores para ver "
+                "códigos e períodos."
+            ) from e
 
     # ------------------------------------------------------------------ API pública (HTML)
 
@@ -193,14 +297,14 @@ class SigaaClient:
             portal = await self._portal()
             return (await self._clicar(portal, "Consultar Minhas Notas")).text
 
-    async def html_turma(self, turma: str) -> str:
+    async def html_turma(self, turma: str, periodo: str | None = None) -> str:
         async with self._lock:
-            return (await self._abrir_turma(turma)).text
+            return (await self._abrir_turma(turma, periodo)).text
 
-    async def html_turma_menu(self, turma: str, item_menu: str) -> str:
+    async def html_turma_menu(self, turma: str, item_menu: str, periodo: str | None = None) -> str:
         """Abre a turma virtual e clica num item do menu lateral (ex.: 'Frequência')."""
         async with self._lock:
-            pagina = await self._abrir_turma(turma)
+            pagina = await self._abrir_turma(turma, periodo)
             return (await self._clicar(pagina, item_menu)).text
 
     # ------------------------------------------------------------------ API para features
@@ -223,7 +327,9 @@ class Navegador:
     """Passos de navegação JSF reutilizáveis. Obtido via ``SigaaClient.navegar()``.
 
     Todos os métodos devolvem ``httpx.Response`` (use ``.text`` para o HTML e ``.url`` como
-    base para o próximo clique).
+    base para o próximo clique). ``timeout`` (segundos) vale só para aquela requisição
+    (padrão: o do cliente, 30 s). Sessão perdida vira ``SigaaError`` (exceto em ``get``,
+    que refaz o login e repete).
     """
 
     def __init__(self, client: SigaaClient) -> None:
@@ -233,31 +339,51 @@ class Navegador:
         """Portal do discente (faz login/re-login se preciso)."""
         return await self._c._portal()
 
-    async def abrir_turma(self, turma: str) -> httpx.Response:
-        """Página principal da turma virtual (por código ou nome)."""
-        return await self._c._abrir_turma(turma)
+    async def abrir_turma(self, turma: str, periodo: str | None = None) -> httpx.Response:
+        """Página principal da turma virtual (por código ou nome).
+
+        Sem ``periodo``: turma do semestre atual ("Minhas turmas"); se não estiver lá,
+        procura em "Ver turmas anteriores". Com ``periodo`` (ex.: "2025.1"): abre a turma
+        daquele período. Confere código/período no cabeçalho da turma aberta.
+        """
+        return await self._c._abrir_turma(turma, periodo)
+
+    async def abrir_turma_anterior(
+        self, turma: str, periodo: str | None = None
+    ) -> tuple[TurmaAnterior, httpx.Response]:
+        """Abre a turma sempre pela lista "Ver turmas anteriores"; devolve a linha escolhida
+        (código, nome, período...) e a página da turma virtual."""
+        return await self._c._abrir_turma_anterior(turma, periodo)
 
     async def clicar(
-        self, pagina: httpx.Response, texto: str, *, exact: bool = True
+        self,
+        pagina: httpx.Response,
+        texto: str,
+        *,
+        exact: bool = True,
+        timeout: float | None = None,
     ) -> httpx.Response:
         """Clica num link JSF (``jsfcljs``) da página pelo texto visível."""
-        return await self._c._clicar(pagina, texto, exact=exact)
+        return await self._c._clicar(pagina, texto, exact=exact, timeout=timeout)
 
-    async def clicar_link(self, pagina: httpx.Response, link: Any) -> httpx.Response:
+    async def clicar_link(
+        self, pagina: httpx.Response, link: Any, *, timeout: float | None = None
+    ) -> httpx.Response:
         """Clica num ``<a>`` (Tag do BeautifulSoup) já localizado na página."""
-        acao = jsf.parse_jsfcljs(link.get("onclick", ""))
-        if acao is None:
-            raise SigaaError("Link em formato não suportado (sem jsfcljs).")
-        sub = jsf.build_submission(parsers.soup_of(pagina.text), acao, str(pagina.url))
-        return await self._c._submit(sub)
+        return await self._c._clicar_link(pagina, link, timeout)
 
     async def enviar(
-        self, sub: jsf.FormSubmission, files: dict[str, Any] | None = None
+        self,
+        sub: jsf.FormSubmission,
+        files: dict[str, Any] | None = None,
+        *,
+        timeout: float | None = None,
     ) -> httpx.Response:
         """Envia um formulário montado (``jsf.build_submission`` / ``jsf.form_fields``).
         ``files`` no formato do httpx: ``{"campo": (nome, bytes, mime)}``."""
-        return await self._c._submit(sub, files)
+        return await self._c._submit(sub, files, timeout)
 
-    async def get(self, url: str) -> httpx.Response:
-        """GET relativo à base do SIGAA (ex.: ``/sigaa/portais/discente/turmas.jsf``)."""
-        return await self._c._get(url)
+    async def get(self, url: str, *, timeout: float | None = None) -> httpx.Response:
+        """GET relativo à base do SIGAA (ex.: ``/sigaa/portais/discente/turmas.jsf``).
+        Garante o login e, se a sessão tiver caído, refaz o login e repete o GET."""
+        return await self._c._get_pagina(url, timeout)

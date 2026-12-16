@@ -2,7 +2,7 @@
 
 Módulo: `src/sigaa_mcp/features/tarefas.py`. Ferramentas:
 
-- `listar_tarefas(turma, atualizar=False)` (somente leitura)
+- `listar_tarefas(turma, periodo=None, atualizar=False)` (somente leitura)
 - `enviar_tarefa(turma, tarefa, arquivo, comentario=None, confirmar=False)` (**escrita**;
   sem `confirmar=True` só devolve uma prévia)
 
@@ -98,10 +98,12 @@ cancelar/excluir um envio (nem na lista nem na tela de visualização): após o 
 professor pode intervir.
 
 Atenção ao conferir: a lista tem tabelas aninhadas (`table#tarefas` envolve tudo); para achar o
-link "Visualizar" de uma tarefa use só as linhas mais internas (`tr` sem `tr` dentro). A
+link "Visualizar" de uma tarefa use só as linhas mais internas (`jsf.linhas_internas`: `tr` sem
+`tr` dentro), como `_iter_tarefas` faz. Links-ícone por `jsf.find_link_por_titulo`. A
 coluna "Envios" não é o número de envios do aluno (provavelmente total de envios da turma).
 
 ## Mensagens gerais
 
 Avisos do sistema (ex.: reinício programado) aparecem em `#painel-erros ul.warning li` em
-todas as páginas; `listar_tarefas` os devolve em `mensagens`.
+todas as páginas; o `extract_messages` do núcleo os descarta. O envio usa o padrão
+`app.acao_escrita` (prévia + `confirmar`) e `parsers.resultado_operacao`.

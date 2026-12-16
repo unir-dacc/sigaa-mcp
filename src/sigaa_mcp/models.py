@@ -16,6 +16,18 @@ class Turma:
 
 
 @dataclass
+class TurmaAnterior:
+    """Uma linha da lista 'Todas as Turmas Virtuais' (``/sigaa/portais/discente/turmas.jsf``)."""
+
+    periodo: str
+    codigo: str
+    nome: str
+    turma: str | None = None  # ex.: "T01" (a página mostra "01")
+    carga_horaria: str | None = None  # ex.: "80h"
+    horario: str | None = None  # ex.: "6T1234 (05/08/2026 - 16/12/2026)"
+
+
+@dataclass
 class NotaDisciplina:
     codigo: str
     disciplina: str

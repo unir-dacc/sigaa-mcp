@@ -13,14 +13,10 @@ formulário para emitir algo, a ferramenta não o preenche e devolve erro explic
 
 from __future__ import annotations
 
-import mimetypes
 import os
 import re
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
-from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
 
@@ -28,16 +24,15 @@ import httpx
 from bs4 import BeautifulSoup, Tag
 
 from sigaa_mcp import jsf
-from sigaa_mcp.app import (
-    DOWNLOAD_DIR,
-    DOWNLOAD_LOCAL,
-    SOMENTE_LEITURA,
-    cached,
-    erro,
-    get_client,
-    mcp,
-)
+from sigaa_mcp.app import DOWNLOAD_LOCAL, SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
+from sigaa_mcp.downloads import (
+    eh_html,
+    extensao_de,
+    mime_de,
+    pasta_destino,
+    salvar_sem_sobrescrever,
+)
 from sigaa_mcp.models import to_dict
 from sigaa_mcp.parsers import clean, extract_messages, soup_of
 
@@ -223,11 +218,16 @@ LINKS: dict[str, tuple[str, ...]] = {
 _LINK_ARQUIVO_RE = re.compile(r"\bpdf\b|baixar|download|visualizar documento", re.IGNORECASE)
 
 
-async def _clicar_menu(nav: Navegador, portal: httpx.Response, textos: tuple[str, ...]):
+async def _clicar_menu(
+    nav: Navegador,
+    portal: httpx.Response,
+    textos: tuple[str, ...],
+    timeout: float | None = None,
+) -> httpx.Response:
     soup = soup_of(portal.text)
     for texto in textos:
         if (a := jsf.find_link(soup, texto)) is not None:
-            return await nav.clicar_link(portal, a)
+            return await nav.clicar_link(portal, a, timeout=timeout)
     raise SigaaError(f"Link '{textos[0]}' não encontrado no portal do discente.")
 
 
@@ -235,59 +235,17 @@ async def _clicar_menu(nav: Navegador, portal: httpx.Response, textos: tuple[str
 TIMEOUT_INDICES = float(os.environ.get("SIGAA_TIMEOUT_INDICES", "90"))
 
 
-@contextmanager
-def _timeout(client: SigaaClient, segundos: float) -> Iterator[None]:
-    """Aumenta o timeout do httpx durante um passo lento.
-
-    Seguro porque só é usado dentro de ``client.navegar()`` (lock: nenhuma outra requisição
-    concorre). Acessa ``client._http`` por falta de um timeout por requisição no
-    ``Navegador`` (sugestão para o núcleo).
-    """
-    http = client._http
-    anterior = http.timeout
-    http.timeout = httpx.Timeout(max(segundos, anterior.read or 0))
-    try:
-        yield
-    finally:
-        http.timeout = anterior
-
-
 async def html_indices(client: SigaaClient) -> str:
     async with client.navegar() as nav:
         portal = await nav.portal()
         soup = soup_of(portal.text)
-        with _timeout(client, TIMEOUT_INDICES):
-            if jsf.find_link(soup, LINKS["indices"][0]) is None:
-                # Alternativa: link "Detalhar índices" (GET) do quadro do perfil.
-                a = soup.find("a", href=re.compile(r"detalhar_indices"))
-                if a is not None:
-                    return (await nav.get(urljoin(str(portal.url), a["href"]))).text
-            return (await _clicar_menu(nav, portal, LINKS["indices"])).text
-
-
-def _eh_html(r: httpx.Response) -> bool:
-    ct = r.headers.get("content-type", "").lower()
-    if r.content[:5] == b"%PDF-":
-        return False
-    return "html" in ct or (not ct and r.content.lstrip()[:1] == b"<")
-
-
-def _mime(r: httpx.Response) -> str:
-    if r.content[:5] == b"%PDF-":
-        return "application/pdf"
-    return r.headers.get("content-type", "application/octet-stream").split(";")[0].strip()
-
-
-def _extensao(r: httpx.Response, mime: str) -> str:
-    if mime == "application/pdf":
-        return ".pdf"
-    if mime == "text/html":
-        return ".html"
-    cd = r.headers.get("content-disposition", "")
-    m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)"?', cd, re.IGNORECASE)
-    if m and (suf := Path(m.group(1)).suffix):
-        return suf.lower()
-    return mimetypes.guess_extension(mime) or ".bin"
+        if jsf.find_link(soup, LINKS["indices"][0]) is None:
+            # Alternativa: link "Detalhar índices" (GET) do quadro do perfil.
+            a = soup.find("a", href=re.compile(r"detalhar_indices"))
+            if a is not None:
+                url = urljoin(str(portal.url), a["href"])
+                return (await nav.get(url, timeout=TIMEOUT_INDICES)).text
+        return (await _clicar_menu(nav, portal, LINKS["indices"], TIMEOUT_INDICES)).text
 
 
 def _eh_documento_html(soup: BeautifulSoup) -> bool:
@@ -316,7 +274,7 @@ async def _resolver_documento(
     Se vier uma página intermediária com link para o arquivo, segue o link uma vez. Nunca
     envia formulários com campos a preencher (poderia gerar uma solicitação oficial).
     """
-    if not _eh_html(r):
+    if not eh_html(r):
         return r
     soup = soup_of(r.text)
     if _eh_documento_html(soup):
@@ -359,36 +317,17 @@ def _html_autonomo(html: bytes, base: str, charset: str | None) -> bytes:
     return tags + html
 
 
-def salvar_sem_sobrescrever(pasta: Path, nome: str, ext: str, conteudo: bytes) -> Path:
-    """Salva ``<nome><ext>`` (ou ``<nome>_2<ext>``, ``_3``...) sem sobrescrever nada."""
-    pasta.mkdir(parents=True, exist_ok=True)
-    n = 1
-    while True:
-        caminho = pasta / (f"{nome}{ext}" if n == 1 else f"{nome}_{n}{ext}")
-        try:
-            with open(caminho, "xb") as f:
-                f.write(conteudo)
-            return caminho
-        except FileExistsError:
-            n += 1
-
-
-def _pasta_destino(pasta: str | None) -> Path:
-    if pasta:
-        return Path(os.path.expanduser(pasta))
-    return Path(DOWNLOAD_DIR) / "documentos"
-
-
 async def baixar_documento(
     client: SigaaClient, documento: str, rotulo: str, pasta: str | None = None
 ) -> DocumentoBaixado:
-    """Emite o documento pelo portal e salva em ``pasta`` (ou ``DOWNLOAD_DIR/documentos``)."""
+    """Emite o documento pelo portal e salva em ``pasta`` (ou ``DOWNLOAD_DIR/documentos``),
+    sem sobrescrever (``downloads.salvar_sem_sobrescrever``)."""
     async with client.navegar() as nav:
         portal = await nav.portal()
         r = await _clicar_menu(nav, portal, LINKS[documento])
         r = await _resolver_documento(nav, r, rotulo)
-    mime = _mime(r)
-    ext = _extensao(r, mime)
+    mime = mime_de(r)
+    ext = extensao_de(r, mime)
     conteudo = r.content
     autenticacao = None
     if mime == "text/html":
@@ -396,7 +335,7 @@ async def baixar_documento(
         url = httpx.URL(str(r.url))
         conteudo = _html_autonomo(conteudo, f"{url.scheme}://{url.host}/", r.charset_encoding)
     nome = f"{documento}_{date.today():%Y-%m-%d}"
-    caminho = salvar_sem_sobrescrever(_pasta_destino(pasta), nome, ext, conteudo)
+    caminho = salvar_sem_sobrescrever(pasta_destino(pasta, "documentos"), nome + ext, conteudo)
     return DocumentoBaixado(
         documento=documento,
         caminho=str(caminho),
@@ -409,7 +348,7 @@ async def baixar_documento(
 # --------------------------------------------------------------------------- ferramentas
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def indices_academicos(atualizar: bool = False) -> Any:
     """Índices acadêmicos do estudante (Ensino > Consultar Índices Acadêmicos).
 
@@ -422,41 +361,23 @@ async def indices_academicos(atualizar: bool = False) -> Any:
     Args:
         atualizar: ignora o cache e busca de novo no SIGAA.
     """
-    try:
 
-        async def f():
-            return to_dict(parse_indices(await html_indices(get_client())))
+    async def f():
+        return to_dict(parse_indices(await html_indices(get_client())))
 
-        return await cached("documentos:indices", f, atualizar)
-    except SigaaError as e:
-        return erro(e)
-    except httpx.HTTPError as e:
-        return _erro_http(e)
-
-
-def _erro_http(e: httpx.HTTPError) -> dict[str, str]:
-    if isinstance(e, httpx.TimeoutException):
-        return {"erro": "O SIGAA demorou demais para responder; tente novamente mais tarde."}
-    return {"erro": f"Falha de comunicação com o SIGAA ({type(e).__name__})."}
+    return await cached("documentos:indices", f, atualizar)
 
 
 async def _baixar(documento: str, rotulo: str, pasta: str | None) -> Any:
-    try:
-        return to_dict(await baixar_documento(get_client(), documento, rotulo, pasta))
-    except SigaaError as e:
-        return erro(e)
-    except httpx.HTTPError as e:
-        return _erro_http(e)
-    except OSError as e:
-        return {"erro": f"Não foi possível salvar o arquivo: {e}"}
+    return to_dict(await baixar_documento(get_client(), documento, rotulo, pasta))
 
 
-@mcp.tool(annotations=DOWNLOAD_LOCAL)
+@ferramenta(DOWNLOAD_LOCAL)
 async def baixar_historico(pasta: str | None = None) -> Any:
     """Emite o histórico acadêmico (Ensino > Emitir Histórico) e salva o PDF localmente.
 
     Retorna caminho, tamanho (bytes), mime e, se disponível, dados de autenticação. O
-    arquivo é salvo como ``historico_AAAA-MM-DD.pdf`` (sem sobrescrever: acrescenta _2, _3...).
+    arquivo é salvo como ``historico_AAAA-MM-DD.pdf`` (sem sobrescrever: acrescenta (1), (2)...).
 
     Args:
         pasta: pasta de destino. Padrão: ``$SIGAA_DOWNLOAD_DIR/documentos``
@@ -465,7 +386,7 @@ async def baixar_historico(pasta: str | None = None) -> Any:
     return await _baixar("historico", "o histórico", pasta)
 
 
-@mcp.tool(annotations=DOWNLOAD_LOCAL)
+@ferramenta(DOWNLOAD_LOCAL)
 async def baixar_atestado_matricula(pasta: str | None = None) -> Any:
     """Emite o atestado de matrícula do período atual (Ensino > Emitir Atestado de
     Matrícula) e salva localmente.
@@ -480,12 +401,12 @@ async def baixar_atestado_matricula(pasta: str | None = None) -> Any:
     return await _baixar("atestado_matricula", "o atestado de matrícula", pasta)
 
 
-@mcp.tool(annotations=DOWNLOAD_LOCAL)
+@ferramenta(DOWNLOAD_LOCAL)
 async def baixar_declaracao_vinculo(pasta: str | None = None) -> Any:
     """Emite a declaração de vínculo (Ensino > Emitir Declaração de Vínculo) e salva o PDF.
 
     Retorna caminho, tamanho (bytes), mime e, se disponível, dados de autenticação. O
-    arquivo é salvo como ``declaracao_vinculo_AAAA-MM-DD.pdf`` sem sobrescrever outros.
+    arquivo é salvo como ``declaracao_vinculo_AAAA-MM-DD.pdf`` sem sobrescrever outros (acrescenta (1), (2)...).
 
     Args:
         pasta: pasta de destino. Padrão: ``$SIGAA_DOWNLOAD_DIR/documentos``.

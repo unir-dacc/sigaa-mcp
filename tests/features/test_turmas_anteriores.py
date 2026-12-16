@@ -3,7 +3,7 @@
 import httpx
 import pytest
 
-from sigaa_mcp import app
+from sigaa_mcp import app, parsers
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import turmas_anteriores as ta
 from sigaa_mcp.parsers import soup_of
@@ -11,82 +11,9 @@ from sigaa_mcp.parsers import soup_of
 from .. import fixtures as fx
 from ..fake_sigaa import FakeSigaa, make_client
 
-
-def _linha(classe: str, disciplina: str, turma: str, ch: str, horario: str, idt: str, n: int):
-    return f"""
-<tr class="{classe}">
-<td>{disciplina}
-
-				</td>
-<td align="center">{turma}</td>
-<td align="right">{ch}</td>
-<td align="center">{horario}</td>
-<td>
-<a href="#" onclick="var a=function(){{return prevenirDuploClique();}};var b=function(){{if(typeof jsfcljs == 'function'){{jsfcljs(document.getElementById('j_id_jsp_900_2'),{{'j_id_jsp_900_2:j_id_jsp_900_4j_id_{n}':'j_id_jsp_900_2:j_id_jsp_900_4j_id_{n}','frontEndIdTurma':'{idt}','inciadoPelaBusca':'true','paginaListaTurmasOrigem':'/portais/discente/turmas.jsp'}},'');}}return false}};return (a()==false) ? false : b();" title="Acessar Turma Virtual"><img src="/sigaa/img/avancar.gif"/></a>
-</td>
-</tr>"""
-
-
-def _periodo(p: str) -> str:
-    return f'<tr class="destaque no-hover"><td class="periodo" colspan="6">{p}</td></tr>'
-
-
-# Estrutura copiada da página real (conteúdo fictício). Note o <thead> dentro do <tbody>.
-TURMAS_ANTERIORES = f"""
-<html><body>
-<a href="/sigaa/logar.do?dispatch=logOff">Sair</a>
-<div class="ufrn-container">
-<form action="/sigaa/portais/discente/turmas.jsf" enctype="application/x-www-form-urlencoded"
- id="j_id_jsp_900_2" method="post" name="j_id_jsp_900_2">
-<input name="j_id_jsp_900_2" type="hidden" value="j_id_jsp_900_2"/>
-<table class="listagem" width="80%">
-<caption> Todas as Turmas Virtuais (5)</caption>
-<tbody>
-<thead><tr>
-<th width="60%">Disciplina</th><th style="text-align:center;">Turma</th>
-<th style="text-align:right;">CH Total</th><th style="text-align:center;">Horário</th><th> </th>
-</tr></thead>
-{_periodo("2026.2")}
-{_linha("linhaPar", "TST00001 - Disciplina Exemplo", "01", "80h", "6T1234 (05/08/2026 - 16/12/2026)", "ID01", 1)}
-{_periodo("2026.1")}
-{_linha("linhaImpar", "TST00009 - Antiga", "01", "60h", "2M12 (23/02/2026 - 15/07/2026)", "ID09", 2)}
-{_linha("linhaPar", "TST00010 - Computação Fictícia", "01", "80h", "3T1234 (23/02/2026 - 15/07/2026)", "ID10A", 3)}
-{_periodo("2024.1")}
-{_linha("linhaImpar", "TST00010 - Computação Fictícia", "01", "80h", "5T1234", "ID10B", 4)}
-{_linha("linhaPar", "TST00011 - Noções Fictícias", "02", "40h", "", "ID11", 5)}
-</tbody>
-<tfoot><tr><td align="center" colspan="5"></td></tr></tfoot>
-</table>
-<input id="javax.faces.ViewState" name="javax.faces.ViewState" type="hidden" value="j_id3"/>
-</form>
-</div>
-</body></html>
-"""
-
-# frontEndIdTurma -> (código, nome, período) do cabeçalho da turma virtual aberta
-TURMAS_FAKE = {
-    "ID01": ("TST00001", "Disciplina Exemplo", "2026.2"),
-    "ID09": ("TST00009", "Antiga", "2026.1"),
-    "ID10A": ("TST00010", "Computação Fictícia", "2026.1"),
-    "ID10B": ("TST00010", "Computação Fictícia", "2024.1"),
-    "ID11": ("TST00011", "Noções Fictícias", "2024.1"),
-}
-
-
-def _turma_virtual(codigo: str, nome: str, periodo: str) -> str:
-    cabecalho = f"""
-<div class="dados-menu" id="nomeTurma">
-<p id="linkCodigoTurma" style="display:inline;" title="5T1234">{codigo} - </p>
-<p id="linkNomeTurma" style="display:inline;" title="5T1234">{nome}</p>
-<p id="linkPeriodoTurma" style="display:inline;" title="5T1234">
-<span title="5T1234">
-					 		- T01
-					 		</span>
-<!-- comentário do SIGAA -->
-					({periodo} - 5T1234)
-					 </p>
-</div>"""
-    return fx.TURMA_VIRTUAL.replace("<body>", "<body>" + cabecalho, 1)
+TURMAS_ANTERIORES = fx.TURMAS_ANTERIORES
+TURMAS_FAKE = fx.TURMAS_ANTERIORES_IDS
+_turma_virtual = fx.turma_virtual
 
 
 def rota_turmas_anteriores(lista: str = TURMAS_ANTERIORES):
@@ -148,7 +75,7 @@ def test_cabecalho_turma_virtual():
 
 
 def test_escolher_turma():
-    linhas = ta._linhas(soup_of(TURMAS_ANTERIORES))
+    linhas = parsers.linhas_turmas_anteriores(soup_of(TURMAS_ANTERIORES))
     t, a = ta.escolher_turma(linhas, "tst00009")
     assert (t.codigo, t.periodo) == ("TST00009", "2026.1")
     assert "ID09" in a["onclick"]

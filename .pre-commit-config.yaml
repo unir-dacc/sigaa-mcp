@@ -1,0 +1,24 @@
+# Ganchos de git (instale uma vez: `uv run pre-commit install`).
+# Rodar em tudo manualmente: `uv run pre-commit run --all-files`.
+# Usa o ruff do próprio projeto (uv.lock), o mesmo do CI: sem versões duplicadas aqui.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check (lint, com --fix)
+        entry: uv run ruff check --fix --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: proibir-dados-pessoais
+        name: nunca versionar .env nem dumps/ (HTML real com dados pessoais)
+        entry: "Arquivo proibido no git: .env e dumps/ contêm credenciais/dados pessoais."
+        language: fail
+        files: '(^|/)(\.env(\..*)?|dumps/.*)$'
+        exclude: '(^|/)\.env\.example$'

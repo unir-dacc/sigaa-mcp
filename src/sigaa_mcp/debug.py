@@ -13,6 +13,8 @@ Uso:
     sigaa-debug caminho "Calendário Acadêmico"
     # ... ou a partir de uma turma:
     sigaa-debug caminho --turma DIN00059 "Tarefas"
+    # turma de semestre anterior (via "Ver turmas anteriores"):
+    sigaa-debug caminho --turma DIN00059 --periodo 2025.1 "Notícias"
     # GET direto de uma URL do SIGAA:
     sigaa-debug get /sigaa/portais/discente/turmas.jsf
 
@@ -42,18 +44,19 @@ async def _run(args: argparse.Namespace) -> Path:
         elif args.cmd == "notas":
             html, nome = await c.html_relatorio_notas(), "notas"
         elif args.cmd == "turma":
-            html, nome = await c.html_turma(args.turma), f"turma_{args.turma}"
+            html, nome = await c.html_turma(args.turma, args.periodo), f"turma_{args.turma}"
         elif args.cmd == "menu":
-            html = await c.html_turma_menu(args.turma, args.item)
+            html = await c.html_turma_menu(args.turma, args.item, args.periodo)
             nome = f"menu_{args.turma}_{args.item}"
         elif args.cmd == "get":
             async with c.navegar() as nav:
-                await nav.portal()
                 html = (await nav.get(args.url)).text
             nome = "get_" + args.url.strip("/").replace("/", "_")
         else:  # caminho
             async with c.navegar() as nav:
-                pagina = await (nav.abrir_turma(args.turma) if args.turma else nav.portal())
+                pagina = await (
+                    nav.abrir_turma(args.turma, args.periodo) if args.turma else nav.portal()
+                )
                 for texto in args.cliques:
                     pagina = await nav.clicar(pagina, texto, exact=not args.parcial)
                 html = pagina.text
@@ -69,17 +72,23 @@ async def _run(args: argparse.Namespace) -> Path:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.set_defaults(periodo=None)
     p.add_argument("--saida", default="dumps", help="pasta de saída (padrão: dumps/)")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("portal")
     sub.add_parser("notas")
-    sub.add_parser("turma").add_argument("turma")
+    periodo = {"help": "período da turma (ex.: 2025.1) para turmas de semestres anteriores"}
+    t = sub.add_parser("turma")
+    t.add_argument("turma")
+    t.add_argument("--periodo", **periodo)
     m = sub.add_parser("menu")
     m.add_argument("turma")
     m.add_argument("item")
+    m.add_argument("--periodo", **periodo)
     sub.add_parser("get").add_argument("url")
     c = sub.add_parser("caminho")
     c.add_argument("--turma")
+    c.add_argument("--periodo", **periodo)
     c.add_argument("--parcial", action="store_true", help="casa o texto do link parcialmente")
     c.add_argument("cliques", nargs="+")
     args = p.parse_args()

@@ -37,8 +37,8 @@ com `<abbr title="nome por extenso">SIGLA</abbr>: valor`), mas só uma parte del
   (`text/html;charset=ISO-8859-1`). O GET em `/sigaa/portal/discente/detalhar_indices` leva à
   mesma página (usado como alternativa se o link do menu sumir).
 - **Lento**: a página leva ~10-20 s para ser gerada e já estourou o timeout padrão de 30 s
-  do cliente. O módulo aumenta o timeout para `SIGAA_TIMEOUT_INDICES` (padrão 90 s) só
-  nesse passo.
+  do cliente. O módulo usa `timeout=SIGAA_TIMEOUT_INDICES` (padrão 90 s) só nesse clique
+  (timeout por requisição do `Navegador`).
 - Layout de relatório (`#relatorio-container`, sem o menu e sem o link de logout):
   - `.dataAtual`: "Emitido em dd/mm/aaaa hh:mm".
   - `table#identificacao`: pares `th` "Rótulo:" / `td` valor: *Período Letivo*, *Nível*,
@@ -82,8 +82,8 @@ Retorno: `periodo`, `nivel`, `indices[]` (`sigla`, `nome`, `valor` float, `valor
 
 - Destino: `pasta` ou `$SIGAA_DOWNLOAD_DIR/documentos` (padrão `~/Downloads/sigaa/documentos`).
 - Nome: `<documento>_AAAA-MM-DD.<ext>` (`historico`, `atestado_matricula`,
-  `declaracao_vinculo`); se existir, `_2`, `_3`… (abertura com `open(…, "xb")`, nunca
-  sobrescreve).
+  `declaracao_vinculo`); se existir, `<nome> (1).<ext>`, `(2)`… (padrão único do projeto,
+  `downloads.salvar_sem_sobrescrever`: `open(…, "xb")`, nunca sobrescreve).
 - Retorno: `documento`, `caminho`, `tamanho`, `mime`, `autenticacao` (só para HTML).
 
 ### Respostas tratadas

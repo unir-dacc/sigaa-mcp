@@ -93,6 +93,22 @@ async def test_frequencia(client, turmas):
         assert f.mensagens, "sem registros e sem mensagem explicativa"
 
 
+async def test_turma_antiga_por_periodo(client, turmas):
+    """abrir_turma(turma, periodo) abre turmas de semestres anteriores (via "Ver turmas
+    anteriores") e o menu lateral funciona a partir delas."""
+    async with client.navegar() as nav:
+        lista = await nav.get("/sigaa/portais/discente/turmas.jsf")
+    atuais = {t.codigo for t in turmas}
+    antiga = next(
+        (t for t in parsers.parse_turmas_anteriores(lista.text) if t.codigo not in atuais), None
+    )
+    if antiga is None:
+        pytest.skip("conta sem turmas de semestres anteriores")
+    html = await client.html_turma_menu(antiga.codigo, "Frequência", antiga.periodo)
+    f = parsers.parse_frequencia(html)
+    assert f.registros or f.resumo or f.mensagens, "página de frequência não reconhecida"
+
+
 async def test_servidor_mcp_stdio_com_sigaa_real():
     """Fluxo completo: cliente MCP -> servidor (subprocesso) -> SIGAA."""
     params = StdioServerParameters(

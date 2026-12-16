@@ -66,6 +66,49 @@ async def test_listar_noticias(client, turmas):
         assert r["mensagens"], "sem notícias e sem mensagem explicativa"
 
 
+#: Máximo de turmas (atuais e anteriores, das mais recentes) abertas procurando notícias.
+LIMITE_BUSCA = 16
+
+
+def _tem_noticias(html: str) -> bool:
+    """Bloco lateral 'Notícias' da turma virtual com itens (sem "Não há notícias...")."""
+    tv = parsers.parse_turma_virtual(html)
+    bloco = next((b for b in tv.blocos if b.titulo.casefold().startswith("notícia")), None)
+    return bool(bloco and bloco.itens) and not any("não há" in i.casefold() for i in bloco.itens)
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="module")
+async def turma_com_noticias(client):
+    """Primeira turma (atual ou de semestre anterior) com notícias: (código, período)."""
+    lista = parsers.parse_turmas_anteriores(
+        (await _get(client, "/sigaa/portais/discente/turmas.jsf")).text
+    )
+    for t in lista[:LIMITE_BUSCA]:
+        if _tem_noticias(await client.html_turma(t.codigo, t.periodo)):
+            return t.codigo, t.periodo
+    pytest.skip(f"nenhuma notícia nas {LIMITE_BUSCA} turmas mais recentes")
+
+
+async def _get(client, url):
+    async with client.navegar() as nav:
+        return await nav.get(url)
+
+
+async def test_listar_noticias_turma_com_noticias(client, turma_com_noticias):
+    """Fluxo completo lista -> detalhe (texto completo) numa turma real com notícias,
+    aberta pelo período (turmas antigas vêm de "Ver turmas anteriores")."""
+    codigo, periodo = turma_com_noticias
+    r = await nt.noticias_turma(client, codigo, periodo)
+    assert r["total"] >= 1 and r["noticias"], r["mensagens"]
+    for n in r["noticias"]:
+        _checa_noticia(n)
+        assert n["texto"], "texto completo da notícia não obtido"
+        assert not n["texto"].casefold().startswith("texto:")
+        assert re.fullmatch(r"\d{2}/\d{2}/\d{4} \d{2}:\d{2}", n["data"]), "data sem hora"
+    datas = [nt.data_ordenavel(n["data"]) for n in r["noticias"]]
+    assert datas == sorted(datas, reverse=True)
+
+
 async def test_noticias_recentes(client, turmas):
     r = await nt.noticias_todas_turmas(client)
     assert r["turmas"] == [t.codigo for t in turmas]

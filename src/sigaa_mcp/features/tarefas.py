@@ -10,7 +10,7 @@ import copy
 import mimetypes
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
@@ -19,17 +19,33 @@ import httpx
 from bs4 import BeautifulSoup, Tag
 
 from sigaa_mcp import jsf
-from sigaa_mcp.app import ESCRITA, SOMENTE_LEITURA, cached, erro, get_client, invalidar_cache, mcp
+from sigaa_mcp.app import (
+    ESCRITA,
+    SOMENTE_LEITURA,
+    acao_escrita,
+    cached,
+    chave_turma,
+    erro,
+    ferramenta,
+    get_client,
+)
 from sigaa_mcp.client import Navegador, SigaaError
 from sigaa_mcp.models import Link, to_dict
-from sigaa_mcp.parsers import clean, clean_multiline, extract_messages, soup_of
-
-#: Horário de Rondônia (UTC-4, sem horário de verão), usado nos prazos do SIGAA da UNIR.
-FUSO_SIGAA = timezone(timedelta(hours=-4))
-
-_DATA_HORA_RE = re.compile(
-    r"(\d{2}/\d{2}/\d{4})\s*(?:às|as|a)?\s*(\d{1,2})h(\d{1,2})", re.IGNORECASE
+from sigaa_mcp.parsers import (
+    FUSO_SIGAA,
+    clean,
+    clean_multiline,
+    datas_hora,
+    extract_messages,
+    formatar_data_hora,
+    mensagens_por_tipo,
+    resultado_operacao,
+    soup_of,
 )
+
+#: Mantido por compatibilidade: o resultado do envio é interpretado pelo núcleo.
+interpretar_resultado_envio = resultado_operacao
+
 _TAMANHO_RE = re.compile(r"Tamanho\s+m[áa]ximo\s*:?\s*([\d.,]+)\s*(KB|MB|GB)", re.IGNORECASE)
 _EXTENSOES_RE = re.compile(
     r"(?:Extens(?:ões|oes|ão|ao)|Formatos?|Tipos? de arquivo)\s*(?:permitid\w*|aceit\w*)?\s*:"
@@ -77,21 +93,6 @@ class FormularioEnvio:
 # --------------------------------------------------------------------------- parsers (puros)
 
 
-def _data_hora(texto: str) -> list[datetime]:
-    out = []
-    for d, h, m in _DATA_HORA_RE.findall(texto):
-        try:
-            dia = datetime.strptime(d, "%d/%m/%Y")
-        except ValueError:
-            continue
-        out.append(dia.replace(hour=int(h), minute=int(m), tzinfo=FUSO_SIGAA))
-    return out
-
-
-def _fmt(dt: datetime | None) -> str | None:
-    return dt.strftime("%d/%m/%Y %H:%M") if dt else None
-
-
 def _cabecalho(tabela: Tag) -> list[str]:
     return [clean(th.get_text(" ")) for th in tabela.select("thead th")]
 
@@ -107,8 +108,10 @@ def _iter_tarefas(soup: BeautifulSoup, agora: datetime | None = None) -> list[tu
             continue
         tipo = "grupo" if "grupo" in legenda.casefold() else "individual"
         cab = _cabecalho(tabela)
-        corpo = tabela.find("tbody") or tabela
-        for tr in corpo.find_all("tr", recursive=False):
+        # só linhas desta tabela, sem tabelas aninhadas (``table#tarefas`` envolve tudo)
+        for tr in jsf.linhas_internas(tabela):
+            if tr.find_parent("table") is not tabela:
+                continue
             if not tr.find("td", attrs={"rowspan": True}, recursive=False):
                 continue  # linha de descrição (vem logo depois da principal)
             tds = tr.find_all("td", recursive=False)
@@ -117,7 +120,7 @@ def _iter_tarefas(soup: BeautifulSoup, agora: datetime | None = None) -> list[tu
             }
             titulo = col.get("Título") or clean(tr.select_one("td.first").get_text(" "))
             periodo = next((v for k, v in col.items() if k.startswith("Período")), "")
-            datas = _data_hora(periodo)
+            datas = datas_hora(periodo)
             inicio = datas[0] if datas else None
             fim = datas[1] if len(datas) > 1 else None
             possui = col.get("Possui Nota")
@@ -125,10 +128,10 @@ def _iter_tarefas(soup: BeautifulSoup, agora: datetime | None = None) -> list[tu
             t = Tarefa(
                 titulo=titulo,
                 tipo=tipo,
-                inicio=_fmt(inicio),
-                fim=_fmt(fim),
+                inicio=formatar_data_hora(inicio),
+                fim=formatar_data_hora(fim),
                 aberta=(inicio <= agora <= fim) if inicio and fim else None,
-                enviada=tr.find("a", title=re.compile(r"^Visualizar", re.IGNORECASE)) is not None,
+                enviada=jsf.find_link_por_titulo(tr, r"^Visualizar") is not None,
                 corrigida=tr.find("img", src=re.compile(r"accept\.png")) is not None,
                 possui_nota=(possui.casefold() == "sim") if possui else None,
                 envios=int(envios) if envios and envios.isdigit() else None,
@@ -229,23 +232,6 @@ def parse_formulario_envio(html: str) -> FormularioEnvio | None:
     return None
 
 
-def _mensagens(html: str | BeautifulSoup, classe: str) -> list[str]:
-    soup = soup_of(html) if isinstance(html, str) else html
-    return [t for li in soup.select(f"ul.{classe} li") if (t := clean(li.get_text(" ")))]
-
-
-def interpretar_resultado_envio(html: str) -> dict[str, Any]:
-    """Resultado do POST de envio: ``confirmado`` True (sucesso), False (erro) ou None."""
-    soup = soup_of(html)
-    erros = _mensagens(soup, "erros")
-    msgs = extract_messages(soup)
-    if any("sucesso" in m.casefold() for m in msgs):
-        return {"confirmado": True, "mensagens": msgs}
-    if erros:
-        return {"confirmado": False, "mensagens": erros}
-    return {"confirmado": None, "mensagens": msgs}
-
-
 def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip().casefold()
 
@@ -270,22 +256,22 @@ def escolher_tarefa(itens: list[tuple[Tarefa, Tag]], alvo: str) -> tuple[Tarefa,
 # --------------------------------------------------------------------------- navegação
 
 
-async def _abrir_lista(nav: Navegador, turma: str) -> httpx.Response:
-    pagina = await nav.abrir_turma(turma)
+async def _abrir_lista(nav: Navegador, turma: str, periodo: str | None = None) -> httpx.Response:
+    pagina = await nav.abrir_turma(turma, periodo)
     return await nav.clicar(pagina, "Tarefas")
 
 
-async def dados_tarefas(client: Any, turma: str) -> dict[str, Any]:
+async def dados_tarefas(client: Any, turma: str, periodo: str | None = None) -> dict[str, Any]:
     """Lista de tarefas; abre a tela da resposta só das tarefas corrigidas (nota/comentário)."""
     async with client.navegar() as nav:
-        lista = await _abrir_lista(nav, turma)
+        lista = await _abrir_lista(nav, turma, periodo)
         soup = soup_of(lista.text)
         parse_tarefas(lista.text)  # valida o layout
         itens = _iter_tarefas(soup)
         for t, tr in itens:
             if not t.corrigida:
                 continue
-            link = tr.find("a", title=re.compile(r"^Visualizar", re.IGNORECASE))
+            link = jsf.find_link_por_titulo(tr, r"^Visualizar")
             if link is None:
                 continue
             t.resposta = parse_resposta((await nav.clicar_link(lista, link)).text) or None
@@ -340,8 +326,8 @@ def _problemas(previa: dict[str, Any], form: FormularioEnvio | None, caminho: Pa
 # --------------------------------------------------------------------------- ferramentas MCP
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
-async def listar_tarefas(turma: str, atualizar: bool = False) -> Any:
+@ferramenta(SOMENTE_LEITURA)
+async def listar_tarefas(turma: str, periodo: str | None = None, atualizar: bool = False) -> Any:
     """Tarefas da turma virtual (menu Atividades > Tarefas do SIGAA).
 
     Para cada tarefa: título, tipo (individual/grupo), descrição/enunciado, anexos do
@@ -351,19 +337,18 @@ async def listar_tarefas(turma: str, atualizar: bool = False) -> Any:
 
     Args:
         turma: código (ex.: DIN00059) ou nome da turma.
+        periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores. Vazio =
+            semestre atual (ou a única turma com esse código em "Ver turmas anteriores").
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
-    try:
 
-        async def f():
-            return await dados_tarefas(get_client(), turma)
+    async def f():
+        return await dados_tarefas(get_client(), turma, periodo)
 
-        return await cached(f"tarefas:{turma.casefold()}", f, atualizar)
-    except SigaaError as e:
-        return erro(e)
+    return await cached(chave_turma("tarefas", turma, periodo), f, atualizar)
 
 
-@mcp.tool(annotations=ESCRITA)
+@ferramenta(ESCRITA)
 async def enviar_tarefa(
     turma: str,
     tarefa: str,
@@ -387,70 +372,63 @@ async def enviar_tarefa(
         comentario: comentário opcional visível ao professor.
         confirmar: true somente após confirmação explícita do usuário.
     """
-    try:
-        caminho = Path(arquivo).expanduser()
-        if not caminho.is_file():
-            return {"erro": f"Arquivo não encontrado: {caminho}"}
-        tamanho = caminho.stat().st_size
-        async with get_client().navegar() as nav:
-            lista = await _abrir_lista(nav, turma)
-            t, tr = escolher_tarefa(_iter_tarefas(soup_of(lista.text)), tarefa)
-            link = tr.find("a", title=re.compile(r"^Enviar", re.IGNORECASE))
-            if link is None:
-                raise SigaaError(f"A tarefa '{t.titulo}' não tem opção de envio no SIGAA.")
-            pagina = await nav.clicar_link(lista, link)
-            form = parse_formulario_envio(pagina.text)
-            previa: dict[str, Any] = {
-                "turma": turma,
-                "tarefa": t.titulo,
-                "tipo": t.tipo,
-                "inicio": t.inicio,
-                "fim": t.fim,
-                "aberta": form is not None,
-                "ja_enviada": t.enviada,
-                "substitui_envio_anterior": t.enviada,
-                "arquivo": caminho.name,
-                "caminho": str(caminho),
-                "tamanho": _tamanho_legivel(tamanho),
-                "tamanho_bytes": tamanho,
-                "tamanho_maximo": _tamanho_legivel(form.tamanho_maximo)
-                if form and form.tamanho_maximo
-                else None,
-                "comentario": comentario,
-            }
-            if form is None:
-                previa["mensagens_sigaa"] = _mensagens(pagina.text, "erros")
-            problemas = _problemas(previa, form, caminho)
-            if not confirmar:
-                aviso = (
-                    "NADA foi enviado. Mostre esta prévia ao usuário e peça confirmação "
-                    "explícita; só então chame enviar_tarefa de novo com confirmar=true."
-                )
-                if t.enviada:
-                    aviso += " Já existe uma resposta enviada: o novo envio a substituirá."
-                return {"enviado": False, "previa": previa, "problemas": problemas, "aviso": aviso}
-            if problemas:
-                return {"erro": " ".join(problemas), "enviado": False, "previa": previa}
-            assert form is not None
+    caminho = Path(arquivo).expanduser()
+    if not caminho.is_file():
+        return erro(f"Arquivo não encontrado: {caminho}")
+    tamanho = caminho.stat().st_size
+    async with get_client().navegar() as nav:
+        lista = await _abrir_lista(nav, turma)
+        t, tr = escolher_tarefa(_iter_tarefas(soup_of(lista.text)), tarefa)
+        link = jsf.find_link_por_titulo(tr, r"^Enviar")
+        if link is None:
+            raise SigaaError(f"A tarefa '{t.titulo}' não tem opção de envio no SIGAA.")
+        pagina = await nav.clicar_link(lista, link)
+        form = parse_formulario_envio(pagina.text)
+        previa: dict[str, Any] = {
+            "turma": turma,
+            "tarefa": t.titulo,
+            "tipo": t.tipo,
+            "inicio": t.inicio,
+            "fim": t.fim,
+            "aberta": form is not None,
+            "ja_enviada": t.enviada,
+            "substitui_envio_anterior": t.enviada,
+            "arquivo": caminho.name,
+            "caminho": str(caminho),
+            "tamanho": _tamanho_legivel(tamanho),
+            "tamanho_bytes": tamanho,
+            "tamanho_maximo": _tamanho_legivel(form.tamanho_maximo)
+            if form and form.tamanho_maximo
+            else None,
+            "comentario": comentario,
+        }
+        if form is None:
+            previa["mensagens_sigaa"] = mensagens_por_tipo(pagina.text)["erros"]
+        aviso = (
+            "NADA foi enviado. Mostre esta prévia ao usuário e peça confirmação "
+            "explícita; só então chame enviar_tarefa de novo com confirmar=true."
+        )
+        if t.enviada:
+            aviso += " Já existe uma resposta enviada: o novo envio a substituirá."
+
+        async def executar() -> dict[str, Any]:
+            assert form is not None  # sem formulário há "problemas" e nada é executado
             sub = _montar_envio(pagina, form, comentario)
             mime = mimetypes.guess_type(caminho.name)[0] or "application/octet-stream"
             files = {form.campo_arquivo: (caminho.name, caminho.read_bytes(), mime)}
-            resp = await nav.enviar(sub, files=files)
-        invalidar_cache("tarefas:")
-        res = interpretar_resultado_envio(resp.text)
-        if res["confirmado"] is False:
-            return {
-                "erro": "O SIGAA recusou o envio: " + "; ".join(res["mensagens"]),
-                "enviado": False,
-                "previa": previa,
-            }
-        out = {"enviado": True, "confirmado_pelo_sigaa": res["confirmado"], "previa": previa}
-        out["mensagens"] = res["mensagens"]
-        if not res["confirmado"]:
-            out["aviso"] = (
+            return resultado_operacao((await nav.enviar(sub, files=files)).text)
+
+        return await acao_escrita(
+            previa=previa,
+            problemas=_problemas(previa, form, caminho),
+            confirmar=confirmar,
+            executar=executar,
+            aviso=aviso,
+            cache_prefixo="tarefas:",
+            chave="enviado",
+            recusa="O SIGAA recusou o envio",
+            sem_confirmacao=(
                 "O SIGAA não exibiu mensagem de sucesso; confira com "
                 "listar_tarefas(atualizar=true) se a tarefa aparece como enviada."
-            )
-        return out
-    except SigaaError as e:
-        return erro(e)
+            ),
+        )

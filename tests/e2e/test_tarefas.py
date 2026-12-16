@@ -10,7 +10,7 @@ import pytest
 import pytest_asyncio
 
 from sigaa_mcp import app, parsers
-from sigaa_mcp.client import Navegador, SigaaClient
+from sigaa_mcp.client import SigaaClient
 from sigaa_mcp.features import tarefas as T
 
 pytestmark = [
@@ -20,19 +20,11 @@ pytestmark = [
         not (os.environ.get("SIGAA_USUARIO") and os.environ.get("SIGAA_SENHA")),
         reason="defina SIGAA_USUARIO/SIGAA_SENHA (uv run --env-file .env pytest -m e2e)",
     ),
+    # garantia extra (tests/e2e/conftest.py): qualquer submissão de formulário falha o teste
+    pytest.mark.usefixtures("proibir_envio"),
 ]
 
 DATA_HORA_RE = re.compile(r"^\d{2}/\d{2}/\d{4} \d{2}:\d{2}$")
-
-
-@pytest.fixture(autouse=True)
-def sem_envio_real(monkeypatch):
-    """Garantia extra: qualquer submissão de formulário falha o teste."""
-
-    async def proibido(self, sub, files=None):
-        raise AssertionError("e2e de tarefas nunca pode submeter formulários")
-
-    monkeypatch.setattr(Navegador, "enviar", proibido)
 
 
 @pytest_asyncio.fixture(scope="module", loop_scope="module")

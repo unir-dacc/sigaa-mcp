@@ -1,8 +1,12 @@
 # Turmas anteriores
 
-Módulo: `src/sigaa_mcp/features/turmas_anteriores.py`. Mapeado em **15/12/2026** (SIGAA
-v4.19.16, UNIR), conta de graduação. Nenhum dado pessoal registrado; ids `j_id_jsp_*` são
-exemplos e mudam.
+Módulo: `src/sigaa_mcp/features/turmas_anteriores.py` (ferramentas). O parser
+(`parsers.linhas_turmas_anteriores`, `parse_turmas_anteriores`, `escolher_turma_anterior`,
+`cabecalho_turma_virtual`) e a abertura da turma (`Navegador.abrir_turma_anterior`) ficam no
+núcleo, porque `Navegador.abrir_turma(turma, periodo)` os usa para **qualquer** ferramenta por
+turma (frequência, tarefas, materiais, notícias...) em semestres anteriores. Mapeado em
+**15/12/2026** (SIGAA v4.19.16, UNIR), conta de graduação. Nenhum dado pessoal registrado; ids
+`j_id_jsp_*` são exemplos e mudam.
 
 ## Ferramentas
 
@@ -25,7 +29,7 @@ Portal do discente → "Ver turmas anteriores" (link simples, não JSF):
 GET /sigaa/portais/discente/turmas.jsf
 ```
 
-O código chama `nav.portal()` antes (garante login/re-login) e depois `nav.get(...)`.
+`nav.get(...)` garante o login (e refaz se a sessão caiu), sem precisar passar pelo portal.
 
 ## Página "Todas as Turmas Virtuais"
 
