@@ -46,9 +46,67 @@ Antes de concluir uma tarefa:
 6. Exponha a ferramenta em `server.py` e escreva o teste e2e.
 7. Marque o item no checklist do README.
 
+## Como adicionar uma feature (padrão obrigatório)
+
+Cada funcionalidade do SIGAA vive em **um módulo próprio**, para que várias pessoas/agentes
+trabalhem em paralelo sem conflito:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `src/sigaa_mcp/features/<nome>.py` | dataclasses, parsers (funções puras), navegação e `@mcp.tool` |
+| `tests/features/test_<nome>.py` | unitários (parser) + integração (`FakeSigaa` com `rotas`) |
+| `tests/e2e/test_<nome>.py` | e2e no SIGAA real (`pytestmark` igual a `tests/e2e/test_sigaa_real.py`) |
+| `docs/features/<nome>.md` | mapeamento da página: caminho no menu, formulários, seletores, mensagens |
+
+Esqueleto de `features/<nome>.py`:
+
+```python
+from sigaa_mcp.app import SOMENTE_LEITURA, cached, erro, get_client, mcp
+from sigaa_mcp.client import SigaaError
+from sigaa_mcp.models import to_dict
+from sigaa_mcp.parsers import clean, soup_of
+
+def parse_algo(html: str) -> list[Algo]: ...          # puro, testável
+
+async def html_algo(client, turma: str) -> str:        # navegação
+    async with client.navegar() as nav:
+        pagina = await nav.abrir_turma(turma)
+        return (await nav.clicar(pagina, "Notícias")).text
+
+@mcp.tool(annotations=SOMENTE_LEITURA)
+async def algo(turma: str, atualizar: bool = False):
+    """Descrição para o modelo: o que retorna e de onde vem."""
+    try:
+        async def f():
+            return to_dict(parse_algo(await html_algo(get_client(), turma)))
+        return await cached(f"algo:{turma.casefold()}", f, atualizar)
+    except SigaaError as e:
+        return erro(e)
+```
+
+O módulo é carregado sozinho (`features.carregar()`), sem precisar registrá-lo em outro lugar.
+
+`Navegador` (via `client.navegar()`) oferece: `portal()`, `abrir_turma(t)`,
+`clicar(pagina, texto, exact=)`, `clicar_link(pagina, tag_a)`, `enviar(sub, files=)`,
+`get(url)`. Para formulários: `jsf.find_form`, `jsf.form_fields`, `jsf.FormSubmission`.
+
+Para mapear páginas reais: `uv run --env-file .env sigaa-debug caminho [--turma X] "Link" ...`
+(veja `sigaa-debug --help`).
+
+**Arquivos do núcleo** (`app.py`, `client.py`, `jsf.py`, `parsers.py`, `models.py`,
+`server.py`, `tests/fixtures.py`, `tests/fake_sigaa.py`, `README.md`, `docs/roadmap.md`): ao
+trabalhar numa feature em paralelo com outras, **não os edite**. Se precisar de algo no
+núcleo, implemente localmente no módulo da feature e relate a sugestão; quem integra
+(orquestrador) move para o núcleo e atualiza README/roadmap.
+
+**Prioridade das features:** primeiro o que é comum a todo SIGAA e usado por qualquer
+estudante (turma virtual, notas, documentos, calendário); depois o que é específico
+(biblioteca, bolsas, pesquisa, estágio...). O inventário fica em `docs/inventario-sigaa.md`.
+
 ## Arquitetura (resumo; detalhes em `docs/arquitetura.md`)
 
-- `server.py`: ferramentas MCP (`MCPServer`, SDK `mcp` 2.x), cache com TTL e erros amigáveis.
+- `app.py`: instância `MCPServer` (SDK `mcp` 2.x), anotações, cache com TTL e cliente compartilhado.
+- `server.py`: ferramentas do núcleo + `features.carregar()`; `features/`: uma funcionalidade por módulo.
 - `client.py`: sessão httpx, login/re-login, limite de taxa e lock (o JSF exige navegação
   sequencial).
 - `jsf.py`: interpreta `onclick="jsfcljs(...)"` e monta o POST com `javax.faces.ViewState`.

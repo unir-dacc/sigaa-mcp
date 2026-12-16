@@ -6,6 +6,7 @@ import sys
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+# Núcleo; features novas são verificadas nos próprios testes (tests/features/).
 FERRAMENTAS = {
     "listar_turmas",
     "consultar_notas",
@@ -25,10 +26,14 @@ async def test_servidor_lista_ferramentas_somente_leitura():
     async with stdio_client(_params()) as (r, w), ClientSession(r, w) as s:
         await s.initialize()
         tools = {t.name: t for t in (await s.list_tools()).tools}
-        assert set(tools) == FERRAMENTAS
+        assert FERRAMENTAS <= set(tools)
+        for nome in FERRAMENTAS:
+            assert tools[nome].annotations.read_only_hint is True
         for t in tools.values():
-            assert t.annotations and t.annotations.read_only_hint is True
-            assert t.description
+            assert t.annotations is not None, f"{t.name} sem annotations"
+            assert t.description, f"{t.name} sem descrição"
+            if not t.annotations.read_only_hint:  # escrita => confirmação obrigatória
+                assert "confirmar" in t.input_schema["properties"], t.name
 
 
 async def test_sem_credenciais_retorna_erro_amigavel():

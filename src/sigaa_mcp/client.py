@@ -9,6 +9,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any
 from urllib.parse import urljoin
 
 import httpx
@@ -73,10 +76,12 @@ class SigaaClient:
         r.raise_for_status()
         return r
 
-    async def _post(self, url: str, data: dict[str, str]) -> httpx.Response:
+    async def _post(
+        self, url: str, data: dict[str, str], files: dict[str, Any] | None = None
+    ) -> httpx.Response:
         await self._throttle()
-        log.debug("POST %s (%d campos)", url, len(data))
-        r = await self._http.post(url, data=data)
+        log.debug("POST %s (%d campos, %d arquivos)", url, len(data), len(files or {}))
+        r = await self._http.post(url, data=data, files=files)
         r.raise_for_status()
         return r
 
@@ -144,8 +149,10 @@ class SigaaClient:
             r = await self._get(PORTAL_DISCENTE)
         return r
 
-    async def _submit(self, sub: jsf.FormSubmission) -> httpx.Response:
-        r = await self._post(sub.url, sub.data)
+    async def _submit(
+        self, sub: jsf.FormSubmission, files: dict[str, Any] | None = None
+    ) -> httpx.Response:
+        r = await self._post(sub.url, sub.data, files)
         if self._sessao_perdida(r):
             self._logado = False
             raise SigaaError("Sessão do SIGAA expirou durante a navegação; tente novamente.")
@@ -195,3 +202,62 @@ class SigaaClient:
         async with self._lock:
             pagina = await self._abrir_turma(turma)
             return (await self._clicar(pagina, item_menu)).text
+
+    # ------------------------------------------------------------------ API para features
+
+    @asynccontextmanager
+    async def navegar(self) -> AsyncIterator[Navegador]:
+        """Sessão de navegação exclusiva (segura o lock) para fluxos com vários passos.
+
+        Exemplo (em ``features/<nome>.py``)::
+
+            async with client.navegar() as nav:
+                pagina = await nav.abrir_turma("DIN00059")
+                tarefas = await nav.clicar(pagina, "Tarefas")
+        """
+        async with self._lock:
+            yield Navegador(self)
+
+
+class Navegador:
+    """Passos de navegação JSF reutilizáveis. Obtido via ``SigaaClient.navegar()``.
+
+    Todos os métodos devolvem ``httpx.Response`` (use ``.text`` para o HTML e ``.url`` como
+    base para o próximo clique).
+    """
+
+    def __init__(self, client: SigaaClient) -> None:
+        self._c = client
+
+    async def portal(self) -> httpx.Response:
+        """Portal do discente (faz login/re-login se preciso)."""
+        return await self._c._portal()
+
+    async def abrir_turma(self, turma: str) -> httpx.Response:
+        """Página principal da turma virtual (por código ou nome)."""
+        return await self._c._abrir_turma(turma)
+
+    async def clicar(
+        self, pagina: httpx.Response, texto: str, *, exact: bool = True
+    ) -> httpx.Response:
+        """Clica num link JSF (``jsfcljs``) da página pelo texto visível."""
+        return await self._c._clicar(pagina, texto, exact=exact)
+
+    async def clicar_link(self, pagina: httpx.Response, link: Any) -> httpx.Response:
+        """Clica num ``<a>`` (Tag do BeautifulSoup) já localizado na página."""
+        acao = jsf.parse_jsfcljs(link.get("onclick", ""))
+        if acao is None:
+            raise SigaaError("Link em formato não suportado (sem jsfcljs).")
+        sub = jsf.build_submission(parsers.soup_of(pagina.text), acao, str(pagina.url))
+        return await self._c._submit(sub)
+
+    async def enviar(
+        self, sub: jsf.FormSubmission, files: dict[str, Any] | None = None
+    ) -> httpx.Response:
+        """Envia um formulário montado (``jsf.build_submission`` / ``jsf.form_fields``).
+        ``files`` no formato do httpx: ``{"campo": (nome, bytes, mime)}``."""
+        return await self._c._submit(sub, files)
+
+    async def get(self, url: str) -> httpx.Response:
+        """GET relativo à base do SIGAA (ex.: ``/sigaa/portais/discente/turmas.jsf``)."""
+        return await self._c._get(url)
