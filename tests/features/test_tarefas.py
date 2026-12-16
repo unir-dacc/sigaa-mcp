@@ -391,7 +391,7 @@ async def test_envio_confirmado_multipart(ambiente, arquivo):
     assert b"minha resposta" in corpo
     assert b'name="javax.faces.ViewState"\r\n\r\nj_id6' in corpo
     assert b'name="j_id_jsp_7_295:idEnviar"\r\n\r\nEnviar' in corpo
-    assert "Olá, professor".encode() in corpo
+    assert "Olá, professor".encode("iso-8859-1") in corpo  # charset do SIGAA
     assert b"j_id_jsp_7_295:idCancelar" not in corpo
     assert "tarefas:tst00001" not in app._cache  # cache invalidado
 

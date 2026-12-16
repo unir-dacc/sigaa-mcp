@@ -1,5 +1,7 @@
 """SIGAA falso reutilizável (httpx.MockTransport) para testes de integração."""
 
+from urllib.parse import parse_qsl
+
 import httpx
 
 from sigaa_mcp.client import SigaaClient
@@ -38,7 +40,10 @@ class FakeSigaa:
     def _dados(req: httpx.Request) -> dict:
         if req.headers.get("content-type", "").startswith("multipart/"):
             return {}
-        return dict(httpx.QueryParams(req.content.decode()))
+        # o cliente envia no charset do SIGAA (ISO-8859-1), como o navegador
+        return dict(
+            parse_qsl(req.content.decode("ascii"), keep_blank_values=True, encoding="iso-8859-1")
+        )
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         path = req.url.path

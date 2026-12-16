@@ -19,7 +19,6 @@ from bs4 import BeautifulSoup, Tag
 
 from sigaa_mcp.app import SOMENTE_LEITURA, cached, erro, get_client, mcp
 from sigaa_mcp.client import SigaaClient, SigaaError
-from sigaa_mcp.features import turmas_anteriores as ta
 from sigaa_mcp.models import to_dict
 from sigaa_mcp.parsers import clean, extract_messages, is_login_page, soup_of
 
@@ -245,20 +244,7 @@ async def html_notas_turma(client: SigaaClient, turma: str, periodo: str | None 
     anteriores (GET ``/sigaa/portais/discente/turmas.jsf``) em vez de "Minhas turmas"."""
 
     async with client.navegar() as nav:
-        if periodo is None:
-            pagina = await nav.abrir_turma(turma)
-        else:
-            await nav.portal()
-            lista = await nav.get(ta.URL_TURMAS_ANTERIORES)
-            _checar_sessao(lista.text)
-            soup = soup_of(lista.text)
-            if soup.select_one("table.listagem") is None:
-                ta.parse_turmas_anteriores(lista.text)  # lança erro de layout
-            alvo, link = ta.escolher_turma(ta._linhas(soup), turma, periodo)
-            if link is None:
-                raise SigaaError(f"A turma {alvo.codigo} ({alvo.periodo}) não tem turma virtual.")
-            pagina = await nav.clicar_link(lista, link)
-            _checar_sessao(pagina.text)
+        pagina = await nav.abrir_turma(turma, periodo)
         r = await nav.clicar(pagina, "Ver Notas")
         _checar_sessao(r.text)
         return r.text

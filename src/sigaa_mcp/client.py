@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
+import unicodedata
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urlencode, urljoin
 
 import httpx
 
@@ -46,6 +48,47 @@ def eh_html(r: httpx.Response) -> bool:
     """A resposta é uma página HTML? (sem ``content-type``, assume que sim)."""
     ct = r.headers.get("content-type", "").casefold()
     return not ct or "html" in ct
+
+
+#: Charset em que o SIGAA lê os formulários. As páginas são servidas em ISO-8859-1 e o
+#: servidor decodifica os POSTs (inclusive AJAX) assim: em 15/12/2026, "JOÃO" enviado em
+#: UTF-8 voltou como "JOÃ\x83O". O navegador envia no charset da página; fazemos o mesmo.
+CHARSET_FORM = os.environ.get("SIGAA_CHARSET", "iso-8859-1")
+
+
+def codificar(valor: str) -> bytes:
+    """Texto no charset do SIGAA; caracteres fora dele viram ``&#NNNN;`` (como o navegador)."""
+    return str(valor).encode(CHARSET_FORM, errors="xmlcharrefreplace")
+
+
+def corpo_urlencoded(data: dict[str, str]) -> bytes:
+    return urlencode(
+        [(k, v) for k, v in data.items()], encoding=CHARSET_FORM, errors="xmlcharrefreplace"
+    ).encode("ascii")
+
+
+def _nome_arquivo_ascii(nome: str) -> str:
+    """O httpx sempre codifica o nome do arquivo em UTF-8, que o SIGAA leria errado: tira
+    os acentos ("Relatório.pdf" -> "Relatorio.pdf")."""
+    sem = unicodedata.normalize("NFKD", nome)
+    return (
+        "".join(c for c in sem if not unicodedata.combining(c))
+        .encode("ascii", "replace")
+        .decode("ascii")
+        .replace("?", "_")
+    )
+
+
+def partes_multipart(data: dict[str, str], files: dict[str, Any]) -> list[tuple[str, Any]]:
+    """Campos de texto (no charset do SIGAA) + arquivos, na ordem do formulário."""
+    partes: list[tuple[str, Any]] = [(k, (None, codificar(v))) for k, v in data.items()]
+    for k, v in files.items():
+        if isinstance(v, tuple) and v and isinstance(v[0], str):
+            v = (_nome_arquivo_ascii(v[0]), *v[1:])
+        elif isinstance(v, tuple) and v and v[0] is None and isinstance(v[1], str):
+            v = (None, codificar(v[1]), *v[2:])
+        partes.append((k, v))
+    return partes
 
 
 class SigaaClient:
@@ -100,7 +143,17 @@ class SigaaClient:
     ) -> httpx.Response:
         await self._throttle()
         log.debug("POST %s (%d campos, %d arquivos)", url, len(data), len(files or {}))
-        r = await self._http.post(url, data=data, files=files, timeout=_timeout(timeout))
+        if files is None:
+            r = await self._http.post(
+                url,
+                content=corpo_urlencoded(data),
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                timeout=_timeout(timeout),
+            )
+        else:
+            r = await self._http.post(
+                url, files=partes_multipart(data, files), timeout=_timeout(timeout)
+            )
         r.raise_for_status()
         return r
 

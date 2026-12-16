@@ -69,7 +69,9 @@ _SELETOR_MENSAGENS = (
 )
 #: Avisos do sistema que aparecem em toda página (não dizem nada sobre a consulta).
 _GLOBAL_RE = re.compile(r"ser[áa] reiniciado|manuten[çc][ãa]o programada", re.IGNORECASE)
-_RUIDO_RE = re.compile(r"^[×x]\s+|\s*\(?fechar mensagens\)?\s*$", re.IGNORECASE)
+_RUIDO_RE = re.compile(
+    r"^(?:[×x]\s+)?(?:fechar\s+(?=\S))?|\s*\(?fechar mensagens\)?\s*$", re.IGNORECASE
+)
 
 
 def _tipo_mensagem(node: Tag) -> str:
@@ -87,6 +89,20 @@ def _tipo_mensagem(node: Tag) -> str:
     return "info"
 
 
+def _texto_sem_botoes(node: Tag) -> str:
+    """Texto do aviso sem o botão de fechar dos alertas do portal beta ("Fechar", "×")."""
+    partes = [
+        str(t)
+        for t in node.find_all(string=True)
+        if not any(
+            p.name == "button" or "close" in (p.get("class") or [])
+            for p in t.parents
+            if p is not node and isinstance(p, Tag)
+        )
+    ]
+    return clean(" ".join(partes))
+
+
 def _eh_global(node: Tag, texto: str) -> bool:
     return "alert-warning" in (node.get("class") or []) or bool(_GLOBAL_RE.search(texto))
 
@@ -98,7 +114,7 @@ def _mensagens(html: str | BeautifulSoup, incluir_globais: bool) -> list[tuple[s
     for node in soup.select(_SELETOR_MENSAGENS):
         if node.name == "div" and node.find("li"):
             continue  # a lista interna já é lida item a item
-        t = _RUIDO_RE.sub("", clean(node.get_text(" "))).strip()
+        t = _RUIDO_RE.sub("", _texto_sem_botoes(node)).strip()
         if not t or t in vistas or "fechar mensagens" in t.casefold():
             continue
         if not incluir_globais and _eh_global(node, t):

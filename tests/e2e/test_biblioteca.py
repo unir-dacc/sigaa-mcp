@@ -41,13 +41,13 @@ def sem_renovacao_real(monkeypatch):
         if any("Quitacao" in k or "Reserva" in k for k in sub.data):
             raise AssertionError("e2e da biblioteca nunca pode acionar quitação/reserva")
 
-    async def enviar_seguro(self, sub, files=None):
+    async def enviar_seguro(self, sub, *args, **kw):
         checar(sub)
-        return await enviar(self, sub, files)
+        return await enviar(self, sub, *args, **kw)
 
-    async def submit_seguro(self, sub, files=None):
+    async def submit_seguro(self, sub, *args, **kw):
         checar(sub)
-        return await submit(self, sub, files)
+        return await submit(self, sub, *args, **kw)
 
     monkeypatch.setattr(Navegador, "enviar", enviar_seguro)
     monkeypatch.setattr(SigaaClient, "_submit", submit_seguro)

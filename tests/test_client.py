@@ -199,3 +199,17 @@ async def test_abrir_turma_confere_cabecalho():
     with pytest.raises(SigaaError, match="abriu outra turma"):
         await c.html_turma("TST00001")
     await c.aclose()
+
+
+def test_formularios_no_charset_do_sigaa():
+    """O SIGAA lê os POSTs em ISO-8859-1 (medido: "JOÃO" em UTF-8 voltou "JOÃ\\x83O")."""
+    from sigaa_mcp.client import corpo_urlencoded, partes_multipart
+
+    assert corpo_urlencoded({"nome": "JOÃO", "x": "a b"}) == b"nome=JO%C3O&x=a+b"
+    # fora do Latin-1: referência numérica, como o navegador faz
+    assert corpo_urlencoded({"t": "oi 😀"}) == b"t=oi+%26%23128512%3B"
+    partes = partes_multipart(
+        {"assunto": "Você"}, {"arq": ("Relatório final.pdf", b"%PDF", "application/pdf")}
+    )
+    assert partes[0] == ("assunto", (None, "Você".encode("iso-8859-1")))
+    assert partes[1] == ("arq", ("Relatorio final.pdf", b"%PDF", "application/pdf"))

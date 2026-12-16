@@ -334,7 +334,8 @@ def parse_lista_foruns(html: str) -> ListaForuns:
         vazio = fieldset.select_one("p.empty-listing")
         if vazio is None:
             raise SigaaError("Lista de fóruns sem tabela nem mensagem (o SIGAA mudou?).")
-        lista.mensagens.append(clean(vazio.get_text(" ")))
+        if (t := clean(vazio.get_text(" "))) not in lista.mensagens:
+            lista.mensagens.append(t)
         return lista
     for tabela in tabelas:
         fs = tabela.find_parent("fieldset")
@@ -470,8 +471,10 @@ def parse_forum(html: str, numero: int = 1) -> PaginaForum:
     tabela = next((t for t in soup.select("table.listing") if t is not tab), None)
     if tabela is not None:
         pagina.topicos = _parse_tabela_topicos(tabela)
-    elif (vazio := soup.select_one("p.empty-listing")) is not None:
-        pagina.mensagens.append(clean(vazio.get_text(" ")))
+    elif (vazio := soup.select_one("p.empty-listing")) is not None and (
+        t := clean(vazio.get_text(" "))
+    ) not in pagina.mensagens:
+        pagina.mensagens.append(t)
     forum.topicos = len(pagina.topicos)
     pagina.permite_novo_topico = botao_novo_topico(soup) is not None
     return pagina

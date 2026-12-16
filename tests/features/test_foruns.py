@@ -7,6 +7,7 @@ fórum (veja docs/features/foruns.md).
 """
 
 import re
+from urllib.parse import parse_qsl
 
 import httpx
 import pytest
@@ -322,9 +323,10 @@ ERRO_VAZIO = '<div id="painel-erros"><ul class="erros"><li>Mensagem: Campo obrig
 def campos(req: httpx.Request) -> dict[str, str]:
     """Campos de um POST urlencoded ou multipart (o FakeSigaa só decodifica urlencoded)."""
     tipo = req.headers.get("content-type", "")
-    corpo = req.content.decode()
+    # o cliente envia no charset do SIGAA (ISO-8859-1), como o navegador
+    corpo = req.content.decode("iso-8859-1")
     if "multipart" not in tipo:
-        return dict(httpx.QueryParams(corpo))
+        return dict(parse_qsl(corpo, keep_blank_values=True, encoding="iso-8859-1"))
     out = {}
     for m in re.finditer(
         r'name="([^"]+)"(?:; filename="[^"]*")?\r\n(?:Content-Type: [^\r]*\r\n)?\r\n(.*?)\r\n--',

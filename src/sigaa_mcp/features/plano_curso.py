@@ -501,7 +501,9 @@ def parse_avaliacoes(html: str, turma: str = "") -> AvaliacoesTurma:
         res.avaliacoes = parse_avaliacoes_tabela(tabela)
     if not res.avaliacoes:
         texto = clean(vazio.get_text(" ")) if vazio else ""
-        res.mensagens.append(texto or "Nenhuma avaliação cadastrada nesta turma.")
+        msg = texto or "Nenhuma avaliação cadastrada nesta turma."
+        if msg not in res.mensagens:
+            res.mensagens.append(msg)
     return res
 
 

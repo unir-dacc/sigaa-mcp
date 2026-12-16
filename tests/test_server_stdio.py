@@ -21,14 +21,49 @@ SOMENTE_LEITURA = {
     "listar_materiais",
     "indices_academicos",
     "calendario_academico",
+    "listar_aacc",
+    "detalhar_aacc",
+    "tipos_aacc",
+    "plano_de_curso",
+    "programa_componente",
+    "avaliacoes_turma",
+    "integralizacao",
+    "componentes_pendentes",
+    "emprestimos_ativos",
+    "historico_emprestimos",
+    "pesquisar_acervo",
+    "foruns_turma",
+    "topicos_forum_turma",
+    "ler_topico_turma",
+    "forum_curso",
+    "ler_topico_curso",
+    "listar_questionarios",
+    "listar_enquetes",
+    "notas_da_turma",
+    "listar_mensagens",
+    "buscar_destinatarios",
+    "perfil_usuario",
 }
 DOWNLOAD_LOCAL = {
     "baixar_material",
     "baixar_historico",
     "baixar_atestado_matricula",
     "baixar_declaracao_vinculo",
+    "baixar_comprovante_aacc",
+    # não altera o SIGAA de forma relevante, mas muda estado (marca a mensagem como lida)
+    "ler_mensagem",
 }
-ESCRITA = {"enviar_tarefa"}
+ESCRITA = {
+    "enviar_tarefa",
+    "registrar_aacc",
+    "renovar_emprestimos",
+    "postar_topico_turma",
+    "responder_topico_turma",
+    "postar_topico_curso",
+    "responder_topico_curso",
+    "votar_enquete",
+    "enviar_mensagem",
+}
 FERRAMENTAS = SOMENTE_LEITURA | DOWNLOAD_LOCAL | ESCRITA
 #: Ferramentas por turma que aceitam ``periodo`` (turmas de semestres anteriores).
 COM_PERIODO = {
@@ -39,6 +74,7 @@ COM_PERIODO = {
     "baixar_material",
     "listar_noticias",
     "turma_virtual_anterior",
+    "notas_da_turma",
 }
 
 

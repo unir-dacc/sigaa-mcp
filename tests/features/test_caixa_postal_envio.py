@@ -108,7 +108,7 @@ def _norm(t: str) -> str:
 
 
 def _multipart(req: httpx.Request) -> dict[str, str]:
-    corpo = req.content.decode("utf-8", "replace")
+    corpo = req.content.decode("iso-8859-1")  # charset do SIGAA
     return {
         m.group(1): m.group(2)
         for m in re.finditer(

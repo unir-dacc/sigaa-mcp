@@ -7,6 +7,7 @@ from sigaa_mcp import app
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import notas_turma as N
 
+from .. import fixtures as fx
 from ..fake_sigaa import FakeSigaa, make_client
 
 # ----------------------------------------------------------------------------- fixtures
@@ -22,11 +23,12 @@ MENU = """
 TURMA = f"""
 <html><body>
 <a href="/sigaa/logar.do?dispatch=logOff">Sair</a>
-<p id="linkCodigoTurma">TST00001 - </p>
+{fx.cabecalho_turma("TST00001", "Disciplina Exemplo", "2026.2")}
 {MENU}
 <div class="topico-aula"><div class="titulo">Aula 1</div></div>
 </body></html>
 """
+TURMA_ANTIGA = TURMA.replace("TST00001 - ", "TST00007 - ").replace("(2026.2 -", "(2025.1 -")
 
 # Sem notas o SIGAA volta para a página principal da turma com um aviso.
 SEM_NOTAS = TURMA.replace(
@@ -194,9 +196,12 @@ RELATORIO_ANTIGO = RELATORIO.replace(
 
 
 class Rotas:
-    def __init__(self, notas: str = RELATORIO, antigo: str = RELATORIO_ANTIGO):
+    def __init__(
+        self, notas: str = RELATORIO, antigo: str = RELATORIO_ANTIGO, turma_antiga: str = ""
+    ):
         self.notas = notas
         self.antigo = antigo
+        self.turma_antiga = turma_antiga or TURMA_ANTIGA
         self.turma_aberta: str | None = None
 
     def __call__(self, req: httpx.Request, dados: dict):
@@ -206,7 +211,7 @@ class Rotas:
                 return httpx.Response(200, text=TURMAS_ANTERIORES)
             assert dados["frontEndIdTurma"] == "ID07"
             self.turma_aberta = "antiga"
-            return httpx.Response(200, text=TURMA)
+            return httpx.Response(200, text=self.turma_antiga)
         if req.method != "POST":
             return None
         if path == "/sigaa/portais/discente/beta/discente.jsf" and "frontEndIdTurma" in dados:
@@ -268,9 +273,9 @@ async def test_notas_da_turma_anterior(ambiente):
 
 
 async def test_notas_da_turma_confere_turma_aberta(ambiente):
-    ambiente(antigo=RELATORIO)  # SIGAA "abre" outra turma
+    ambiente(turma_antiga=TURMA)  # SIGAA "abre" outra turma
     res = await N.notas_da_turma("TST00007", periodo="2025.1")
-    assert "TST00001 em vez de TST00007" in res["erro"]
+    assert "abriu outra turma (TST00001) em vez de TST00007" in res["erro"]
 
 
 async def test_turma_inexistente(ambiente):

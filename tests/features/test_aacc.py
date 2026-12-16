@@ -1,6 +1,7 @@
 """AACC: parsers (HTML sintético com a estrutura real) e fluxos contra o FakeSigaa."""
 
 from pathlib import Path
+from urllib.parse import parse_qsl
 
 import httpx
 import pytest
@@ -519,11 +520,17 @@ async def test_envio_confirmado(ambiente, arquivo):
     assert b'name="form:tipoAtividadeAutonoma"\r\n\r\n2361' in corpo
     assert b"Cinema com debate" in corpo
     assert b'name="javax.faces.ViewState"\r\n\r\nj_id5' in corpo
-    assert 'name="form:submeter"\r\n\r\nPróximo Passo >>'.encode() in corpo
+    assert 'name="form:submeter"\r\n\r\nPróximo Passo >>'.encode("iso-8859-1") in corpo
     assert b"form:btnCancelar" not in corpo
     # etapa 2: só o botão Confirmar (nunca Voltar/Cancelar)
     assert len(rotas.confirmacoes) == 1
-    dados = dict(httpx.QueryParams(rotas.confirmacoes[0].content.decode()))
+    dados = dict(
+        parse_qsl(
+            rotas.confirmacoes[0].content.decode("ascii"),
+            keep_blank_values=True,
+            encoding="iso-8859-1",
+        )
+    )
     assert dados["form:confirmar"] == "Confirmar" and dados["javax.faces.ViewState"] == "j_id6"
     assert "form:voltar" not in dados and "form:btnCancelar" not in dados
     assert "aacc:lista" not in app._cache
