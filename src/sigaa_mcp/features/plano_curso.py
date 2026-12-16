@@ -27,7 +27,7 @@ from typing import Any
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
-from sigaa_mcp.app import SOMENTE_LEITURA, cached, erro, get_client, mcp
+from sigaa_mcp.app import SOMENTE_LEITURA, cached, chave_turma, ferramenta, get_client
 from sigaa_mcp.client import SigaaClient, SigaaError
 from sigaa_mcp.models import to_dict
 from sigaa_mcp.parsers import clean, extract_messages, soup_of
@@ -187,11 +187,6 @@ def _chave(rotulo: str) -> str:
     return re.sub(r"\s+", " ", sem_acento.replace("-", " ")).strip().rstrip(":").strip().casefold()
 
 
-def _sem_avisos_globais(mensagens: list[str]) -> list[str]:
-    """Remove avisos que aparecem em toda página (ex.: reinício do sistema às 22:00)."""
-    return [m for m in mensagens if "será reiniciado" not in m.casefold()]
-
-
 def _linhas(tabela: Tag) -> list[Tag]:
     """``tr`` da própria tabela (ignora tabelas aninhadas no conteúdo)."""
     return [tr for tr in tabela.find_all("tr") if tr.find_parent("table") is tabela]
@@ -340,7 +335,7 @@ def parse_plano_curso(html: str, turma: str = "") -> PlanoCurso:
     """Página "Plano de Curso" da turma virtual."""
     soup = soup_of(html)
     conteudo = soup.select_one("#conteudo") or soup
-    plano = PlanoCurso(turma=turma, mensagens=_sem_avisos_globais(extract_messages(soup)))
+    plano = PlanoCurso(turma=turma, mensagens=extract_messages(soup))
     if not _eh_pagina_plano(conteudo):
         if plano.mensagens:  # ex.: "Esta turma ainda não possui um plano cadastrado."
             return plano
@@ -431,7 +426,7 @@ def _atribuir_programa(prog: ProgramaComponente, rotulo: str, valor: str | None)
 def parse_programa(html: str, turma: str = "") -> ProgramaComponente:
     """Página de impressão "Visualizar Programa" do componente curricular."""
     soup = soup_of(html)
-    prog = ProgramaComponente(turma=turma, mensagens=_sem_avisos_globais(extract_messages(soup)))
+    prog = ProgramaComponente(turma=turma, mensagens=extract_messages(soup))
     visualizacao = soup.select_one("table.visualizacao")
     relatorio = soup.select_one("table.programaRelatorio")
     if visualizacao is None and relatorio is None:
@@ -484,7 +479,7 @@ def parse_avaliacoes(html: str, turma: str = "") -> AvaliacoesTurma:
     """Atividades > Avaliações ("Datas de Avaliações")."""
     soup = soup_of(html)
     conteudo = soup.select_one("#conteudo") or soup
-    res = AvaliacoesTurma(turma=turma, mensagens=_sem_avisos_globais(extract_messages(soup)))
+    res = AvaliacoesTurma(turma=turma, mensagens=extract_messages(soup))
     fieldset = None
     for legend in conteudo.find_all("legend"):
         if _chave(clean(legend.get_text(" "))).startswith("datas de avaliac"):
@@ -510,34 +505,38 @@ def parse_avaliacoes(html: str, turma: str = "") -> AvaliacoesTurma:
 # --------------------------------------------------------------------------- navegação
 
 
-async def html_plano(client: SigaaClient, turma: str) -> str:
+async def html_plano(client: SigaaClient, turma: str, periodo: str | None = None) -> str:
     """Turma → menu "Plano de Curso"."""
     async with client.navegar() as nav:
-        pagina = await nav.abrir_turma(turma)
+        pagina = await nav.abrir_turma(turma, periodo)
         return (await nav.clicar(pagina, "Plano de Curso")).text
 
 
-async def html_programa(client: SigaaClient, turma: str) -> tuple[str, str | None]:
+async def html_programa(
+    client: SigaaClient, turma: str, periodo: str | None = None
+) -> tuple[str, str | None]:
     """Turma → menu "Visualizar Programa". Devolve ``(html, content_type)``."""
     async with client.navegar() as nav:
-        pagina = await nav.abrir_turma(turma)
+        pagina = await nav.abrir_turma(turma, periodo)
         r = await nav.clicar(pagina, "Visualizar Programa")
         return r.text, r.headers.get("content-type")
 
 
-async def html_avaliacoes(client: SigaaClient, turma: str) -> str:
+async def html_avaliacoes(client: SigaaClient, turma: str, periodo: str | None = None) -> str:
     """Turma → menu Atividades > "Avaliações"."""
     async with client.navegar() as nav:
-        pagina = await nav.abrir_turma(turma)
+        pagina = await nav.abrir_turma(turma, periodo)
         return (await nav.clicar(pagina, "Avaliações")).text
 
 
-async def obter_plano(client: SigaaClient, turma: str) -> dict[str, Any]:
-    return to_dict(parse_plano_curso(await html_plano(client, turma), turma))
+async def obter_plano(client: SigaaClient, turma: str, periodo: str | None = None) -> dict:
+    return to_dict(parse_plano_curso(await html_plano(client, turma, periodo), turma))
 
 
-async def obter_programa(client: SigaaClient, turma: str) -> dict[str, Any]:
-    html, content_type = await html_programa(client, turma)
+async def obter_programa(
+    client: SigaaClient, turma: str, periodo: str | None = None
+) -> dict[str, Any]:
+    html, content_type = await html_programa(client, turma, periodo)
     if _eh_arquivo(content_type):
         return {
             "turma": turma,
@@ -547,15 +546,19 @@ async def obter_programa(client: SigaaClient, turma: str) -> dict[str, Any]:
     return to_dict(parse_programa(html, turma))
 
 
-async def obter_avaliacoes(client: SigaaClient, turma: str) -> dict[str, Any]:
-    return to_dict(parse_avaliacoes(await html_avaliacoes(client, turma), turma))
+async def obter_avaliacoes(
+    client: SigaaClient, turma: str, periodo: str | None = None
+) -> dict[str, Any]:
+    return to_dict(parse_avaliacoes(await html_avaliacoes(client, turma, periodo), turma))
 
 
 # --------------------------------------------------------------------------- ferramentas MCP
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
-async def plano_de_curso(turma: str, atualizar: bool = False) -> dict[str, Any]:
+@ferramenta(SOMENTE_LEITURA)
+async def plano_de_curso(
+    turma: str, periodo: str | None = None, atualizar: bool = False
+) -> dict[str, Any]:
     """Plano de curso definido pelo docente (turma virtual, menu Turma > Plano de Curso).
 
     Retorna `cadastrado` (false se o docente ainda não cadastrou; veja `mensagens`),
@@ -568,18 +571,20 @@ async def plano_de_curso(turma: str, atualizar: bool = False) -> dict[str, Any]:
 
     Args:
         turma: código (ex.: DIN00059) ou nome da turma; veja listar_turmas.
+        periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores.
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
-    try:
-        return await cached(
-            f"plano_curso:{turma.casefold()}", lambda: obter_plano(get_client(), turma), atualizar
-        )
-    except SigaaError as e:
-        return erro(e)
+    return await cached(
+        chave_turma("plano_curso", turma, periodo),
+        lambda: obter_plano(get_client(), turma, periodo),
+        atualizar,
+    )
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
-async def programa_componente(turma: str, atualizar: bool = False) -> dict[str, Any]:
+@ferramenta(SOMENTE_LEITURA)
+async def programa_componente(
+    turma: str, periodo: str | None = None, atualizar: bool = False
+) -> dict[str, Any]:
     """Programa oficial do componente curricular da turma (turma virtual, menu Turma >
     Visualizar Programa).
 
@@ -591,20 +596,20 @@ async def programa_componente(turma: str, atualizar: bool = False) -> dict[str, 
 
     Args:
         turma: código (ex.: DIN00059) ou nome da turma; veja listar_turmas.
+        periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores.
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
-    try:
-        return await cached(
-            f"programa_componente:{turma.casefold()}",
-            lambda: obter_programa(get_client(), turma),
-            atualizar,
-        )
-    except SigaaError as e:
-        return erro(e)
+    return await cached(
+        chave_turma("programa_componente", turma, periodo),
+        lambda: obter_programa(get_client(), turma, periodo),
+        atualizar,
+    )
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
-async def avaliacoes_turma(turma: str, atualizar: bool = False) -> dict[str, Any]:
+@ferramenta(SOMENTE_LEITURA)
+async def avaliacoes_turma(
+    turma: str, periodo: str | None = None, atualizar: bool = False
+) -> dict[str, Any]:
     """Todas as datas de avaliações cadastradas na turma (turma virtual, menu Atividades >
     Avaliações), não só as próximas.
 
@@ -614,13 +619,11 @@ async def avaliacoes_turma(turma: str, atualizar: bool = False) -> dict[str, Any
 
     Args:
         turma: código (ex.: DIN00059) ou nome da turma; veja listar_turmas.
+        periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores.
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
-    try:
-        return await cached(
-            f"avaliacoes_turma:{turma.casefold()}",
-            lambda: obter_avaliacoes(get_client(), turma),
-            atualizar,
-        )
-    except SigaaError as e:
-        return erro(e)
+    return await cached(
+        chave_turma("avaliacoes_turma", turma, periodo),
+        lambda: obter_avaliacoes(get_client(), turma, periodo),
+        atualizar,
+    )
