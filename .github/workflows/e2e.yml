@@ -1,0 +1,32 @@
+name: E2E (SIGAA real)
+
+# Só roda manualmente (aba Actions > E2E > Run workflow).
+# Precisa dos secrets SIGAA_USUARIO e SIGAA_SENHA configurados no repositório.
+# ATENÇÃO: quem tem permissão de escrita no repo consegue, em tese, ler esses
+# secrets alterando um workflow. Use uma conta de teste se houver; prefira rodar
+# o e2e localmente: `uv run --env-file .env pytest -m e2e`.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    environment: sigaa-e2e
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked --python 3.12
+      - name: Testes e2e
+        env:
+          SIGAA_USUARIO: ${{ secrets.SIGAA_USUARIO }}
+          SIGAA_SENHA: ${{ secrets.SIGAA_SENHA }}
+        run: |
+          if [ -z "$SIGAA_USUARIO" ] || [ -z "$SIGAA_SENHA" ]; then
+            echo "::error::Secrets SIGAA_USUARIO/SIGAA_SENHA não configurados"; exit 1
+          fi
+          uv run pytest -m e2e -v
