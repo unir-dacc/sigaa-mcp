@@ -9,7 +9,7 @@ empréstimos ativos e com histórico**. Nenhum dado pessoal registrado aqui.
 | `emprestimos_ativos(atualizar=False)` | `SOMENTE_LEITURA` | Biblioteca > Empréstimos > Visualizar Empréstimos Ativos |
 | `historico_emprestimos(limite=50, atualizar=False)` | `SOMENTE_LEITURA` | Biblioteca > Empréstimos > Meu Histórico de Empréstimos |
 | `pesquisar_acervo(termo, campo="titulo", limite=20, exemplares=False)` | `SOMENTE_LEITURA` | Biblioteca > Pesquisar Material no Acervo (aba Multi Campo) |
-| `renovar_emprestimos(itens, confirmar=False)` | `ESCRITA` | Biblioteca > Empréstimos > Renovar Meus Empréstimos |
+| `renovar_emprestimos(itens, confirmar=False, token_confirmacao=None)` | `ESCRITA` | Biblioteca > Empréstimos > Renovar Meus Empréstimos |
 
 Cache: `biblioteca:ativos`, `biblioteca:historico` (relatório completo; `limite` só corta a
 saída) e `biblioteca:acervo:<campo>:<termo>:<limite>:<exemplares>`. A renovação confirmada
@@ -208,3 +208,5 @@ se sabe **sem clicar** (menu do portal + inventário):
   renovação** (POST, comprovante, mensagens de sucesso/erro). Testados só com HTML sintético
   no `FakeSigaa`. Ao ter uma conta com empréstimo, rode `sigaa-debug caminho "Visualizar
   Empréstimos Ativos"` e `"Renovar Meus Empréstimos"` (só abrir) e ajuste as fixtures.
+
+> Toda escrita segue `app.acao_escrita`: a prévia devolve `token_confirmacao` (uso único, 10 min, amarrado aos parâmetros) e a execução exige `confirmar=true` **e** esse token; timeout/falha de rede durante o envio devolve `resultado_incerto: true` (não repita; confira com a consulta indicada).

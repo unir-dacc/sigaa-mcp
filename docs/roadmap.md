@@ -25,6 +25,11 @@
       escrita), `downloads`, helpers de mensagens/datas/links-ícone, timeout por requisição
 - [x] `periodo` nas ferramentas por turma (turmas de semestres anteriores)
 - [x] pre-commit (ruff lint + format)
+- [x] Segurança das escritas: `token_confirmacao` da prévia (uso único, amarrado aos
+      parâmetros), `resultado_incerto` em timeout durante o envio, uploads restritos
+      (`uploads.py`, `SIGAA_UPLOAD_DIRS`) e `@ferramenta` em todas as ferramentas (teste que
+      percorre todas com o SIGAA fora do ar)
+- [x] Código de verificação dos PDFs (histórico, declaração de vínculo) via `pypdf`
 - [ ] Datas normalizadas (ISO 8601) em todas as ferramentas e prazos calculados ("vence em 2 dias")
 
 ## Ações de escrita (decididas em 15/12/2026)

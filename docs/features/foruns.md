@@ -12,10 +12,10 @@ conta de graduação. Nenhum dado pessoal registrado; ids `j_id_jsp_*` são exem
 | `ler_topico_turma(turma, forum, topico, limite=30)` | leitura | `{turma, forum, topico, total, mensagens: [{autor, data, texto, titulo, anexo}], truncado, pode_responder, avisos}` |
 | `forum_curso(atualizar=False)` | leitura | `{forum, descricao, total, topicos: [...], mensagens}` |
 | `ler_topico_curso(topico, limite=30)` | leitura | `{topico, paginas, mensagens, truncado, pode_responder, avisos}` |
-| `postar_topico_turma(turma, forum, titulo, texto, confirmar=False)` | **escrita** | prévia ou `{publicado, confirmado_pelo_sigaa, visivel, mensagens, previa}` |
-| `responder_topico_turma(turma, forum, topico, texto, confirmar=False)` | **escrita** | idem |
-| `postar_topico_curso(titulo, texto, confirmar=False)` | **escrita** | idem |
-| `responder_topico_curso(topico, texto, confirmar=False)` | **escrita** | idem |
+| `postar_topico_turma(turma, forum, titulo, texto, periodo=None, confirmar=False, token_confirmacao=None)` | **escrita** | prévia ou `{publicado, confirmado_pelo_sigaa, visivel, mensagens, previa}` |
+| `responder_topico_turma(turma, forum, topico, texto, periodo=None, confirmar=False, token_confirmacao=None)` | **escrita** | idem |
+| `postar_topico_curso(titulo, texto, confirmar=False, token_confirmacao=None)` | **escrita** | idem |
+| `responder_topico_curso(topico, texto, confirmar=False, token_confirmacao=None)` | **escrita** | idem |
 
 Regras comuns:
 
@@ -171,3 +171,5 @@ e-mail" só aparecem para coordenação/gestores.
 
 - "Nenhum fórum foi encontrado." (`p.empty-listing`, turma sem fórum).
 - Aviso global "O sistema será reiniciado às 22:00 ..." (`ul.warning`), ignorado.
+
+> Toda escrita segue `app.acao_escrita`: a prévia devolve `token_confirmacao` (uso único, 10 min, amarrado aos parâmetros) e a execução exige `confirmar=true` **e** esse token; timeout/falha de rede durante o envio devolve `resultado_incerto: true` (não repita; confira com a consulta indicada).

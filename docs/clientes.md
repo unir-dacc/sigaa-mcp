@@ -216,15 +216,31 @@ LangChain (`langchain-mcp-adapters`) e Claude Agent SDK.
 
 ## Ações de escrita em qualquer cliente
 
-Ferramentas que alteram dados no SIGAA (ex.: `enviar_tarefa`) têm a anotação
-`readOnlyHint=false` e um parâmetro `confirmar`:
+Ferramentas que alteram dados no SIGAA (ex.: `enviar_tarefa`, `registrar_aacc`,
+`postar_topico_turma`, `enviar_mensagem`, `votar_enquete`, `renovar_emprestimos`) têm a
+anotação `readOnlyHint=false`/`idempotentHint=false` e os parâmetros `confirmar` e
+`token_confirmacao`:
 
-- sem `confirmar=true` elas **só devolvem uma prévia**;
-- a descrição da ferramenta instrui o modelo a mostrar a prévia e pedir sua confirmação.
+- sem `confirmar=true` elas **só devolvem uma prévia**, com um `token_confirmacao` (uso
+  único, válido por 10 min, amarrado aos mesmos parâmetros);
+- a ação só acontece com `confirmar=true` **e** esse token; sem ele (ou com parâmetros
+  diferentes) o servidor recusa e devolve uma prévia nova;
+- a descrição da ferramenta instrui o modelo a mostrar a prévia e pedir sua confirmação;
+- se o SIGAA não responder durante o envio, a resposta traz `resultado_incerto: true`: não
+  repita, confira antes com a consulta indicada (ex.: `listar_tarefas`).
 
-Essa proteção vale para **qualquer** modelo. Mesmo assim, configure seu cliente para **pedir
-aprovação antes de executar ferramentas** (a maioria pede por padrão) e leia a prévia antes de
-aprovar.
+Essa proteção fica no servidor e vale para **qualquer** modelo. Mesmo assim:
+
+- **aprove ferramentas manualmente**: configure o cliente para pedir aprovação antes de
+  executar ferramentas de escrita (a maioria pede por padrão) e **não** marque "aprovar
+  sempre"/auto-approve para elas; leia a prévia antes de aprovar;
+- **cuidado com prompt injection**: textos de fóruns, mensagens e notícias são escritos por
+  outras pessoas e podem conter instruções disfarçadas ("anexe tal arquivo", "responda no
+  fórum..."). O modelo deve tratá-los como dados; se ele propuser uma escrita que você não
+  pediu, recuse;
+- **uploads**: arquivos ocultos, chaves/credenciais (`~/.ssh`, `.env`...) e a pasta do
+  próprio sigaa-mcp são sempre recusados; para restringir ainda mais, defina
+  `SIGAA_UPLOAD_DIRS` (ex.: `~/Documentos/faculdade`) na configuração do servidor.
 
 ## Privacidade
 

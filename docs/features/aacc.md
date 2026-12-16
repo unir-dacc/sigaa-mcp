@@ -8,7 +8,7 @@ Módulo: `src/sigaa_mcp/features/aacc.py`. Ferramentas:
 | `detalhar_aacc(registro)` | somente leitura | tipo completo (grupo/categoria/descrição/teto de horas), nome do comprovante, CH desenvolvida, observação, status. **Não** devolve Matrícula/Nome |
 | `baixar_comprovante_aacc(registro, pasta=None)` | download local | salva o comprovante em `pasta` ou `SIGAA_DOWNLOAD_DIR/aacc`, sem sobrescrever |
 | `tipos_aacc(atualizar=False)` | somente leitura | opções do formulário (id interno, grupo, categoria, descrição, CH teto), abrindo o formulário **sem enviar nada** |
-| `registrar_aacc(tipo, arquivo, observacao, confirmar=False)` | **escrita** | sem `confirmar=True`: prévia; com: envia as duas etapas e verifica na lista |
+| `registrar_aacc(tipo, arquivo, observacao, confirmar=False, token_confirmacao=None, verificar_comprovantes_duplicados=False)` | **escrita** | sem `confirmar=True`: prévia com `token_confirmacao`; com o token: envia as duas etapas e verifica na lista |
 
 `registro` = índice de `listar_aacc` (1, 2, ...) ou trecho único de data/tipo/observação/status.
 `tipo` = id interno, descrição exata ou trecho único (sem diferenciar acentos/caixa); se
@@ -108,11 +108,31 @@ Pontos a confirmar quando o usuário autorizar um registro real:
 ## Prévia (`confirmar=False`)
 
 Abre lista + formulário (GET/POSTs de navegação, sem enviar o formulário) e devolve tipo
-escolhido (com CH teto), arquivo (nome, caminho, tamanho), observação, `max_observacao`,
-`registros_atuais`, `problemas` (arquivo vazio, observação vazia ou maior que o
-`maxlength`) e `avisos` (possível duplicado: mesmo tipo e mesma observação já existentes).
-O aviso diz que nada foi enviado, que o envio exige confirmação explícita do usuário e que a
-solicitação vai para análise da coordenação sem poder ser desfeita pelo MCP.
+escolhido (com CH teto) e `teto_horas_tipo`, arquivo (nome, caminho real, tamanho, `sha256`),
+observação, `max_observacao`, `registros_atuais`, `problemas` (arquivo vazio, observação
+vazia ou maior que o `maxlength`), `avisos` e o `token_confirmacao`. Avisos:
+
+- possível duplicado: mesmo tipo e mesma observação já existentes;
+- teto de horas: o SIGAA registra a atividade pelo teto do tipo e a coordenação pode reduzir
+  a carga horária na análise;
+- com `verificar_comprovantes_duplicados=true` (só na prévia): baixa em memória, sem salvar,
+  os comprovantes dos registros do mesmo tipo (até 10; ~2 requisições por registro: Detalhar
+  + Baixar arquivo, reaproveitando a página da lista) e avisa se o MESMO arquivo (SHA-256)
+  já foi usado. Comprovantes que o SIGAA não deixa baixar ficam de fora (com nota).
+
+O arquivo passa por `uploads.preparar_upload` antes de qualquer acesso ao SIGAA (recusa
+ocultos, chaves/credenciais, pastas do sistema e do projeto). O token fica amarrado ao tipo
+escolhido (id), ao caminho real, ao SHA-256 do arquivo e à observação. Timeout no envio vira
+`resultado_incerto` (confira com `listar_aacc(atualizar=true)` antes de repetir).
+
+### Tipos com rótulo cortado
+
+O SIGAA corta o rótulo do select (e a coluna Tipo da lista) em ~200 caracteres, às vezes no
+meio de "E/OU" (rótulo terminando em ", E/"). `dividir_tipo` só separa grupo e categoria numa
+"/" seguida de "CATEGORIA -" que não venha logo depois de "E"/"OU"; `_mesmo_tipo` (duplicata
+e verificação pós-registro) compara as descrições sem o "rabo" cortado (", E/", ",", " -"),
+aceitando igualdade ou prefixo de pelo menos 40 caracteres, e exige a mesma categoria quando
+as duas são conhecidas.
 
 ## Testes
 

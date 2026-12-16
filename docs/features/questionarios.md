@@ -4,7 +4,7 @@ Módulo: `src/sigaa_mcp/features/questionarios.py`. Ferramentas:
 
 - `listar_questionarios(turma, atualizar=False)` (somente leitura; **nunca** abre um questionário)
 - `listar_enquetes(turma, atualizar=False)` (somente leitura; abre só a tela de resultado)
-- `votar_enquete(turma, enquete, opcao, confirmar=False)` (**escrita**; sem `confirmar=True`
+- `votar_enquete(turma, enquete, opcao, periodo=None, confirmar=False, token_confirmacao=None)` (**escrita**; sem `confirmar=True`
   só devolve uma prévia)
 
 Mapeado em 15/12/2026 no SIGAA v4.19.16 da UNIR. **Limitação importante**: na conta usada,
@@ -93,3 +93,5 @@ Nunca validado no real: nenhum voto foi enviado (o e2e só pede a prévia, com
   página do questionário.
 - `tests/e2e/test_questionarios.py`: listagens das turmas atuais (formato) com `clicar_link`
   e `enviar` bloqueados; prévia de voto se houver enquete aberta.
+
+> Toda escrita segue `app.acao_escrita`: a prévia devolve `token_confirmacao` (uso único, 10 min, amarrado aos parâmetros) e a execução exige `confirmar=true` **e** esse token; timeout/falha de rede durante o envio devolve `resultado_incerto: true` (não repita; confira com a consulta indicada).

@@ -5,7 +5,7 @@ Módulo: `src/sigaa_mcp/features/atividades_campo.py`. Ferramentas:
 - `buscar_atividades_campo(titulo=None, data_inicio=None, data_fim=None, turma=None,
   publico_geral=False, apenas_inscricoes_abertas=False, atualizar=False)` (somente leitura;
   envia o formulário de **busca**)
-- `inscrever_atividade_campo(atividade, confirmar=False)` (**escrita**; sem `confirmar=True`
+- `inscrever_atividade_campo(atividade, confirmar=False, token_confirmacao=None)` (**escrita**; sem `confirmar=True`
   só devolve uma prévia)
 
 Mapeado em 15/12/2026 no SIGAA v4.19.16 da UNIR (portal beta). Ids `j_id_jsp_*` abaixo são só
@@ -101,3 +101,5 @@ página de busca/portal ou com botão de confirmação/inscrição.
 - Aviso global `div.alert-warning` ("O sistema será reiniciado…") é ignorado.
 - Se o menu voltar ao portal com `#painel-mensagens .alert-danger` ("Ops! …"), a busca
   devolve lista vazia com a mensagem.
+
+> Toda escrita segue `app.acao_escrita`: a prévia devolve `token_confirmacao` (uso único, 10 min, amarrado aos parâmetros) e a execução exige `confirmar=true` **e** esse token; timeout/falha de rede durante o envio devolve `resultado_incerto: true` (não repita; confira com a consulta indicada).
