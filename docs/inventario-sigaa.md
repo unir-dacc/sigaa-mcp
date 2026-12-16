@@ -31,6 +31,10 @@ download (binário) · escrita (altera dados no SIGAA).
 > escritas com prévia + confirmação, entre elas: solicitar reposição de avaliação, solicitar
 > validação de documentos para registro de diploma e assinar o termo de autorização de
 > produção acadêmica.
+>
+> **Decisão de escopo (16/12/2026):** também passaram a ser escrita com prévia + confirmação as
+> inscrições em ações de extensão, em seleção de monitoria (e aceitar/recusar a convocação),
+> em editais de mobilidade e o pré-cadastro de estágio.
 
 **Prioridade**: 1 = básico, comum a todo SIGAA e a qualquer estudante · 2 = útil e frequente ·
 3 = específico · 4 = nichado.
@@ -288,18 +292,20 @@ Itens que geram documento oficial com código de verificação (repetidos de out
 | Meus Planos de Trabalho | Extensão > Meus Planos de Trabalho | Ação, Vínculo, Início, Fim, Situação | consulta | ✅ `planos_trabalho_extensao` | 4 | `/sigaa/extensao/PlanoTrabalho/planos_discente.jsf`; vazio: "Usuário atual não participa ou participou como discente de ações de extensão." |
 | Meus Relatórios | Extensão > Meus Relatórios | Ação, Data Envio, Parecer | consulta (+ escrita ⛔) | ✅ `relatorios_extensao` | 4 | `/sigaa/extensao/RelatorioBolsistaExtensao/lista.jsf`; Cadastrar/Editar/Enviar/Cancelar ⛔ |
 | Visualizar Resultados das Inscrições | Extensão > Visualizar Resultados das Inscrições | Resultado de seleções | consulta | ✅ `resultados_inscricoes_extensao` | 4 | Sem dados: "Ops! Você não participou de nenhum processo seletivo de extensão..." |
-| Inscrição On-line em Ações de Extensão | Extensão > Inscrição On-line | Inscrição | escrita | ⛔ | — | |
+| Cursos e eventos com inscrição aberta (lista pública) | (público) `/sigaa/public/extensao/paginaListaPeriodosInscricoesAtividadesPublico.jsf` | Título, Tipo, Inscrições até, Vagas | consulta | ✅ `acoes_com_inscricao_aberta` | 3 | GET sem formulário; cabeçalho em 2 linhas (Vagas com `colspan`) |
+| Inscrição On-line em Ações de Extensão | Extensão > Inscrição On-line | Lista de períodos abertos > Inscrever-se > formulário (instituição, arquivo, questionário) > Confirmar Inscrição | escrita | ✅ ✍️ `inscrever_acao_extensao` | 3 | Na UNIR (16/12/2026) o menu leva ao login **gov.br** da Área de Inscritos: a prévia explica e não gera token; taxa/termos ou campo desconhecido também impedem. [inscricao_extensao.md](features/inscricao_extensao.md) |
 
 ## Monitoria e Ações Associadas
 
 | Funcionalidade | Caminho no menu | O que mostra/faz (estrutura) | Tipo | Status MCP | Prioridade | Notas técnicas |
 |---|---|---|---|:---:|:---:|---|
-| Meus Projetos de Monitoria | Monitoria > Meus Projetos de Monitoria | Projetos + Visualizar Monitoria | consulta | ✅ `meus_projetos_monitoria` | 3 | GET `/sigaa/monitoria/DiscenteMonitoria/meus_projetos.jsf`; Dados Bancários, Aceitar/Recusar ⛔ |
+| Meus Projetos de Monitoria | Monitoria > Meus Projetos de Monitoria | Projetos + Visualizar Monitoria | consulta | ✅ `meus_projetos_monitoria` | 3 | GET `/sigaa/monitoria/DiscenteMonitoria/meus_projetos.jsf`; Dados Bancários ⛔; Aceitar/Recusar ✍️ `responder_convocacao_monitoria` |
 | Meus Relatórios (Monitoria) | Monitoria > Meus Relatórios | Lista de Projetos do Monitor | consulta (+ escrita ⛔) | ✅ `relatorios_monitoria` | 4 | `/sigaa/monitoria/RelatorioMonitor/lista.jsf` |
 | Certificados de Projetos / do SID (EIPE) | Monitoria > Meus Certificados > ... | Projeto/participação + Emitir | consulta + documento | ✅ `certificados_monitoria`, `baixar_certificado_monitoria` | 3 | `/sigaa/monitoria/DocumentosAutenticados/lista_discentes.jsf`, `/sigaa/monitoria/ResumoSid/lista_participacoes.jsf` |
 | Consultar Projetos (Monitoria/ensino) | Monitoria > Consultar Projetos | Busca | consulta | ✅ `projetos_monitoria` | 4 | `/sigaa/monitoria/ProjetoMonitoria/consultar_projeto.jsf`; nenhum projeto da UNIR na data |
 | Visualizar Resultado da Seleção | Monitoria > Visualizar Resultado da Seleção | Resultado | consulta | ✅ `resultado_selecao_monitoria` | 4 | Sem dados: volta ao portal com alerta |
-| Inscrever-se em Seleção de Monitoria | Monitoria > Inscrever-se | Inscrição | escrita | ⛔ | — | |
+| Inscrever-se em Seleção de Monitoria | Monitoria > Inscrever-se | Busca de oportunidades (tipo MONITORIA) > Inscrever-se neste projeto > Inscrever-se na Seleção | consulta + escrita | ✅ `selecoes_monitoria_abertas` / ✍️ `inscrever_selecao_monitoria` | 3 | `/sigaa/graduacao/agregador_bolsa/busca.jsf` > `monitoria/DiscenteMonitoria/inscricao_discente.jsf`; sem seleções na UNIR em 16/12/2026. [inscricao_monitoria.md](features/inscricao_monitoria.md) |
+| Aceitar ou Recusar Monitoria | Monitoria > Meus Projetos > ícone (só convocados) | Aceitar SIM/NÃO + justificativa | escrita | ✅ ✍️ `responder_convocacao_monitoria` | 3 | `aceitar_recusar_monitoria.jsp`; dados bancários fora do escopo |
 | Ações Associadas: Consultar | Ações Associadas > Consultar Ações Associadas | Busca | consulta | ✅ `acoes_associadas` | 4 | `/sigaa/projetos/ProjetoBase/lista.jsf` |
 | Ações Associadas: Meus Planos de Trabalho | Ações Associadas > Meus Planos de Trabalho | Ação, Vínculo, Início, Fim, Situação | consulta | ✅ `planos_acoes_associadas` | 4 | `/sigaa/projetos/PlanoTrabalho/planos_discente.jsf` |
 | Ações Associadas: Certificados e Declarações | Ações Associadas > Certificados e Declaracões | Membro/Planos + Emitir | documento | ✅ `certificados_acoes_associadas`, `baixar_certificado_acao_associada` | 4 | `/sigaa/projetos/DeclaracaoCertificado/certificados_declaracoes_discente.jsf` |
@@ -324,7 +330,7 @@ Itens que geram documento oficial com código de verificação (repetidos de out
 |---|---|---|---|:---:|:---:|---|
 | Mural de Vagas (+ atalho) | Estágio > Mural de Vagas | Ofertas abertas + Visualizar Oferta | consulta | ✅ `vagas_estagio` | 3 | `/sigaa/estagio/oferta_estagio/lista.jsf`; vazio = só o `tfoot` (sem mensagem); "Inscrever-se em Processo Seletivo" ⛔ |
 | Gerenciar Estágios | Estágio > Gerenciar Estágios | Estágios cadastrados | consulta | ✅ `meus_estagios` | 4 | Sem dados: "Ops! Você não possui Estágios Cadastrados." |
-| Pré-cadastro de Estágio | Estágio > Pré-cadastro | Cadastro | escrita | ⛔ | — | |
+| Pré-cadastro de Estágio | Estágio > Pré-cadastro | Seletor de convênios ativos > formulário "Cadastro de Estágio" > Continuar > Confirmar | consulta + escrita | ✅ `formulario_pre_cadastro_estagio` / ✍️ `pre_cadastrar_estagio` | 3 | `/sigaa/estagio/convenio_estagio/lista.jsf` > `estagio/estagio/form.jsf` > `view.jsf`; nenhum convênio ativo na UNIR em 16/12/2026. [pre_cadastro_estagio.md](features/pre_cadastro_estagio.md) |
 
 ## Relações Internacionais
 
@@ -332,7 +338,7 @@ Itens que geram documento oficial com código de verificação (repetidos de out
 |---|---|---|---|:---:|:---:|---|
 | Visualizar Inscrição/Processo de Mobilidade | Relações Internacionais > Mobilidade > Visualizar... | Busca → inscrições | consulta | ✅ `minha_mobilidade` | 4 | `/sigaa/relacoes_internacionais/inscricao_mobilidade/list.jsf` |
 | Editais de Mobilidade (lista) | ... > Editais de Mobilidade > Realizar Inscrição | Lista de editais | consulta | ✅ `editais_mobilidade` | 4 | `/sigaa/relacoes_internacionais/edital_mobilidade/lista.jsf`; o item de menu só abre a lista |
-| Editais de Mobilidade: Realizar Inscrição | ícone "Realizar Inscrição" do edital | Inscrição | escrita | ⛔ | — | |
+| Editais de Mobilidade: Realizar Inscrição | ícone "Realizar Inscrição" do edital | Formulário do edital (questionário e documentos) > Realizar Inscrição | consulta + escrita | ✅ `editais_mobilidade_abertos` / ✍️ `inscrever_edital_mobilidade` | 4 | `inscricao_mobilidade/form.jsf` (multipart); sem editais na UNIR em 16/12/2026. [inscricao_mobilidade.md](features/inscricao_mobilidade.md) |
 
 ## Outros / Comunicação
 

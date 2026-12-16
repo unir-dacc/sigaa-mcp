@@ -178,6 +178,10 @@ portal ou do menu da turma, não por GET direto; "GET" indica acesso direto).
 | Bolsas | [bolsas.md](features/bolsas.md) | `/sigaa/sae/cadastro_unico/adesao/adesoes_discente.jsf`, `/sigaa/sae/BolsaAuxilio/acompanhamento.jsf`, `/sigaa/sae/desbloqueioAcessoRU/acompanhar_solicitacao.jsf`, `/sigaa/graduacao/agregador_bolsa/busca.jsf`, `.../acompanhamento_interesse/lista.jsf` |
 | Estágio | [estagio.md](features/estagio.md) | `/sigaa/estagio/oferta_estagio/lista.jsf` |
 | Mobilidade | [mobilidade.md](features/mobilidade.md) | `/sigaa/relacoes_internacionais/edital_mobilidade/lista.jsf`, `/sigaa/relacoes_internacionais/inscricao_mobilidade/list.jsf` |
+| Inscrição em extensão | [inscricao_extensao.md](features/inscricao_extensao.md) | GET `/sigaa/public/extensao/paginaListaPeriodosInscricoesAtividadesPublico.jsf`; `/sigaa/public/extensao/paginaListaPeriodosInscricoesAbertosAtividades.jsf`, `paginaRealizaInscricaoCursosEventosExtensao.jsf`; login gov.br `/sigaa/public/servicos_digitais/extensao/loginCursosEventosExtensao.jsf` |
+| Inscrição em monitoria | [inscricao_monitoria.md](features/inscricao_monitoria.md) | `/sigaa/graduacao/agregador_bolsa/busca.jsf`, `/sigaa/monitoria/DiscenteMonitoria/inscricao_discente.jsf`, `aceitar_recusar_monitoria.jsf` |
+| Inscrição em mobilidade | [inscricao_mobilidade.md](features/inscricao_mobilidade.md) | `/sigaa/relacoes_internacionais/inscricao_mobilidade/form.jsf` |
+| Pré-cadastro de estágio | [pre_cadastro_estagio.md](features/pre_cadastro_estagio.md) | `/sigaa/estagio/convenio_estagio/lista.jsf`, `/sigaa/estagio/estagio/form.jsf`, `view.jsf` |
 
 ### Ainda não mapeado
 
