@@ -23,7 +23,6 @@ Os helpers genéricos daqui (``mensagens``, ``eh_portal``, ``link_no_menu``, ``a
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -50,7 +49,7 @@ from sigaa_mcp.features.documentos import (
     parse_autenticacao,
 )
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
 
 # --------------------------------------------------------------------------- utilitários
 
@@ -69,10 +68,8 @@ _PESSOAIS_RE = re.compile(
 )
 
 
-def norm(texto: str | None) -> str:
-    """Minúsculas, sem acentos e com espaços simples (para comparar rótulos)."""
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+norm = normalizar
 
 
 def valor(texto: str | None) -> str | None:

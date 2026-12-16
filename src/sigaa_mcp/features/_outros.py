@@ -9,7 +9,6 @@ rótulo/valor de páginas de detalhe, escolha de um item por nome e filtros de p
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from urllib.parse import urljoin
@@ -19,7 +18,7 @@ from bs4 import BeautifulSoup, Tag
 
 from sigaa_mcp import jsf
 from sigaa_mcp.client import Navegador, SigaaError
-from sigaa_mcp.parsers import clean, clean_multiline, extract_messages, soup_of
+from sigaa_mcp.parsers import clean, clean_multiline, extract_messages, normalizar, soup_of
 
 #: "Matricula: 2023..." que o SIGAA põe em algumas mensagens "Ops!" (dado pessoal).
 _MATRICULA_RE = re.compile(r"\s*\bMatr[íi]cula\s*:?\s*\d{6,}\.?", re.IGNORECASE)
@@ -34,10 +33,8 @@ ROTULO_PESSOAL = re.compile(
 )
 
 
-def norm(texto: str | None) -> str:
-    """Texto sem acentos, espaços repetidos e caixa (para comparar rótulos e nomes)."""
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+norm = normalizar
 
 
 def anonimizar(texto: str) -> str:

@@ -18,7 +18,6 @@ devolvidos.
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -29,7 +28,7 @@ from sigaa_mcp import jsf
 from sigaa_mcp.app import SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
 
 
 @dataclass(frozen=True)
@@ -109,9 +108,8 @@ class GrupoSolicitacoes:
 # --------------------------------------------------------------------------- parsers
 
 
-def _norm(texto: str | None) -> str:
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+_norm = normalizar
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:

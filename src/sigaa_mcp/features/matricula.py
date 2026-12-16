@@ -28,7 +28,6 @@ itens (``_conferir_item_leitura``).
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -52,6 +51,7 @@ from sigaa_mcp.parsers import (
     clean_multiline,
     extract_messages,
     normalizar_periodo,
+    sem_acento,
     soup_of,
 )
 
@@ -236,8 +236,7 @@ def _vazio(v: str | None) -> str | None:
 
 
 def _sem_acento(texto: str) -> str:
-    sem = unicodedata.normalize("NFKD", texto)
-    return "".join(c for c in sem if not unicodedata.combining(c)).casefold()
+    return sem_acento(texto).casefold()
 
 
 #: Mensagens do SIGAA (``parsers.extract_messages``: inclui o "Ops!" do portal beta, que vira

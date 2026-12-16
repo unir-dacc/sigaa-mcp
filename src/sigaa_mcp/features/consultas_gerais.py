@@ -12,7 +12,6 @@ A estrutura curricular reaproveita a navegação de ``features/integralizacao.py
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urljoin
@@ -29,6 +28,7 @@ from sigaa_mcp.models import to_dict
 from sigaa_mcp.parsers import (
     clean,
     extract_messages,
+    normalizar,
     normalizar_periodo,
     parse_relatorio_notas,
     soup_of,
@@ -49,10 +49,8 @@ TIMEOUT_BUSCA = 90
 # --------------------------------------------------------------------------- utilitários
 
 
-def _norm(texto: str | None) -> str:
-    """Minúsculas, sem acentos e com espaços simples (para comparar rótulos e nomes)."""
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+_norm = normalizar
 
 
 def _valor(texto: str | None) -> str | None:

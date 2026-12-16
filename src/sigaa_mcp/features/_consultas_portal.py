@@ -10,7 +10,6 @@ Não registra ferramentas (módulos que começam com ``_`` não são carregados 
 from __future__ import annotations
 
 import re
-import unicodedata
 from urllib.parse import urljoin
 
 import httpx
@@ -18,7 +17,7 @@ from bs4 import BeautifulSoup, Tag
 
 from sigaa_mcp import jsf
 from sigaa_mcp.client import Navegador, SigaaError
-from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
 from sigaa_mcp.parsers import erro_interno as parsers_erro_interno
 
 #: Colunas com dados pessoais (do estudante ou de terceiros) que nunca são devolvidas.
@@ -30,10 +29,8 @@ COLUNAS_PESSOAIS = re.compile(
 _MARCAS_PORTAL = ("Consultar Minhas Notas", "Alunos Aptos a Colar Grau", "Calendário Acadêmico")
 
 
-def norm(texto: str | None) -> str:
-    """Minúsculas, sem acentos e com espaços simples (para comparar rótulos e nomes)."""
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+norm = normalizar
 
 
 def valor(texto: str | None) -> str | None:

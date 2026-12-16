@@ -52,7 +52,7 @@ from sigaa_mcp.app import (
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.jsf import FormSubmission, find_form, form_fields, parse_jsfcljs
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, parse_turmas_portal, soup_of
+from sigaa_mcp.parsers import clean, extract_messages, normalizar, parse_turmas_portal, soup_of
 
 URL_CAIXA = "/sigaa/abrirCaixaPostal.jsf"
 #: Máximo de mensagens devolvidas por ``listar_mensagens``.
@@ -755,9 +755,7 @@ def _contem_todos(nome: str, consulta: str) -> bool:
 def texto_consulta(texto: str) -> str:
     """Consulta como o autocomplete do SIGAA a compara: sem acento, minúsculas e espaços
     simples. Preserva ``%`` (curinga do ``LIKE``) e o resto do que foi digitado."""
-    sem = unicodedata.normalize("NFKD", texto)
-    sem = "".join(c for c in sem if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", sem).strip().casefold()
+    return normalizar(texto)
 
 
 def _so_letras(texto: str) -> str:

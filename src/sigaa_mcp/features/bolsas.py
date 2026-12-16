@@ -22,7 +22,6 @@ questionário socioeconômico do Cadastro Único não são devolvidos.
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -36,7 +35,7 @@ from sigaa_mcp.app import DOWNLOAD_LOCAL, SOMENTE_LEITURA, cached, ferramenta, g
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.downloads import eh_pdf, mime_de, pasta_destino, salvar_sem_sobrescrever
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
 
 # --------------------------------------------------------------------------- menu
 
@@ -130,9 +129,8 @@ class DocumentoBaixado:
 # --------------------------------------------------------------------------- parsers
 
 
-def _norm(texto: str | None) -> str:
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+_norm = normalizar
 
 
 def _soup(html: str | BeautifulSoup) -> BeautifulSoup:

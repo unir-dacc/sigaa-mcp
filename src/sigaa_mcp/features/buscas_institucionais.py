@@ -20,7 +20,6 @@ projetos ou cargos (que trazem nomes e matrículas de estudantes).
 from __future__ import annotations
 
 import re
-import unicodedata
 import warnings
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -34,7 +33,7 @@ from sigaa_mcp.app import SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.features import _consultas_portal as cp
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, data_iso, hoje_sigaa, soup_of
+from sigaa_mcp.parsers import clean, data_iso, hoje_sigaa, normalizar, soup_of
 
 SECAO_PRODUCOES = "Produções Intelectuais"
 LINK_DEFESAS = "Consultar Defesas de Pós-graduação"
@@ -142,9 +141,7 @@ def _soup_ajax(texto: str) -> BeautifulSoup:
 
 def texto_consulta(texto: str) -> str:
     """Consulta do autocomplete: sem acento, minúsculas e espaços simples (preserva %)."""
-    sem = unicodedata.normalize("NFKD", texto)
-    sem = "".join(c for c in sem if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", sem).strip().casefold()
+    return normalizar(texto)
 
 
 # --------------------------------------------------------------------------- defesas

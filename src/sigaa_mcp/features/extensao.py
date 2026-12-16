@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import io
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -35,7 +34,7 @@ from sigaa_mcp.app import DOWNLOAD_LOCAL, SOMENTE_LEITURA, cached, ferramenta, g
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.downloads import eh_html, eh_pdf, pasta_destino, salvar_sem_sobrescrever
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
 
 # --------------------------------------------------------------------------- modelos
 
@@ -145,9 +144,8 @@ _CODIGO_RE = re.compile(r"^[A-Z]{2}[\dx]{3}-\d{4}$")
 MENU_CERTIFICADOS = "Certificados e Declarações"
 
 
-def _norm(texto: str | None) -> str:
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+_norm = normalizar
 
 
 def _vazio(v: str | None) -> str | None:

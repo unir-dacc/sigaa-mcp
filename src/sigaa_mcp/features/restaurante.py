@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import logging
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -23,7 +22,7 @@ from bs4 import BeautifulSoup, Tag
 
 from sigaa_mcp.app import SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import SigaaClient, SigaaError
-from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
 
 #: Link "Saldo do Cartão do Restaurante" do portal (GET; salta para o SIPAC).
 URL_SALDO = (
@@ -83,9 +82,8 @@ class SaldoRestaurante:
     notas: list[str] = field(default_factory=list)
 
 
-def _norm(texto: str | None) -> str:
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+_norm = normalizar
 
 
 def valor_monetario(texto: str | None) -> float | None:

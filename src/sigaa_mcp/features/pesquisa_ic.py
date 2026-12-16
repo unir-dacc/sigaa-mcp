@@ -21,7 +21,6 @@ A identificação do próprio estudante (coluna "Discente", matrícula) não é 
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -41,7 +40,7 @@ from sigaa_mcp.downloads import (
     salvar_sem_sobrescrever,
 )
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, hoje_sigaa, soup_of
+from sigaa_mcp.parsers import clean, extract_messages, hoje_sigaa, normalizar, soup_of
 
 URL_MEUS_PLANOS = "/sigaa/pesquisa/planoTrabalho/wizard.do?dispatch=listarPorDiscente"
 URL_CONSULTAR_PROJETOS = (
@@ -176,10 +175,8 @@ class ArquivoBaixado:
 _SIM_NAO = {"sim": True, "não": False, "nao": False}
 
 
-def norm(texto: str | None) -> str:
-    """Texto sem acentos, espaços normalizados e em minúsculas (para comparar rótulos)."""
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (``parsers.normalizar``).
+norm = normalizar
 
 
 def _soup(html: str | BeautifulSoup) -> BeautifulSoup:
