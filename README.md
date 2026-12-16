@@ -16,13 +16,13 @@ e da confirmação explícita (`confirmar=true` com o `token_confirmacao` da pr�
 
 ## Ferramentas
 
-São **164 ferramentas** (lista gerada do código, `features/` + `server.py`):
+São **166 ferramentas** (lista gerada do código, `features/` + `server.py`):
 
 | Categoria | Anotação MCP | Quantas | O que significa |
 |---|---|---:|---|
-| Somente leitura | `readOnlyHint=true` | 123 | Consultas; não alteram nada no SIGAA nem no disco |
+| Somente leitura | `readOnlyHint=true` | 124 | Consultas; não alteram nada no SIGAA nem no disco |
 | Download local | `readOnlyHint=false`, `idempotentHint=true` | 16 | Salvam um arquivo no seu computador (PDF, comprovante, material...); não alteram o SIGAA. `ler_mensagem` também está aqui porque abrir a mensagem a marca como lida |
-| Escrita ✍️ | `readOnlyHint=false`, `idempotentHint=false` | 25 | Alteram dados no SIGAA; sempre com prévia + `token_confirmacao` + `confirmar=true` |
+| Escrita ✍️ | `readOnlyHint=false`, `idempotentHint=false` | 26 | Alteram dados no SIGAA; sempre com prévia + `token_confirmacao` + `confirmar=true` |
 
 Convenções:
 - consultas aceitam `atualizar=true` para ignorar o cache (padrão: 5 minutos);
@@ -86,6 +86,8 @@ Convenções:
 | `baixar_comprovante_matricula` ⬇️ | Salva um dos comprovantes de matrícula |
 | `orientacoes_matricula`, `resultado_processamento_matricula`, `plano_matriculas` | Orientações/análises, resultado do processamento e plano de matrículas (só consulta) |
 | `turmas_proximo_semestre` | Turmas solicitadas pela coordenação para o próximo semestre |
+| `turmas_para_matricula` | Tela de seleção da matrícula on-line (regular, férias, suplementar, extraordinária, flexibilização): turmas oferecidas, impedimentos, choques, seleção atual |
+| `realizar_matricula` ✍️ | Faz a matrícula on-line (regular/suplementar; extraordinária, uma turma por vez): adiciona/remove turmas e confirma com a senha do login; confere o comprovante |
 | `andamento_solicitacoes` | Andamento de trancamentos, reposição de avaliação e turmas específicas/de férias |
 | `comprovante_solicitacoes_turmas`, `comprovante_solicitacao_pos_graduacao` | Comprovantes das solicitações de turma específica/de férias e de matrícula em turma de pós-graduação (só consulta) |
 | `baixar_comprovante_solicitacoes` ⬇️ | Salva um desses comprovantes (HTML autônomo ou PDF) |

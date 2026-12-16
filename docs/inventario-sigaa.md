@@ -4,7 +4,7 @@ Levantamento feito em **15/12/2026** navegando por todos os menus do portal do d
 com uma conta de estudante de graduação. Versão: **SIGAA v4.19.16** (rodapé "SigBoss1 -
 v4.19.16"), portal **beta** (`/sigaa/portais/discente/beta/discente.jsf`). Stack: JSF 1.2 +
 RichFaces 3.3.3, Prototype.js. Status atualizado conforme as ferramentas existentes no código
-(164 ferramentas; lista por área no [README](../README.md#ferramentas)). O mapeamento detalhado
+(166 ferramentas; lista por área no [README](../README.md#ferramentas)). O mapeamento detalhado
 de cada página está em [`docs/features/`](features/).
 
 > Nenhum dado pessoal foi registrado aqui: só a **estrutura** (campos, colunas, mensagens).
@@ -163,7 +163,9 @@ presente no HTML, mesmo recolhido). Todas as páginas abaixo são POST JSF no `f
 | Emitir Comprovante de Solicitações (Turma Específica / Férias) | idem | Comprovante | documento | ✅ `comprovante_solicitacoes_turmas`, `baixar_comprovante_solicitacoes` | 4 | Link escolhido dentro do `li` da seção (texto duplicado); sem dados volta ao portal: "Ops! O Discente não possui nenhuma solicitação de Específica pendente." (com dados: modelado) |
 | Solicitar Matrícula em Turma de Pós-graduação | Ensino > Solicitar Matrícula em Turma de Pós-graduação | Solicitação | escrita | ⛔ | — | |
 | Ver Comprovante (Turma de Pós-graduação) | idem | Comprovante | documento | ✅ `comprovante_solicitacao_pos_graduacao`, `baixar_comprovante_solicitacoes` | 4 | Sem dados volta ao portal com `div.alert-warning` "Você ainda não solicitou matrícula no semestre AAAA.P" (com dados: modelado) |
-| Matrícula On-Line (regular, férias, suplementar, extraordinária, flexibilização) | Ensino > Matrícula On-Line > Realizar ... | Matrícula | escrita | ⛔ | — | |
+| Realizar Matrícula (regular) / em Período Suplementar | Ensino > Matrícula On-Line > Realizar Matrícula [em Período Suplementar] | Instruções → turmas do currículo → turmas selecionadas → resumo com senha | consulta / escrita | ✅ `turmas_para_matricula` / ✍️ `realizar_matricula` | 2 | Modelado pelos JSPs (`graduacao/matricula/`); fora do período: "Ops! Não está no período oficial de matrículas on-line..." / "Ops! Nenhum calendário acadêmico suplementar vigente..."; com turmas: **não validado no real** ([matricula_online.md](features/matricula_online.md)) |
+| Realizar Matrícula Extraordinária (+ em Turma de Férias / Suplementar) | idem > Realizar Matrícula Extraordinária... | Busca de turmas com vagas → confirmação com senha (matrícula imediata) | consulta / escrita | ✅ `turmas_para_matricula` / ✍️ `realizar_matricula` (1 turma) | 3 | Fora do período: "Ops! Não está no período de matrícula extraordinária[, para turmas de férias]."; com turmas: não validado no real |
+| Realizar Matrícula em Turma de Férias / com Flexibilização de Pré-requisito | idem | Lista de turmas (termo de férias; flex sem senha) | consulta | ✅ `turmas_para_matricula` (escrita ⛔) | 4 | "Remover Matrícula" da lista de férias grava direto: nunca clicado |
 | Avaliação Institucional: Preencher (+ atalho) | Ensino > Avaliação Institucional > Preencher | Lista → questionário (Salvar/Finalizar) | consulta / escrita | ✅ `formulario_avaliacao_institucional` / ✍️ `preencher_avaliacao_institucional` | 4 | `/sigaa/avaliacao/calendario/lista.jsf` → `/sigaa/avaliacao/discente.jsf`; fora do período o `tbody` vem vazio **sem mensagem** |
 | Avaliação Institucional: Rever a Avaliação Anterior | idem > Rever... | Lista + respostas dadas | consulta | ✅ `rever_avaliacao_anterior` | 4 | `lista_anterior.jsf` → `/sigaa/avaliacao/view_discente.jsf` (campos `disabled`) |
 | Avaliação Institucional: Consultar o Resultado | idem > Consultar o Resultado | Resultados liberados | consulta | ✅ `resultado_avaliacao_institucional` | 4 | Sem dados: "Ops! Não há resultados liberados para consulta." |
