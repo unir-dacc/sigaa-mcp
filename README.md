@@ -16,13 +16,13 @@ e da confirmação explícita (`confirmar=true` com o `token_confirmacao` da pr�
 
 ## Ferramentas
 
-São **192 ferramentas** (lista gerada do código, `features/` + `server.py`):
+São **209 ferramentas** (lista gerada do código, `features/` + `server.py`):
 
 | Categoria | Anotação MCP | Quantas | O que significa |
 |---|---|---:|---|
-| Somente leitura | `readOnlyHint=true` | 132 | Consultas; não alteram nada no SIGAA nem no disco |
+| Somente leitura | `readOnlyHint=true` | 138 | Consultas; não alteram nada no SIGAA nem no disco |
 | Download local | `readOnlyHint=false`, `idempotentHint=true` | 17 | Salvam um arquivo no seu computador (PDF, comprovante, material...); não alteram o SIGAA. `ler_mensagem` também está aqui porque abrir a mensagem a marca como lida |
-| Escrita ✍️ | `readOnlyHint=false`, `idempotentHint=false` | 43 | Alteram dados no SIGAA; sempre com prévia + `token_confirmacao` + `confirmar=true` |
+| Escrita ✍️ | `readOnlyHint=false`, `idempotentHint=false` | 54 | Alteram dados no SIGAA; sempre com prévia + `token_confirmacao` + `confirmar=true` |
 
 Convenções:
 - consultas aceitam `atualizar=true` para ignorar o cache (padrão: 5 minutos);

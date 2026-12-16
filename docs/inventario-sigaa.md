@@ -4,7 +4,7 @@ Levantamento feito em **15/12/2026** navegando por todos os menus do portal do d
 com uma conta de estudante de graduação. Versão: **SIGAA v4.19.16** (rodapé "SigBoss1 -
 v4.19.16"), portal **beta** (`/sigaa/portais/discente/beta/discente.jsf`). Stack: JSF 1.2 +
 RichFaces 3.3.3, Prototype.js. Status atualizado conforme as ferramentas existentes no código
-(192 ferramentas; lista por área no [README](../README.md#ferramentas)). O mapeamento detalhado
+(209 ferramentas; lista por área no [README](../README.md#ferramentas)). O mapeamento detalhado
 de cada página está em [`docs/features/`](features/).
 
 > Nenhum dado pessoal foi registrado aqui: só a **estrutura** (campos, colunas, mensagens).
