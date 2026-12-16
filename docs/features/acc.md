@@ -1,0 +1,127 @@
+# ACC: Atividades Curriculares Complementares
+
+Módulo: `src/sigaa_mcp/features/acc.py`. Ferramentas:
+
+| Ferramenta | Anotação | O que faz |
+|---|---|---|
+| `listar_acc(atualizar=False)` | somente leitura | registros (data ISO + original, grupo, categoria, descrição, observação, CH, status, `pode_alterar`), total aprovado, somas por status e por categoria |
+| `detalhar_acc(registro)` | somente leitura | tipo completo (grupo/categoria/descrição/teto de horas), nome do comprovante, CH desenvolvida, observação, status. **Não** devolve Matrícula/Nome |
+| `baixar_comprovante_acc(registro, pasta=None)` | download local | salva o comprovante em `pasta` ou `SIGAA_DOWNLOAD_DIR/acc`, sem sobrescrever |
+| `tipos_acc(atualizar=False)` | somente leitura | opções do formulário (id interno, grupo, categoria, descrição, CH teto), abrindo o formulário **sem enviar nada** |
+| `registrar_acc(tipo, arquivo, observacao, confirmar=False)` | **escrita** | sem `confirmar=True`: prévia; com: envia as duas etapas e verifica na lista |
+
+`registro` = índice de `listar_acc` (1, 2, ...) ou trecho único de data/tipo/observação/status.
+`tipo` = id interno, descrição exata ou trecho único (sem diferenciar acentos/caixa); se
+ambíguo ou inexistente, o erro lista as opções.
+
+Mapeado em 15/12/2026 no SIGAA v4.19 da UNIR. Ids `j_id_jsp_*` são só exemplos: **nunca**
+são fixados no código (links localizados por texto/título; campos pelo `name` lido do HTML).
+
+## Caminho
+
+Portal do discente → menu *Ensino* → link `jsfcljs` com o texto **"Registro de Atividades
+Curriculares Complementares"** (POST no `form` do portal). A resposta é a lista (URL da
+resposta é a do portal; o `form#form` da página aponta para
+`/sigaa/graduacao/registro_atividade_autonoma/lista.jsf`).
+
+## Lista de registros
+
+- Título "Registro da Atividade Curricular Complementar"; link "Cadastrar Novo Registro"
+  (`jsfcljs` no `form#form`).
+- `form#form` (urlencoded, `action=.../lista.jsf`) > `table.listagem`, caption
+  "Registros de Atividades Curriculares Complementares do Discente (N)".
+- `thead th` (lido dinamicamente): **Data | Tipo | Observação / Descrição | CH | Status |
+  (ícone) | (ícone)**.
+- Linha de grupo: `td.subFormulario[colspan=7]` (ex.: "ATIVIDADES ACADÊMICO
+  CIENTÍFICO-CULTURAIS - AACC"); vale para as linhas seguintes.
+- Registros: `tr.linhaPar|linhaImpar`, com as **5 primeiras células em `th`**:
+  `dd/mm/aaaa`; "CATEGORIA - DESCRIÇÃO" (às vezes com vírgula final); observação; `10.0h`;
+  status. 6ª célula (`td`): `a[title="Detalhar Anotação"]`, `id=form:detalhar…`,
+  `jsfcljs` com `{'form:detalhar…': …, 'id': '<id do registro>'}`. 7ª célula: ação de
+  alteração (vazia quando "SUBMETIDO PARA ANÁLISE"; `pode_alterar` fica `true` se houver
+  link "Alterar").
+- Total: **`tr.caixaCinza` dentro do `tbody`** (não no `tfoot`): `th[colspan=3]`
+  "Carga Horária Total Aprovada:" + `th` "0h". O `tfoot` só tem o botão
+  `form:btnCancelar` (nunca enviado).
+- Não há CH exigida/pendente por categoria nesta página.
+- Status vistos: "SUBMETIDO PARA ANÁLISE". Outros (aprovado, retornado para adequação,
+  rejeitado) só pelo texto do formulário: o parser não depende dos valores.
+
+## Detalhe do registro
+
+Clique em "Detalhar Anotação" → `form#form` com `action=.../view.jsf` e
+`table.visualizacao` (caption "Detalhes do Registro da Atividade"), pares `th`/`td`:
+Matrícula, Nome (**descartados**), "Tipo da Atividade Curricular Complementar"
+(`GRUPO/CATEGORIA - DESCRIÇÃO (10.0h)`), "Comprovante da Atividade" (link
+`a[title="Baixar arquivo"]`, `jsfcljs` com target `_blank`, texto = nome do arquivo),
+"Carga Horária Desenvolvida" (`10,00 h`), "Observações", "Status". `tfoot`: `form:listar`
+("<< Voltar") e `form:btnCancelar`.
+
+**Comprovante**: o POST do link devolve o binário direto (`application/pdf` no caso real;
+validado via MCP: arquivo salvo com cabeçalho `%PDF-`). O nome salvo vem do texto do link.
+
+## Formulário "Cadastrar Novo Registro" (etapa 1)
+
+- `form#form`, **`enctype="multipart/form-data"`**, `action=.../form.jsf`.
+- `table.formulario` com "Dados do Discente" (só leitura) e "Dados da Atividade".
+- Campos (`th.required`):
+
+  | Rótulo | `name` | Tipo |
+  |---|---|---|
+  | Comprovante da Atividade | `form:arquivo` | `file` (sem `accept`/limite no HTML) |
+  | Tipo da Atividade Curricular Complementar | `form:tipoAtividadeAutonoma` | `select`; `0` = "-- SELECIONE --" |
+  | Observação / Descrição | `form:observacoes` | `text`, `maxlength=80` |
+
+- Ocultos: `form=form`, `javax.faces.ViewState`. Botões: `form:btnCancelar` e
+  `form:submeter` ("Próximo Passo >>").
+- Rótulo das opções: `"<GRUPO>/<CATEGORIA> - <DESCRIÇÃO> (<CH>h)"`. Variações reais: sem
+  espaço após o hífen ("CULTURAL -PARTICIPAÇÃO..."), descrição truncada (~200 caracteres),
+  hífens dentro do grupo e da descrição. O parser divide no primeiro `/` (grupo) e no
+  primeiro hífen (categoria). 22 opções no currículo mapeado; ids variam por currículo.
+
+Envio (`confirmar=True`): `jsf.form_fields(form)` + tipo + observação +
+`form:submeter=Próximo Passo >>`, multipart com o arquivo em `form:arquivo`.
+
+## Etapa 2 (NÃO validada no SIGAA real)
+
+Por restrição do projeto, **"Próximo Passo >>" nunca foi clicado no SIGAA real** (enviaria
+um registro oficial à coordenação). A resposta é interpretada de forma tolerante
+(`interpretar_etapa2`):
+
+| Situação | Como é detectada | O que a ferramenta faz |
+|---|---|---|
+| `erro` | `ul.erros li` (ex.: "Campo obrigatório não informado") ou a página volta com `input[type=file]` | devolve `erro` com as mensagens do SIGAA; nada é confirmado |
+| `sucesso` | mensagem com "sucesso" sem tela intermediária | não faz segundo POST; re-lista e verifica |
+| `confirmacao` | **exatamente um** botão/link cujo texto contém Confirmar/Cadastrar/Submeter/Enviar (excluindo Cancelar/Voltar/`<<`/Alterar/Excluir) e nenhum campo a preencher além de ocultos/botões | envia só esse botão (+ campos ocultos e ViewState; multipart se o form for multipart); re-lista e verifica |
+| `inesperada` | qualquer outra coisa (nenhum ou vários botões finais, campos extras como senha/declaração, outro "Próximo Passo") | **não prossegue**; devolve `erro` com mensagens, rótulos (sem Matrícula/Nome), botões e campos extras |
+
+Após o envio: `invalidar_cache("acc:")`, nova abertura da lista e
+`verificado_na_lista=true` se o total aumentou e há mais registros com o mesmo tipo
+(comparação por prefixo da descrição) e a mesma observação do que antes.
+
+Pontos a confirmar quando o usuário autorizar um registro real:
+- formato da tela da etapa 2 (texto do botão final, se pede senha ou declaração);
+- mensagem de sucesso e para onde o SIGAA redireciona;
+- limites de tamanho/extensão do arquivo (não declarados no HTML);
+- se o registro aparece imediatamente na lista como "SUBMETIDO PARA ANÁLISE".
+
+## Prévia (`confirmar=False`)
+
+Abre lista + formulário (GET/POSTs de navegação, sem enviar o formulário) e devolve tipo
+escolhido (com CH teto), arquivo (nome, caminho, tamanho), observação, `max_observacao`,
+`registros_atuais`, `problemas` (arquivo vazio, observação vazia ou maior que o
+`maxlength`) e `avisos` (possível duplicado: mesmo tipo e mesma observação já existentes).
+O aviso diz que nada foi enviado, que o envio exige confirmação explícita do usuário e que a
+solicitação vai para análise da coordenação sem poder ser desfeita pelo MCP.
+
+## Testes
+
+- `tests/features/test_acc.py`: parsers com HTML sintético (`th` em `tr.linhaPar/Impar`,
+  `td.subFormulario`, `tr.caixaCinza`, select no formato real) e fluxos no `FakeSigaa`:
+  listar, detalhar, baixar (sem sobrescrever), tipos e prévia sem POST para `form.jsf`,
+  envio confirmado (multipart com arquivo/tipo/observação/ViewState, etapa 2 só com
+  "Confirmar", re-lista), confirmação multipart, cadastro sem etapa 2, erro de validação,
+  etapa 2 inesperada (senha, outro passo, só Voltar/Cancelar), observação > 80 e vazia,
+  arquivo inexistente, tipo ambíguo.
+- `tests/e2e/test_acc.py`: lista, tipos (≥ 1 com CH > 0), detalhe e prévia com arquivo
+  temporário; `Navegador.enviar` falha o teste se chamado.
