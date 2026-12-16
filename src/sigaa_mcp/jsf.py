@@ -261,6 +261,28 @@ def find_link(soup: BeautifulSoup | Tag, text: str, *, exact: bool = True) -> Ta
     return None
 
 
+#: Ações de escrita que as consultas nunca acionam (inscrição, cadastro, envio, assinatura,
+#: aceite, solicitação, trancamento...). Defesa extra das features só de leitura: recuse o
+#: link antes de clicar (``eh_acao_proibida``). Sem ``\\b``: pega também "Reenviar".
+_VERBOS_PROIBIDOS = (
+    r"inscrever|inscri[çc][ãa]o|aderir|aceitar|recusar|assinar|solicitar|realizar|efetuar|"
+    r"cadastrar|alterar|editar|enviar|submeter|remover|excluir|apagar|cancelar|renovar|"
+    r"trancar|rescindir|desativar|inativar"
+)
+ACOES_PROIBIDAS = re.compile(_VERBOS_PROIBIDOS, re.IGNORECASE)
+
+
+def acoes_proibidas(*extras: str) -> re.Pattern[str]:
+    """``ACOES_PROIBIDAS`` com termos extras da feature (regex), ex.:
+    ``acoes_proibidas(r"frequ[êe]ncia", r"banc[áa]ri")``."""
+    return re.compile("|".join((_VERBOS_PROIBIDOS, *extras)), re.IGNORECASE)
+
+
+def eh_acao_proibida(texto: str | None, proibidas: re.Pattern[str] = ACOES_PROIBIDAS) -> bool:
+    """O rótulo (texto do link/botão, ``title`` do ícone) é de uma ação de escrita?"""
+    return bool(texto) and proibidas.search(texto) is not None
+
+
 def _rotulo_secao(li: Tag) -> str:
     """Rótulo de um item de menu ``li``: o 1º ``span``/``a`` filho direto."""
     rotulo = li.find(["span", "a"], recursive=False)

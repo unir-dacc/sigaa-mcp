@@ -228,3 +228,36 @@ def test_link_na_secao():
     assert get["href"] == "/sigaa/monitoria/meus_projetos.jsf"
     assert jsf.link_na_secao(soup, "Monitoria", get.text, somente_jsf=True) is None
     assert jsf.link_na_secao(soup, "Extensão", "Consultar Projetos") is None
+
+
+def test_acoes_proibidas():
+    for t in (
+        "Inscrever-se em Seleção",
+        "Inscrição On-line",
+        "Solicitar Trancamento",
+        "Realizar Inscrição",
+        "Cadastrar Dados Bancários",
+        "Aceitar ou Recusar Monitoria",
+        "Assinar Termo",
+        "Reenviar Relatório",
+        "Cancelar Reserva",
+        "Renovar Empréstimo",
+    ):
+        assert jsf.eh_acao_proibida(t), t
+    for t in (
+        "Visualizar Solicitações Enviadas",
+        "Exibir Andamento do Trancamento Parcial",
+        "Visualizar Resultados das Inscrições",
+        "Visualizar Assinaturas",
+        "Emitir Certificado",
+        "Consultar Ações",
+        "",
+        None,
+    ):
+        assert not jsf.eh_acao_proibida(t), t
+    extra = jsf.acoes_proibidas(r"frequ[êe]ncia", r"^\s*participar")
+    assert jsf.eh_acao_proibida("Ver Frequência", extra)
+    assert jsf.eh_acao_proibida("Excluir", extra)  # os verbos comuns continuam
+    assert jsf.eh_acao_proibida("Participar do Programa", extra)
+    assert not jsf.eh_acao_proibida("Ver Frequência")
+    assert not jsf.eh_acao_proibida("Como participar", extra)

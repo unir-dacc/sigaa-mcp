@@ -49,15 +49,16 @@ from sigaa_mcp.features.documentos import (
     parse_autenticacao,
 )
 from sigaa_mcp.models import to_dict
+from sigaa_mcp.parsers import breadcrumb as parsers_breadcrumb
 from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
+from sigaa_mcp.parsers import eh_portal as parsers_eh_portal
 
 # --------------------------------------------------------------------------- utilitários
 
 #: Ações que este módulo (e ``estagio``) nunca clica: escrita ou fora do escopo.
-ACOES_PROIBIDAS = re.compile(
-    r"inscrever|inscri[çc][ãa]o|aceitar|recusar|banc[áa]ri|cadastrar|alterar|enviar|remover|"
-    r"excluir|cancelar|assinar|frequ[êe]ncia|desligamento|pr[ée]-?cadastro|renovar|rescindir",
-    re.IGNORECASE,
+#: ``jsf.ACOES_PROIBIDAS`` + dados bancários, frequência, desligamento e pré-cadastro.
+ACOES_PROIBIDAS = jsf.acoes_proibidas(
+    r"banc[áa]ri", r"frequ[êe]ncia", r"desligamento", r"pr[ée]-?cadastro"
 )
 #: Avisos do sistema que aparecem em toda página (mesmo critério de ``parsers``).
 _GLOBAL_RE = re.compile(r"ser[áa] reiniciado|manuten[çc][ãa]o programada", re.IGNORECASE)
@@ -82,23 +83,10 @@ def _soup(html: str | BeautifulSoup) -> BeautifulSoup:
     return soup_of(html) if isinstance(html, str) else html
 
 
-def breadcrumb(html: str | BeautifulSoup) -> Tag | None:
-    """``<h2>Portal do Discente > ...</h2>`` das páginas internas (o portal não tem). Algumas
-    instalações escrevem "Portal Discente"."""
-    for h2 in _soup(html).find_all("h2"):
-        if re.search(r"portal (do )?discente", norm(h2.get_text(" "))):
-            return h2
-    return None
-
-
-def eh_portal(html: str | BeautifulSoup) -> bool:
-    """A resposta é o próprio portal do discente? (Sem dados, o SIGAA volta para ele com
-    "Ops! ...".)"""
-    soup = _soup(html)
-    if breadcrumb(soup) is not None:
-        return False
-    form = soup.find("form", id="form")
-    return form is not None and "portais/discente" in (form.get("action") or "")
+#: ``<h2>Portal do Discente > ...</h2>`` das páginas internas (``parsers.breadcrumb``).
+breadcrumb = parsers_breadcrumb
+#: A resposta é o próprio portal do discente? (``parsers.eh_portal``.)
+eh_portal = parsers_eh_portal
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:

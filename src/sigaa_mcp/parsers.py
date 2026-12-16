@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import unicodedata
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -181,6 +181,42 @@ def _eh_global(node: Tag, texto: str) -> bool:
     alerta = _alerta(node)
     return (
         node.name != "li" and alerta is not None and "alert-warning" in (alerta.get("class") or [])
+    )
+
+
+def _sopa(html: str | BeautifulSoup) -> BeautifulSoup:
+    return soup_of(html) if isinstance(html, str) else html
+
+
+def breadcrumb(html: str | BeautifulSoup) -> Tag | None:
+    """``<h2>Portal do Discente > ...</h2>`` das páginas internas (o portal não tem). Algumas
+    instalações escrevem "Portal Discente"."""
+    for h2 in _sopa(html).find_all("h2"):
+        if re.search(r"portal (do )?discente", normalizar(h2.get_text(" "))):
+            return h2
+    return None
+
+
+def eh_portal(html: str | BeautifulSoup, marcas: Iterable[str] = ()) -> bool:
+    """A resposta é o próprio portal do discente? Sem dados, muitas consultas do menu voltam
+    para ele (em geral com um alerta "Ops! ...").
+
+    Página com breadcrumb (``breadcrumb``) é interna; senão é o portal se tiver o menu do
+    portal beta (``#main-menu``), o ``form#form`` do portal (``action`` em
+    ``portais/discente``) ou algum link ``jsfcljs`` com o texto de uma das ``marcas`` (itens
+    que só existem no menu do portal)."""
+    soup = _sopa(html)
+    if breadcrumb(soup) is not None:
+        return False
+    if soup.select_one("#main-menu") is not None:
+        return True
+    form = soup.find("form", id="form")
+    if form is not None and "portais/discente" in (form.get("action") or ""):
+        return True
+    alvos = {normalizar(m) for m in marcas}
+    return bool(alvos) and any(
+        "jsfcljs" in (a.get("onclick") or "") and normalizar(a.get_text(" ")) in alvos
+        for a in soup.find_all("a")
     )
 
 

@@ -29,7 +29,7 @@ from typing import Any
 import httpx
 from bs4 import BeautifulSoup, Tag
 
-from sigaa_mcp import jsf
+from sigaa_mcp import jsf, parsers
 from sigaa_mcp.app import DOWNLOAD_LOCAL, SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.downloads import eh_html, eh_pdf, pasta_destino, salvar_sem_sobrescrever
@@ -128,11 +128,7 @@ class CertificadoBaixado:
 # --------------------------------------------------------------------------- utilitários
 
 #: Links que nunca são clicados por este módulo (inscrição, relatórios, cadastros).
-_PROIBIDO = re.compile(
-    r"inscri[çc][ãa]o\s+on-?line|inscrever|enviar|cadastrar|submeter|cancelar|remover|"
-    r"excluir|editar|alterar",
-    re.IGNORECASE,
-)
+_PROIBIDO = jsf.ACOES_PROIBIDAS
 _GLOBAL_RE = re.compile(r"ser[áa] reiniciado|manuten[çc][ãa]o programada", re.IGNORECASE)
 #: Colunas com dados pessoais do próprio estudante (nome, CPF...): nunca devolvidas.
 _COLUNA_PESSOAL = re.compile(
@@ -181,7 +177,7 @@ def link_menu_extensao(html: str | BeautifulSoup, texto: str) -> Tag | None:
 
 def eh_portal(html: str | BeautifulSoup) -> bool:
     """O SIGAA voltou para o portal (acontece quando não há dados)?"""
-    return link_menu_extensao(html, "Consultar Ações") is not None
+    return parsers.eh_portal(html) or link_menu_extensao(html, "Consultar Ações") is not None
 
 
 def _cabecalho(tabela: Tag) -> list[str]:

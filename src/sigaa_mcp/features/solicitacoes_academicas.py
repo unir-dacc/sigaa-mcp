@@ -24,7 +24,7 @@ from typing import Any
 import httpx
 from bs4 import BeautifulSoup, Tag
 
-from sigaa_mcp import jsf
+from sigaa_mcp import jsf, parsers
 from sigaa_mcp.app import SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.models import to_dict
@@ -82,7 +82,7 @@ POR_CHAVE = {t.chave: t for t in TIPOS}
 #: Colunas com dados pessoais do próprio estudante (não devolvidas).
 _COLUNAS_PESSOAIS = re.compile(r"^(discente|aluno|nome|matricula|cpf|e-?mail)\b")
 #: Links/ícones de ação que nunca são clicados aqui (só consulta).
-_ACOES = re.compile(r"solicitar|trancar|iniciar|cancelar|remover|excluir", re.IGNORECASE)
+_ACOES = jsf.acoes_proibidas(r"iniciar")
 
 
 @dataclass
@@ -126,8 +126,7 @@ def mensagens(html: str | BeautifulSoup) -> list[str]:
 
 def eh_portal(html: str | BeautifulSoup) -> bool:
     """A resposta é o próprio portal (o SIGAA volta para ele quando não há dados)?"""
-    soup = soup_of(html) if isinstance(html, str) else html
-    return any(jsf.find_link(soup, t.link) is not None for t in TIPOS[:3])
+    return parsers.eh_portal(html, [t.link for t in TIPOS[:3]])
 
 
 def _cabecalho(tabela: Tag) -> list[str]:

@@ -15,7 +15,7 @@ from urllib.parse import urljoin
 import httpx
 from bs4 import BeautifulSoup, Tag
 
-from sigaa_mcp import jsf
+from sigaa_mcp import jsf, parsers
 from sigaa_mcp.client import Navegador, SigaaError
 from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
 from sigaa_mcp.parsers import erro_interno as parsers_erro_interno
@@ -55,8 +55,7 @@ erro_interno = parsers_erro_interno
 
 def eh_portal(html: str | BeautifulSoup) -> bool:
     """A resposta é o próprio portal? (sem dados, o SIGAA volta para ele com "Ops!")."""
-    soup = _soup(html)
-    return any(jsf.find_link(soup, m) is not None for m in _MARCAS_PORTAL)
+    return parsers.eh_portal(html, _MARCAS_PORTAL)
 
 
 def titulo_pagina(html: str | BeautifulSoup) -> str | None:

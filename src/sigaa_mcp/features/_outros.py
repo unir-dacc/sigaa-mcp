@@ -16,9 +16,9 @@ from urllib.parse import urljoin
 import httpx
 from bs4 import BeautifulSoup, Tag
 
-from sigaa_mcp import jsf
+from sigaa_mcp import jsf, parsers
 from sigaa_mcp.client import Navegador, SigaaError
-from sigaa_mcp.parsers import clean, clean_multiline, extract_messages, normalizar, soup_of
+from sigaa_mcp.parsers import clean, clean_multiline, extract_messages, normalizar
 
 #: "Matricula: 2023..." que o SIGAA põe em algumas mensagens "Ops!" (dado pessoal).
 _MATRICULA_RE = re.compile(r"\s*\bMatr[íi]cula\s*:?\s*\d{6,}\.?", re.IGNORECASE)
@@ -61,8 +61,7 @@ def mensagens(html: str | BeautifulSoup) -> list[str]:
 
 def eh_portal(html: str | BeautifulSoup) -> bool:
     """A resposta é o próprio portal beta (o SIGAA volta a ele quando não há dados)?"""
-    soup = soup_of(html) if isinstance(html, str) else html
-    return soup.select_one("#main-menu") is not None
+    return parsers.eh_portal(html)
 
 
 def linha_cabecalho(tabela: Tag) -> Tag | None:
@@ -227,11 +226,7 @@ def texto_titulo(soup: BeautifulSoup) -> str:
 
 
 #: Ícones/links de ação que estas features nunca acionam (só consulta).
-ACAO_PROIBIDA = re.compile(
-    r"responder|enviar|cadastrar|remover|excluir|cancelar|inativar|alterar|participar|"
-    r"solicitar|editar|apagar|desativar|sair",
-    re.IGNORECASE,
-)
+ACAO_PROIBIDA = jsf.acoes_proibidas(r"responder", r"participar", r"sair")
 _VISUALIZAR = re.compile(r"visualizar|abrir|\bver\b|detalh|exibir|ler\b", re.IGNORECASE)
 _SRC_PROIBIDO = re.compile(r"email_go|delete|remov|cross|alterar|edit", re.IGNORECASE)
 

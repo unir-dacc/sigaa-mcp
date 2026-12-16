@@ -44,7 +44,7 @@ SECAO_PRODUCOES = "Produções Acadêmicas"
 LINK_PRODUCOES = "Termo de Autorização"
 
 #: Ícones/links de ação que este módulo nunca clica.
-_ACOES_PROIBIDAS = re.compile(r"assinar|alterar|solicitar|cadastrar|excluir|remover", re.IGNORECASE)
+_ACOES_PROIBIDAS = jsf.ACOES_PROIBIDAS
 _VERIFICACAO_RE = re.compile(r"verifica|autentic|valida", re.IGNORECASE)
 
 # --------------------------------------------------------------------------- modelos

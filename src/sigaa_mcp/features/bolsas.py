@@ -30,7 +30,7 @@ from urllib.parse import urljoin
 import httpx
 from bs4 import BeautifulSoup, Tag
 
-from sigaa_mcp import jsf
+from sigaa_mcp import jsf, parsers
 from sigaa_mcp.app import DOWNLOAD_LOCAL, SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.downloads import eh_pdf, mime_de, pasta_destino, salvar_sem_sobrescrever
@@ -49,9 +49,7 @@ BOLSA_AUXILIO = "Acompanhar Solicitação de Bolsa Auxílio"
 DESBLOQUEIO_RU = "Acompanhar Solicitação de Desbloqueio do RU"
 
 #: Itens de menu/links que alteram algo no SIGAA: nunca clicados por este módulo.
-_ACOES = re.compile(
-    r"^\s*(aderir|assinar|solicita[çcr]|renovar|cadastrar|enviar|participar)", re.IGNORECASE
-)
+_ACOES = jsf.acoes_proibidas(r"^\s*solicita[çc]", r"^\s*participar")
 #: Colunas com dados pessoais do próprio estudante (não devolvidas).
 _COLUNAS_PESSOAIS = re.compile(r"^(nome do discente|discente|aluno|matricula|cpf|e-?mail)\b")
 
@@ -146,7 +144,7 @@ def mensagens(html: str | BeautifulSoup) -> list[str]:
 
 def eh_portal(html: str | BeautifulSoup) -> bool:
     """A resposta é o próprio portal (o SIGAA volta para ele quando não há dados)?"""
-    return jsf.find_link(_soup(html), CONSULTAR_ADESOES) is not None
+    return parsers.eh_portal(html, (CONSULTAR_ADESOES,))
 
 
 def _cabecalho(tabela: Tag) -> list[str]:

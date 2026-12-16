@@ -330,3 +330,28 @@ def test_soup_ajax_sem_aviso_e_linhas_sugestao(recwarn):
     )
     assert parsers.linhas_sugestao(xml, r"^outra$") == []
     assert not [w for w in recwarn if "XMLParsedAsHTML" in type(w.message).__name__]
+
+
+# --------------------------------------------------------------------------- portal x interna
+
+
+def test_breadcrumb_e_eh_portal():
+    assert parsers.eh_portal(fx.PORTAL) and parsers.eh_portal(fx.PORTAL_OPS)
+    assert parsers.breadcrumb(fx.PORTAL) is None
+    interna = (
+        '<h2 class="title"><a href="/sigaa/portais/discente/discente.jsf">Portal do Discente</a>'
+        ' &gt; Meus Projetos</h2><form id="form" action="/sigaa/portais/discente/discente.jsf">'
+        "</form>"
+    )
+    assert parsers.breadcrumb(interna).name == "h2"
+    assert not parsers.eh_portal(interna)  # breadcrumb vence o form#form do portal
+    assert parsers.breadcrumb("<h2>Portal Discente &gt; X</h2>") is not None
+    assert parsers.eh_portal('<div id="main-menu"></div>')
+    menu = (
+        "<a href=\"#\" onclick=\"jsfcljs(document.getElementById('f'),{'a':'a'},'')\">"
+        "Consultar Adesões</a>"
+    )
+    assert parsers.eh_portal(menu, ["consultar adesoes"])
+    assert not parsers.eh_portal(menu)  # sem marcas, um link só não basta
+    assert not parsers.eh_portal('<a href="/x">Consultar Adesões</a>', ["Consultar Adesões"])
+    assert not parsers.eh_portal("<p>Lista vazia</p>")
