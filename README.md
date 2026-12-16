@@ -16,13 +16,13 @@ e da confirmação explícita (`confirmar=true` com o `token_confirmacao` da pr�
 
 ## Ferramentas
 
-São **164 ferramentas** (lista gerada do código, `features/` + `server.py`):
+São **173 ferramentas** (lista gerada do código, `features/` + `server.py`):
 
 | Categoria | Anotação MCP | Quantas | O que significa |
 |---|---|---:|---|
-| Somente leitura | `readOnlyHint=true` | 123 | Consultas; não alteram nada no SIGAA nem no disco |
+| Somente leitura | `readOnlyHint=true` | 127 | Consultas; não alteram nada no SIGAA nem no disco |
 | Download local | `readOnlyHint=false`, `idempotentHint=true` | 16 | Salvam um arquivo no seu computador (PDF, comprovante, material...); não alteram o SIGAA. `ler_mensagem` também está aqui porque abrir a mensagem a marca como lida |
-| Escrita ✍️ | `readOnlyHint=false`, `idempotentHint=false` | 25 | Alteram dados no SIGAA; sempre com prévia + `token_confirmacao` + `confirmar=true` |
+| Escrita ✍️ | `readOnlyHint=false`, `idempotentHint=false` | 30 | Alteram dados no SIGAA; sempre com prévia + `token_confirmacao` + `confirmar=true` |
 
 Convenções:
 - consultas aceitam `atualizar=true` para ignorar o cache (padrão: 5 minutos);
@@ -135,7 +135,7 @@ Convenções:
 | `forum_curso`, `ler_topico_curso` | Fórum do curso: tópicos ativos e mensagens |
 | `postar_topico_curso` ✍️, `responder_topico_curso` ✍️ | Novo tópico / resposta no fórum do curso (mensagem pública) |
 
-### Pesquisa, extensão, monitoria e ações associadas (só consulta e certificados)
+### Pesquisa, extensão, monitoria e ações associadas
 
 | Ferramenta | O que faz |
 |---|---|
@@ -145,9 +145,12 @@ Convenções:
 | `acoes_extensao`, `minhas_acoes_extensao` | Busca ações de extensão; ações em que é membro da equipe |
 | `planos_trabalho_extensao`, `relatorios_extensao`, `resultados_inscricoes_extensao` | Planos, relatórios e resultados de seleções de extensão |
 | `certificados_extensao`, `baixar_certificado_extensao` ⬇️ | Certificados e declarações de extensão (com CH opcional) |
+| `acoes_com_inscricao_aberta`, `inscrever_acao_extensao` ✍️ | Cursos/eventos de extensão com inscrição aberta; inscrição on-line (instituição, arquivo, questionário). Na UNIR a inscrição exige login gov.br: a prévia explica e não gera token |
 | `projetos_monitoria`, `meus_projetos_monitoria` | Busca projetos de monitoria; projetos em que é monitor |
 | `relatorios_monitoria`, `resultado_selecao_monitoria` | Relatórios de monitoria e resultado das seleções |
 | `certificados_monitoria`, `baixar_certificado_monitoria` ⬇️ | Certificados/declarações de monitoria |
+| `selecoes_monitoria_abertas`, `inscrever_selecao_monitoria` ✍️ | Seleções de monitoria abertas; inscrição na seleção (e-mail, telefone, qualificações, Lattes) |
+| `responder_convocacao_monitoria` ✍️ | Aceita ou recusa a convocação para monitoria (dados bancários ficam de fora) |
 | `acoes_associadas`, `planos_acoes_associadas` | Busca ações associadas; seus planos de trabalho |
 | `certificados_acoes_associadas`, `baixar_certificado_acao_associada` ⬇️ | Certificados/declarações de ações associadas |
 
@@ -162,12 +165,13 @@ Convenções:
 | `declaracao_bolsista` | Declarações de bolsista (não acúmulo) já assinadas |
 | `saldo_restaurante` | Saldo e extrato do cartão do Restaurante Universitário (SIPAC) |
 
-### Estágio (só consulta)
+### Estágio
 
 | Ferramenta | O que faz |
 |---|---|
 | `vagas_estagio` | Ofertas abertas no Mural de Vagas |
 | `meus_estagios` | Estágios cadastrados no SIGAA |
+| `formulario_pre_cadastro_estagio`, `pre_cadastrar_estagio` ✍️ | Convênios e campos do pré-cadastro; pré-cadastro do estágio pelo rótulo dos campos (orientador/setor pela sugestão do SIGAA) |
 
 ### Coordenação, ouvidoria, dossiê e perfil
 
@@ -189,7 +193,8 @@ Convenções:
 | `aptos_colar_grau` | Se a lista de aptos a colar grau foi divulgada e se você está nela |
 | `procedimentos_pos_tcc` | Procedimentos após a defesa do TCC |
 | `producoes_academicas` | Produções acadêmicas cadastradas (termo de autorização, só consulta) |
-| `editais_mobilidade`, `minha_mobilidade` | Editais de mobilidade e suas inscrições/processos (só consulta) |
+| `editais_mobilidade`, `minha_mobilidade` | Editais de mobilidade e suas inscrições/processos |
+| `editais_mobilidade_abertos`, `inscrever_edital_mobilidade` ✍️ | Editais com inscrição aberta; inscrição no edital (questionário e documentos) |
 
 ### Consultas institucionais
 
@@ -224,7 +229,8 @@ Toda proteção fica **no servidor** (não depende do cliente nem do prompt):
    consulta indicada (ex.: `listar_tarefas(atualizar=true)`). Os envios usam timeout maior
    (`SIGAA_TIMEOUT_ESCRITA`, 90 s; com arquivo, `SIGAA_TIMEOUT_UPLOAD`, 120 s).
 
-**Uploads** (`enviar_tarefa`, `registrar_aacc`, `alterar_foto`, `solicitar_ficha_catalografica`)
+**Uploads** (`enviar_tarefa`, `registrar_aacc`, `alterar_foto`, `solicitar_ficha_catalografica`,
+`inscrever_acao_extensao`, `inscrever_edital_mobilidade`, `pre_cadastrar_estagio`)
 são validados antes de qualquer acesso ao SIGAA: recusam arquivos/pastas ocultos, `.env*`,
 chaves e credenciais, pastas do sistema e a pasta do próprio sigaa-mcp; o token fica amarrado
 ao SHA-256 do arquivo (se ele mudar depois da prévia, a confirmação é recusada). Com
@@ -241,12 +247,14 @@ biblioteca, caixa postal, fóruns, pesquisa, extensão, monitoria, ações assoc
 RU, estágio, diploma, mobilidade, ouvidoria, dossiê, consultas gerais) e as escritas
 decididas em 15/12/2026: tarefas, fóruns, caixa postal, questionários, enquetes, grupo e
 perfil da turma, avaliação institucional, atividades de campo, AACC, serviços da biblioteca,
-foto do perfil e aviso de ausência do professor.
+foto do perfil e aviso de ausência do professor; e as decididas em 16/12/2026: inscrições em
+extensão, seleção de monitoria (e aceite/recusa da convocação), editais de mobilidade e
+pré-cadastro de estágio.
 
 **Fora do escopo** (o MCP só consulta; nunca envia): matrícula (regular, férias, suplementar,
 extraordinária, plano de matrículas), trancamento, solicitações oficiais (turma
 específica/de férias, reposição de avaliação, validação de documentos para diploma),
-inscrições em extensão, monitoria, mobilidade e estágio (e pré-cadastro), bolsas e RU
+inscrição em processo seletivo de estágio (mural), dados bancários da monitoria, bolsas e RU
 (Cadastro Único, solicitação/renovação de bolsa, desbloqueio do RU, declaração de bolsista),
 envio de relatórios de IC e trabalhos do CIC, dados pessoais e senha, envio para
 ouvidoria/coordenação/CAENE, participação em comunidades, compra de créditos do RU e

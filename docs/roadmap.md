@@ -1,6 +1,6 @@
 # Roadmap
 
-Estado em 15/12/2026: **164 ferramentas** (123 de consulta, 16 de download local e 25 de
+Estado em 16/12/2026: **173 ferramentas** (127 de consulta, 16 de download local e 30 de
 escrita). A lista por área está no [README](../README.md#ferramentas) e o status de cada
 funcionalidade do portal, no [inventário](inventario-sigaa.md).
 
@@ -73,6 +73,17 @@ prévia, a recusa sem token, os problemas, o envio confirmado e o timeout.
       quitação (com confirmação extra de encerramento do vínculo)
 - [x] `alterar_foto`, `avisar_ausencia_professor`
 
+### Ações de escrita (decididas em 16/12/2026)
+
+- [x] Extensão: `acoes_com_inscricao_aberta` + `inscrever_acao_extensao` (na UNIR a inscrição
+      exige login gov.br: prévia sem token)
+- [x] Monitoria: `selecoes_monitoria_abertas` + `inscrever_selecao_monitoria`,
+      `responder_convocacao_monitoria` (aceitar/recusar; dados bancários fora do escopo)
+- [x] Mobilidade: `editais_mobilidade_abertos` + `inscrever_edital_mobilidade` (questionário
+      e documentos)
+- [x] Estágio: `formulario_pre_cadastro_estagio` + `pre_cadastrar_estagio` (autocompletar de
+      orientador/setor, supervisor, conferência)
+
 ## Pendente
 
 ### (a) Validação real das escritas
@@ -102,6 +113,12 @@ usuário para aquela ação** e, em vários casos, de haver dados na conta ou pe
 - [ ] Biblioteca (`biblioteca_conta`): termo/formulário de cadastro, confirmação da reserva
       (e tela de volumes), cancelamento, formulário de agendamento (AJAX), documento de
       quitação
+- [ ] Inscrições de 16/12/2026 (todas validadas no real só até a prévia/estado vazio):
+      `inscrever_acao_extensao` (lista interna, formulário, questionário e resposta: a UNIR
+      exige gov.br), `inscrever_selecao_monitoria`/`responder_convocacao_monitoria` (sem
+      seleções nem convocação na conta), `inscrever_edital_mobilidade` (sem editais),
+      `pre_cadastrar_estagio` (sem convênios ativos; formulário, autocompletar, supervisor e
+      conferência só modelados pelos JSPs)
 - [ ] Biblioteca (`biblioteca_solicitacoes`): inclusão no perfil DSI, envio multipart da
       ficha, tela após "Selecionar" do empréstimo entre bibliotecas, passos 2+ do assistente
       do SIPAC
