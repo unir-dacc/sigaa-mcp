@@ -1,6 +1,6 @@
 # Roadmap
 
-Estado em 15/12/2026: **160 ferramentas** (120 de consulta, 15 de download local e 25 de
+Estado em 15/12/2026: **164 ferramentas** (123 de consulta, 16 de download local e 25 de
 escrita). A lista por área está no [README](../README.md#ferramentas) e o status de cada
 funcionalidade do portal, no [inventário](inventario-sigaa.md).
 
@@ -40,11 +40,13 @@ funcionalidade do portal, no [inventário](inventario-sigaa.md).
       dos discentes, linha do tempo; turmas anteriores
 - [x] Ensino: notas, índices, histórico, atestado, declaração de vínculo, calendário,
       integralização e componentes pendentes, matrícula (comprovantes, orientações,
-      processamento, plano, próximo semestre), andamento de solicitações, avaliação
+      processamento, plano, próximo semestre), andamento e comprovantes de
+      solicitações (turma específica/férias, turma de pós-graduação), avaliação
       institucional, atividades de campo, consultas gerais (componente, estrutura, optativas,
       turmas, cursos, unidades), diploma, aptos a colar grau, pós-TCC, produções acadêmicas
 - [x] AACC: listar, detalhar, comprovante, tipos
-- [x] Biblioteca: empréstimos, histórico, acervo, situação, reservas, agendamentos,
+- [x] Biblioteca: empréstimos, histórico, acervo (materiais e artigos), situação,
+      reservas, agendamentos,
       políticas, vínculos, DSI, fichas catalográficas, empréstimo entre bibliotecas, compras
 - [x] Caixa postal (listar, ler, destinatários, perfil), fórum do curso
 - [x] Pesquisa (IC, CIC, projetos, relatórios, certificados), extensão, monitoria, ações
@@ -146,7 +148,9 @@ instituições; conferir quando houver dados (salvar com `sigaa-debug` e ajustar
       pendências; listas de DSI, fichas, empréstimo entre bibliotecas e compras com dados
 - [ ] Matrícula: comprovantes de férias/suplementar, turmas do próximo semestre, orientação
       negativa, telas durante o período de matrícula
-- [ ] Solicitações acadêmicas (trancamentos, reposição, turma específica/férias) com dados
+- [ ] Solicitações acadêmicas (trancamentos, reposição, turma específica/férias) com dados;
+      comprovantes de solicitações (turma específica/férias, pós-graduação) com dados
+      (layout modelado pelo comprovante de matrícula)
 - [ ] Avaliação institucional: resultado liberado
 - [ ] Pesquisa: "Projetos que Participo" e relatórios parciais com dados; "Emitir
       Declaração" de IC
@@ -166,11 +170,6 @@ instituições; conferir quando houver dados (salvar com `sigaa-debug` e ajustar
       filtro "Ofertadas ao curso" com resultados
 - [ ] Repositório Institucional: o destino (`http://www.ri.unir.br`, via 302) é fixo no
       código; atualizar se a UNIR mudar
-
-### Funcionalidades ainda não implementadas
-
-- [ ] Biblioteca: Pesquisar Artigo no Acervo
-- [ ] Comprovantes de solicitações (turma específica/férias; turma de pós-graduação)
 
 ## Ideias (sem compromisso)
 

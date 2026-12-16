@@ -16,12 +16,12 @@ e da confirmação explícita (`confirmar=true` com o `token_confirmacao` da pr�
 
 ## Ferramentas
 
-São **160 ferramentas** (lista gerada do código, `features/` + `server.py`):
+São **164 ferramentas** (lista gerada do código, `features/` + `server.py`):
 
 | Categoria | Anotação MCP | Quantas | O que significa |
 |---|---|---:|---|
-| Somente leitura | `readOnlyHint=true` | 120 | Consultas; não alteram nada no SIGAA nem no disco |
-| Download local | `readOnlyHint=false`, `idempotentHint=true` | 15 | Salvam um arquivo no seu computador (PDF, comprovante, material...); não alteram o SIGAA. `ler_mensagem` também está aqui porque abrir a mensagem a marca como lida |
+| Somente leitura | `readOnlyHint=true` | 123 | Consultas; não alteram nada no SIGAA nem no disco |
+| Download local | `readOnlyHint=false`, `idempotentHint=true` | 16 | Salvam um arquivo no seu computador (PDF, comprovante, material...); não alteram o SIGAA. `ler_mensagem` também está aqui porque abrir a mensagem a marca como lida |
 | Escrita ✍️ | `readOnlyHint=false`, `idempotentHint=false` | 25 | Alteram dados no SIGAA; sempre com prévia + `token_confirmacao` + `confirmar=true` |
 
 Convenções:
@@ -87,6 +87,8 @@ Convenções:
 | `orientacoes_matricula`, `resultado_processamento_matricula`, `plano_matriculas` | Orientações/análises, resultado do processamento e plano de matrículas (só consulta) |
 | `turmas_proximo_semestre` | Turmas solicitadas pela coordenação para o próximo semestre |
 | `andamento_solicitacoes` | Andamento de trancamentos, reposição de avaliação e turmas específicas/de férias |
+| `comprovante_solicitacoes_turmas`, `comprovante_solicitacao_pos_graduacao` | Comprovantes das solicitações de turma específica/de férias e de matrícula em turma de pós-graduação (só consulta) |
+| `baixar_comprovante_solicitacoes` ⬇️ | Salva um desses comprovantes (HTML autônomo ou PDF) |
 | `formulario_avaliacao_institucional`, `rever_avaliacao_anterior`, `resultado_avaliacao_institucional`, `observacoes_turmas` | Avaliação Institucional: formulário disponível, avaliações anteriores, resultado e observações |
 | `preencher_avaliacao_institucional` ✍️ | Preenche (Salvar) ou finaliza a Avaliação Institucional |
 | `buscar_atividades_campo`, `inscrever_atividade_campo` ✍️ | Busca atividades de campo; inscreve-se numa delas |
@@ -109,6 +111,7 @@ Convenções:
 | `emprestimos_ativos`, `historico_emprestimos` | Empréstimos em aberto (prazos) e histórico |
 | `renovar_emprestimos` ✍️ | Renova empréstimos |
 | `pesquisar_acervo` | Busca no acervo, com disponibilidade dos exemplares |
+| `pesquisar_artigos` | Busca artigos de periódicos (título, autor, palavra-chave), com periódico, volume, páginas e disponibilidade |
 | `situacao_biblioteca`, `vinculos_biblioteca`, `politicas_emprestimo` | Situação nas bibliotecas, vínculos e políticas de empréstimo |
 | `cadastrar_biblioteca` ✍️ | Cadastro para usar os serviços da biblioteca |
 | `minhas_reservas`, `solicitar_reserva` ✍️, `cancelar_reserva` ✍️ | Reservas: ver, solicitar e cancelar |
