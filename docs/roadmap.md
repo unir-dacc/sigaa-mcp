@@ -1,6 +1,6 @@
 # Roadmap
 
-Estado em 16/12/2026: **169 ferramentas** (124 de consulta, 16 de download local e 29 de
+Estado em 16/12/2026: **180 ferramentas** (128 de consulta, 17 de download local e 35 de
 escrita). A lista por área está no [README](../README.md#ferramentas) e o status de cada
 funcionalidade do portal, no [inventário](inventario-sigaa.md).
 
@@ -86,6 +86,9 @@ prévia, a recusa sem token, os problemas, o envio confirmado e o timeout.
 - [x] Comunicação (decidida em 16/12/2026): `enviar_pergunta_coordenacao`,
       `responder_esclarecimento_coordenacao`, `abrir_manifestacao_ouvidoria` (na UNIR devolve
       o link do Fala.BR sem enviar), `responder_esclarecimento_ouvidoria`
+- [x] Matrícula on-line (decidida em 16/12/2026): `turmas_para_matricula` e
+      `realizar_matricula` (regular, suplementar e extraordinárias; férias e flexibilização só
+      consulta)
 
 ## Pendente
 
@@ -122,6 +125,12 @@ usuário para aquela ação** e, em vários casos, de haver dados na conta ou pe
 - [ ] Biblioteca (`biblioteca_conta`): termo/formulário de cadastro, confirmação da reserva
       (e tela de volumes), cancelamento, formulário de agendamento (AJAX), documento de
       quitação
+- [ ] `realizar_matricula` / `turmas_para_matricula`: tudo modelado pelos JSPs públicos (em
+      16/12/2026 todos os tipos estavam fora do período). No próximo período: HTML real das
+      instruções, turmas do currículo (motivos de impedimento, reservas), turmas
+      selecionadas (quadro de horários), resumo/"Confirme Seus Dados" (alterna CPF/data?),
+      mensagens de sucesso/erro, busca e confirmação da extraordinária; depois, escrita de
+      férias (termo) e flexibilização, e turmas fora do currículo ("Buscar turmas abertas")
 - [ ] Biblioteca (`biblioteca_solicitacoes`): inclusão no perfil DSI, envio multipart da
       ficha, tela após "Selecionar" do empréstimo entre bibliotecas, passos 2+ do assistente
       do SIPAC

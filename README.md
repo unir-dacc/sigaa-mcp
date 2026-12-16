@@ -16,13 +16,13 @@ e da confirmação explícita (`confirmar=true` com o `token_confirmacao` da pr�
 
 ## Ferramentas
 
-São **169 ferramentas** (lista gerada do código, `features/` + `server.py`):
+São **180 ferramentas** (lista gerada do código, `features/` + `server.py`):
 
 | Categoria | Anotação MCP | Quantas | O que significa |
 |---|---|---:|---|
-| Somente leitura | `readOnlyHint=true` | 124 | Consultas; não alteram nada no SIGAA nem no disco |
-| Download local | `readOnlyHint=false`, `idempotentHint=true` | 16 | Salvam um arquivo no seu computador (PDF, comprovante, material...); não alteram o SIGAA. `ler_mensagem` também está aqui porque abrir a mensagem a marca como lida |
-| Escrita ✍️ | `readOnlyHint=false`, `idempotentHint=false` | 29 | Alteram dados no SIGAA; sempre com prévia + `token_confirmacao` + `confirmar=true` |
+| Somente leitura | `readOnlyHint=true` | 128 | Consultas; não alteram nada no SIGAA nem no disco |
+| Download local | `readOnlyHint=false`, `idempotentHint=true` | 17 | Salvam um arquivo no seu computador (PDF, comprovante, material...); não alteram o SIGAA. `ler_mensagem` também está aqui porque abrir a mensagem a marca como lida |
+| Escrita ✍️ | `readOnlyHint=false`, `idempotentHint=false` | 35 | Alteram dados no SIGAA; sempre com prévia + `token_confirmacao` + `confirmar=true` |
 
 Convenções:
 - consultas aceitam `atualizar=true` para ignorar o cache (padrão: 5 minutos);
@@ -88,6 +88,8 @@ Convenções:
 | `orientacoes_matricula`, `resultado_processamento_matricula`, `plano_matriculas` | Orientações/análises, resultado do processamento e plano de matrículas (só consulta) |
 | `adicionar_ao_plano` ✍️, `remover_do_plano` ✍️ | Adiciona/remove turmas do plano de matrículas pela matrícula on-line (só no período de matrícula; não há prioridade entre os itens) |
 | `turmas_proximo_semestre` | Turmas solicitadas pela coordenação para o próximo semestre |
+| `turmas_para_matricula` | Tela de seleção da matrícula on-line (regular, férias, suplementar, extraordinária, flexibilização): turmas oferecidas, impedimentos, choques, seleção atual |
+| `realizar_matricula` ✍️ | Faz a matrícula on-line (regular/suplementar; extraordinária, uma turma por vez): adiciona/remove turmas e confirma com a senha do login; confere o comprovante |
 | `andamento_solicitacoes` | Andamento de trancamentos, reposição de avaliação e turmas específicas/de férias |
 | `comprovante_solicitacoes_turmas`, `comprovante_solicitacao_pos_graduacao` | Comprovantes das solicitações de turma específica/de férias e de matrícula em turma de pós-graduação (só consulta) |
 | `baixar_comprovante_solicitacoes` ⬇️ | Salva um desses comprovantes (HTML autônomo ou PDF) |
