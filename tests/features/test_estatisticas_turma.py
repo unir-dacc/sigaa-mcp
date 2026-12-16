@@ -159,6 +159,7 @@ def test_decodificar_png_invalido():
         [38 / 43, 1 / 43, 0, 3 / 43, 0, 0, 0, 1 / 43, 0],
         [0.5, 0.1, 0.05, 0.05, 0, 0, 0, 0.3, 0],  # TRANCADO grande no alto/à esquerda
         [0, 0, 0, 0, 0, 0, 0, 0, 1],  # semestre em andamento: todos MATRICULADO
+        [0, 0, 0, 0, 0, 0, 0, 1 / 16, 15 / 16],  # em andamento, com trancamento
     ],
 )
 def test_percentuais_pizza(fracoes):
