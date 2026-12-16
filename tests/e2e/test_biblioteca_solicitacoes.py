@@ -83,10 +83,12 @@ async def client():
 
 def _previa_sem_execucao(res: dict, chave: str = "enviado") -> None:
     assert res.get(chave) is False, res.get("erro")
-    assert "confirmar=true" in res["aviso"]
     assert isinstance(res["problemas"], list)
-    # token só quando não há problemas (a confirmação exige o token da prévia)
+    # token só quando não há problemas (a confirmação exige o token da prévia); o aviso diz
+    # como confirmar ou manda corrigir os problemas
     assert bool(res["token_confirmacao"]) == (not res["problemas"])
+    esperado = "corrija-os" if res["problemas"] else "confirmar=true"
+    assert esperado in res["aviso"]
 
 
 async def test_interesses_dsi(client):
@@ -107,7 +109,8 @@ async def test_cadastrar_interesse_dsi_so_previa(client):
     if "erro" in res:  # conta sem cadastro na biblioteca
         assert res["erro"] and "previa" not in res
         return
-    assert res["executado"] is False and "confirmar=true" in res["aviso"]
+    assert res["executado"] is False
+    _previa_sem_execucao(res, "executado")
     previa = res["previa"]
     resultante = previa["perfil_resultante"]["assuntos"]
     assert any(S._norm(a) == "computacao" for a in resultante)  # incluído ou já existente
