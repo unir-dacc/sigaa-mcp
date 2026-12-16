@@ -35,6 +35,11 @@ download (binário) · escrita (altera dados no SIGAA).
 > **Decisão de escopo (16/12/2026):** também passaram a ser escrita com prévia + confirmação as
 > inscrições em ações de extensão, em seleção de monitoria (e aceitar/recusar a convocação),
 > em editais de mobilidade e o pré-cadastro de estágio.
+>
+> **Decisão de escopo (16/12/2026):** também passaram a ser escritas com prévia + confirmação
+> as solicitações da assistência estudantil: aderir ao Cadastro Único, solicitar/renovar bolsa
+> auxílio, solicitar desbloqueio do RU, assinar a declaração de bolsista e registrar interesse
+> em oportunidade de bolsa (`features/bolsas_escrita.py`). Compra de créditos do RU continua ⛔.
 
 **Prioridade**: 1 = básico, comum a todo SIGAA e a qualquer estudante · 2 = útil e frequente ·
 3 = específico · 4 = nichado.
@@ -322,7 +327,12 @@ Itens que geram documento oficial com código de verificação (repetidos de out
 | Acompanhar Solicitação de Desbloqueio do RU | Bolsas > Solicitação de Bolsas > Acompanhar... RU | Solicitações e período | consulta | ✅ `acompanhar_desbloqueio_ru` | 4 | `/sigaa/sae/desbloqueioAcessoRU/acompanhar_solicitacao.jsf` |
 | Declaração de Bolsista: Visualizar Assinaturas | Bolsas > Declaração de Bolsista > Visualizar Assinaturas | Assinaturas | consulta | ✅ `declaracao_bolsista` | 4 | Sem dados: como Minhas Bolsas |
 | Declaração de Discente Prioritário | Bolsas > Cadastro Único > ... | PDF | documento PDF | ✅ `baixar_declaracao_prioritario` | 3 | ver Documentos |
-| Aderir ao Cadastro Único, Assinar Declaração, Solicitar/Renovar Bolsa Auxílio, Solicitar Desbloqueio do RU | Bolsas > ... | Solicitações | escrita | ⛔ | — | |
+| Cadastro Único: Aderir | Bolsas > Cadastro Único > Aderir | Termo + perfil + endereço da família + questionário socioeconômico + grupo familiar e documentos | escrita | ✅ `formulario_cadastro_unico` / ✍️ `aderir_cadastro_unico` | 3 | `/sigaa/sae/cadastro_unico/adesao/aprensentacao_programa.jsf` → ... → `grupo_familiar.jsf` ("Confirmar Inscrição"); o perfil é gravado já na 2ª etapa; ver `features/bolsas_escrita.md` |
+| Declaração de Bolsista: Assinar Declaração | Bolsas > Declaração de Bolsista > Assinar Declaração | Termo (UNIR: "TERMO DE COMPROMISSO") + Confirme Seus Dados | escrita | ✍️ `assinar_declaracao_bolsista` | 4 | `/sigaa/sae/DeclaracaoNaoAcumuloBolsas/declaracao.jsf`; prévia com o texto (nome/matrícula/CPF omitidos) |
+| Solicitação de Bolsa Auxílio | Bolsas > Solicitação de Bolsas > Solicitação de Bolsa Auxílio | Períodos de inscrição, tipo, termo → formulário do auxílio + documentos | escrita | ✅ `formulario_bolsa_auxilio` / ✍️ `solicitar_bolsa_auxilio` | 3 | `/sigaa/sae/BolsaAuxilio/solicitacao.jsf` → `form.jsf` ("Cadastrar" → comprovante) |
+| Renovar Bolsa Auxílio | Bolsas > Solicitação de Bolsas > Renovar Bolsa Auxílio | Bolsas passíveis de renovação → formulário do auxílio | escrita | ✍️ `renovar_bolsa_auxilio` | 3 | `/sigaa/sae/BolsaAuxilio/renovar_bolsa.jsf`; **"Não Solicitar Renovação" (encerra a bolsa) nunca é clicado** |
+| Solicitar Desbloqueio de Acesso ao RU | Bolsas > Solicitação de Bolsas > Solicitar Desbloqueio... | Período, datas, justificativa, anexos | escrita | ✍️ `solicitar_desbloqueio_ru` | 4 | `/sigaa/sae/desbloqueioAcessoRU/form.jsf` (multipart); fora do período volta ao portal com "Ops!" |
+| Oportunidades de Bolsa: registrar interesse | Bolsas > Oportunidades de Bolsa > ícone "Cadastrar Interesse"/"Participar da Seleção" | Descrição pessoal, áreas, Lattes, qualificações | escrita | ✍️ `registrar_interesse_bolsa` | 4 | `/sigaa/graduacao/agregador_bolsa/inscricao_oportunidade.jsf` ("Inscrever-se") |
 
 ## Estágio
 

@@ -169,18 +169,27 @@ Convenções:
 | `acoes_associadas`, `planos_acoes_associadas` | Busca ações associadas; seus planos de trabalho |
 | `certificados_acoes_associadas`, `baixar_certificado_acao_associada` ⬇️ | Certificados/declarações de ações associadas |
 
-### Bolsas e RU (só consulta)
+### Bolsas e RU
 
 | Ferramenta | O que faz |
 |---|---|
 | `oportunidades_bolsa` | Vagas de bolsa abertas, por tipo |
+| `registrar_interesse_bolsa` ✍️ | Registra interesse numa vaga ("Cadastrar Interesse"/"Participar da Seleção") |
 | `minhas_bolsas`, `registros_interesse` | Bolsas do vínculo atual; registros de interesse e andamento |
 | `cadastro_unico`, `baixar_declaracao_prioritario` ⬇️ | Adesões ao Cadastro Único; Declaração de Discente Prioritário (PDF) |
+| `formulario_cadastro_unico`, `aderir_cadastro_unico` ✍️ | Estrutura da adesão; adesão ao Cadastro Único (perfil, endereço, questionário socioeconômico, grupo familiar e documentos) |
+| `formulario_bolsa_auxilio`, `solicitar_bolsa_auxilio` ✍️, `renovar_bolsa_auxilio` ✍️ | Períodos, tipos e campos da bolsa auxílio; solicitar e renovar (nunca "Não Solicitar Renovação") |
 | `acompanhar_bolsa_auxilio`, `acompanhar_desbloqueio_ru` | Solicitações de bolsa/auxílio e de desbloqueio do RU |
-| `declaracao_bolsista` | Declarações de bolsista (não acúmulo) já assinadas |
+| `solicitar_desbloqueio_ru` ✍️ | Pede o desbloqueio do acesso ao RU no recesso (justificativa, datas, anexos) |
+| `declaracao_bolsista`, `assinar_declaracao_bolsista` ✍️ | Declarações/termos de bolsista assinados; assinar (a prévia mostra o texto) |
 | `saldo_restaurante` | Saldo e extrato do cartão do Restaurante Universitário (SIPAC) |
 
 ### Estágio
+As escritas de bolsas são **solicitações oficiais** à assistência estudantil (informações
+declaradas verdadeiras sob as penas da lei): a prévia mostra só o que o usuário informou
+(CPFs mascarados), nunca dados já preenchidos no SIGAA. Compra de créditos do RU fica de fora.
+
+### Estágio (só consulta)
 
 | Ferramenta | O que faz |
 |---|---|
@@ -254,6 +263,8 @@ Toda proteção fica **no servidor** (não depende do cliente nem do prompt):
 `solicitar_reposicao_avaliacao`, `solicitar_validacao_documentos`)
 **Uploads** (`enviar_tarefa`, `registrar_aacc`, `alterar_foto`, `solicitar_ficha_catalografica`,
 `inscrever_acao_extensao`, `inscrever_edital_mobilidade`, `pre_cadastrar_estagio`)
+**Uploads** (`enviar_tarefa`, `registrar_aacc`, `alterar_foto`, `solicitar_ficha_catalografica`,
+documentos de bolsas e do desbloqueio do RU)
 são validados antes de qualquer acesso ao SIGAA: recusam arquivos/pastas ocultos, `.env*`,
 chaves e credenciais, pastas do sistema e a pasta do próprio sigaa-mcp; o token fica amarrado
 ao SHA-256 do arquivo (se ele mudar depois da prévia, a confirmação é recusada). Com
@@ -279,6 +290,9 @@ relatórios de IC, submissão de trabalho e justificativa de ausência no CIC.
 foto do perfil e aviso de ausência do professor; e as decididas em 16/12/2026: inscrições em
 extensão, seleção de monitoria (e aceite/recusa da convocação), editais de mobilidade e
 pré-cadastro de estágio.
+foto do perfil e aviso de ausência do professor; e, decididas em 16/12/2026, as da
+assistência estudantil: aderir ao Cadastro Único, solicitar/renovar bolsa auxílio, pedir
+desbloqueio do RU, assinar a declaração de bolsista e registrar interesse em bolsa.
 
 **Fora do escopo** (o MCP só consulta; nunca envia): matrícula (regular, férias, suplementar,
 extraordinária, plano de matrículas), trancamento, solicitações oficiais de turma
@@ -291,6 +305,7 @@ inscrição em processo seletivo de estágio (mural), dados bancários da monito
 envio de relatórios de IC e trabalhos do CIC, dados pessoais e senha, contato com a CAENE,
 participação em comunidades, compra de créditos do RU e assinaturas de documentos do SIPAC.
 dados pessoais e senha, envio para
+inscrições em extensão, monitoria, mobilidade e estágio (e pré-cadastro), envio de relatórios de IC e trabalhos do CIC, dados pessoais e senha, envio para
 ouvidoria/coordenação/CAENE, participação em comunidades, compra de créditos do RU e
 assinaturas de documentos (termo de autorização, SIPAC).
 

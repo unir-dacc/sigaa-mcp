@@ -31,6 +31,11 @@ comece com aderir/assinar/solicita.../renovar/cadastrar/enviar/participar (testa
 menu inteiro). O link "Detalhes do Cadastro Único" também **não** é seguido: abre o
 questionário socioeconômico respondido (renda, grupo familiar, saúde), dado sensível.
 
+Desde 16/12/2026, aderir, assinar, solicitar/renovar bolsa auxílio, pedir desbloqueio do RU e
+registrar interesse existem como **escritas com prévia + confirmação** em outro módulo
+([`bolsas_escrita.md`](bolsas_escrita.md)); este módulo de consultas continua recusando esses
+links.
+
 ## Menu
 
 Itens `jsfcljs` em `form#form` do portal, submenu `<li><a href="#">Bolsas</a><ul>...`:

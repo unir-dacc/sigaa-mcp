@@ -107,6 +107,13 @@ prévia, a recusa sem token, os problemas, o envio confirmado e o timeout.
 - [x] Estágio: `formulario_pre_cadastro_estagio` + `pre_cadastrar_estagio` (autocompletar de
       orientador/setor, supervisor, conferência)
 
+### Ações de escrita da assistência estudantil (decididas em 16/12/2026)
+
+- [x] `aderir_cadastro_unico` (com `formulario_cadastro_unico`), `solicitar_bolsa_auxilio`
+      (com `formulario_bolsa_auxilio`), `renovar_bolsa_auxilio`, `solicitar_desbloqueio_ru`,
+      `assinar_declaracao_bolsista` e `registrar_interesse_bolsa`; compra de créditos do RU
+      continua fora do escopo
+
 ## Pendente
 
 ### (a) Validação real das escritas
@@ -177,6 +184,11 @@ usuário para aquela ação** e, em vários casos, de haver dados na conta ou pe
 - [ ] Solicitações de turma (`solicitar_turmas`): busca/seleção/confirmação de turma
       específica e de férias dentro do período (campo de justificativa?), conclusão e
       cancelamento; pós-graduação: "Adicionar Turmas", "Confirmar seleção", resumo com senha
+- [ ] Bolsas (`bolsas_escrita`): etapas 2+ da adesão ao Cadastro Único (perfil, endereço,
+      questionário real da PRAE, grupo familiar e documentos), 2ª etapa da bolsa auxílio
+      ("Continuar", anexos, comprovante), renovação (conta sem bolsa renovável), formulário
+      do desbloqueio do RU (período não definido), resposta do "Confirmar" do termo de
+      bolsista e formulário de registro de interesse; só as telas iniciais foram vistas
 
 ### (b) Autenticação no modo HTTP
 
