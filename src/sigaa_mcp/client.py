@@ -7,6 +7,7 @@ operações públicas são protegidas por um ``asyncio.Lock``.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import os
 import time
@@ -42,6 +43,27 @@ SESSAO_EXPIRADA = "Sessão do SIGAA expirou durante a navegação; tente novamen
 
 def _timeout(timeout: float | None) -> Any:
     return httpx.USE_CLIENT_DEFAULT if timeout is None else timeout
+
+
+#: Timeout (s) dos POSTs com arquivo (upload): o SIGAA pode demorar a gravar o anexo, e um
+#: timeout no meio do envio deixa o resultado incerto (``SIGAA_TIMEOUT_UPLOAD``).
+TIMEOUT_UPLOAD = float(os.environ.get("SIGAA_TIMEOUT_UPLOAD", "120"))
+#: Timeout (s) das requisições POST feitas durante uma ação de escrita
+#: (``app.acao_escrita``), maior que o padrão pelo mesmo motivo (``SIGAA_TIMEOUT_ESCRITA``).
+TIMEOUT_ESCRITA = float(os.environ.get("SIGAA_TIMEOUT_ESCRITA", "90"))
+#: Verdadeiro enquanto ``app.acao_escrita`` executa a escrita (ajusta o timeout dos POSTs).
+EM_ESCRITA: contextvars.ContextVar[bool] = contextvars.ContextVar("em_escrita", default=False)
+
+
+def timeout_post(timeout: float | None, com_arquivo: bool) -> float | None:
+    """Timeout de um POST: o pedido explicitamente; senão o de upload (com arquivo) ou o de
+    escrita (dentro de ``acao_escrita``); senão ``None`` (padrão do cliente)."""
+    if timeout is not None:
+        return timeout
+    candidatos = [TIMEOUT_UPLOAD] if com_arquivo else []
+    if EM_ESCRITA.get():
+        candidatos.append(TIMEOUT_ESCRITA)
+    return max(candidatos) if candidatos else None
 
 
 def eh_html(r: httpx.Response) -> bool:
@@ -162,6 +184,7 @@ class SigaaClient:
     ) -> httpx.Response:
         await self._throttle()
         log.debug("POST %s (%d campos, %d arquivos)", url, len(data), len(files or {}))
+        timeout = timeout_post(timeout, bool(files))
         if files is None:
             r = await self._http.post(
                 url,

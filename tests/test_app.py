@@ -82,13 +82,18 @@ def test_chave_turma():
 
 
 class Executor:
-    def __init__(self, resultado: dict):
+    def __init__(self, resultado: dict | BaseException):
         self.resultado = resultado
         self.chamadas = 0
 
     async def __call__(self) -> dict:
         self.chamadas += 1
+        if isinstance(self.resultado, BaseException):
+            raise self.resultado
         return self.resultado
+
+
+PARAMS = {"turma": "T", "texto": "Olá"}
 
 
 def _args(executor, **kw):
@@ -96,23 +101,31 @@ def _args(executor, **kw):
         "previa": {"turma": "T"},
         "problemas": [],
         "confirmar": True,
+        "token": app.gerar_token_confirmacao("fazer_algo", PARAMS),
+        "parametros": PARAMS,
         "executar": executor,
         "aviso": "Mostre a prévia e peça confirmação.",
+        "consulta": "listar_algo(atualizar=true)",
+        "nome_ferramenta": "fazer_algo",
         "cache_prefixo": "algo:",
     }
     return base | kw
 
 
-async def test_acao_escrita_sem_confirmar_so_previa():
+async def test_acao_escrita_sem_confirmar_so_previa_com_token():
     ex = Executor({"confirmado": True})
-    r = await app.acao_escrita(**_args(ex, confirmar=False, problemas=["p"]))
-    assert r == {
-        "executado": False,
-        "previa": {"turma": "T"},
-        "problemas": ["p"],
-        "aviso": "Mostre a prévia e peça confirmação.",
-    }
+    r = await app.acao_escrita(**_args(ex, confirmar=False, token=None))
+    assert r["executado"] is False and r["previa"] == {"turma": "T"} and r["problemas"] == []
+    assert r["aviso"].startswith("Mostre a prévia e peça confirmação.")
+    assert "token_confirmacao" in r["aviso"]
+    assert r["token_validade_segundos"] == int(app.VALIDADE_CONFIRMACAO)
+    assert (
+        app.verificar_token_confirmacao(r["token_confirmacao"], "fazer_algo", PARAMS, False) is None
+    )
     assert ex.chamadas == 0
+    # com problemas não há token (não daria para confirmar)
+    r = await app.acao_escrita(**_args(ex, confirmar=False, problemas=["p"]))
+    assert r["token_confirmacao"] is None and r["problemas"] == ["p"]
 
 
 async def test_acao_escrita_recusa_com_problemas():
@@ -124,6 +137,45 @@ async def test_acao_escrita_recusa_com_problemas():
         "previa": {"turma": "T"},
     }
     assert ex.chamadas == 0
+
+
+@pytest.mark.parametrize(
+    ("token", "motivo"),
+    [
+        (None, "falta o token_confirmacao"),
+        ("", "falta o token_confirmacao"),
+        ("lixo", "inválido"),
+        ("outra", "não corresponde"),
+        ("parametros", "não corresponde"),
+        ("expirado", "expirou"),
+    ],
+)
+async def test_acao_escrita_sem_token_valido_nao_executa(monkeypatch, token, motivo):
+    if token == "outra":
+        token = app.gerar_token_confirmacao("outra_ferramenta", PARAMS)
+    elif token == "parametros":
+        token = app.gerar_token_confirmacao("fazer_algo", PARAMS | {"texto": "Outro"})
+    elif token == "expirado":
+        monkeypatch.setattr(app, "VALIDADE_CONFIRMACAO", -1)
+        token = app.gerar_token_confirmacao("fazer_algo", PARAMS)
+        monkeypatch.setattr(app, "VALIDADE_CONFIRMACAO", 600.0)
+    ex = Executor({"confirmado": True})
+    r = await app.acao_escrita(**_args(ex, token=token))
+    assert ex.chamadas == 0
+    assert r["executado"] is False and r["erro"].startswith("NADA foi feito")
+    assert motivo in r["erro"]
+    # devolve a prévia de novo, com um token novo que vale
+    assert r["previa"] == {"turma": "T"} and r["token_confirmacao"]
+    r2 = await app.acao_escrita(**_args(ex, token=r["token_confirmacao"]))
+    assert r2["executado"] is True and ex.chamadas == 1
+
+
+async def test_token_normaliza_parametros_e_e_de_uso_unico():
+    tok = app.gerar_token_confirmacao("f", {"a": " Olá ", "b": None, "c": ["x"]})
+    # espaços nas pontas, NFD/NFC e "" == None não mudam a ação
+    nfd = "Ola\u0301"
+    assert app.verificar_token_confirmacao(tok, "f", {"c": ["x"], "b": "", "a": nfd}) is None
+    assert "já foi usado" in app.verificar_token_confirmacao(tok, "f", {"a": "Olá", "c": ["x"]})
 
 
 async def test_acao_escrita_executa_e_invalida_cache():
@@ -142,11 +194,105 @@ async def test_acao_escrita_executa_e_invalida_cache():
     app.invalidar_cache()
 
 
-async def test_acao_escrita_recusada_e_sem_confirmacao():
+async def test_acao_escrita_recusada_sem_confirmacao_e_extras():
     r = await app.acao_escrita(
         **_args(Executor({"confirmado": False, "mensagens": ["Prazo encerrado."]}), recusa="Não")
     )
     assert r == {"erro": "Não: Prazo encerrado.", "executado": False, "previa": {"turma": "T"}}
     r = await app.acao_escrita(**_args(Executor({"confirmado": None, "mensagens": []})))
     assert r["executado"] is True and r["confirmado_pelo_sigaa"] is None
-    assert "atualizar=true" in r["aviso"]
+    assert "listar_algo(atualizar=true)" in r["aviso"]
+    r = await app.acao_escrita(
+        **_args(Executor({"confirmado": True, "verificado": True, "aviso": "Confira X."}))
+    )
+    assert r["verificado"] is True and r["aviso"] == "Confira X."
+    r = await app.acao_escrita(**_args(Executor({"erro": "Etapa estranha.", "botoes": ["A"]})))
+    assert r["erro"] == "Etapa estranha." and r["executado"] is False and r["botoes"] == ["A"]
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        httpx.ReadTimeout("lento"),
+        httpx.ConnectError("caiu"),
+        httpx.HTTPStatusError(
+            "502",
+            request=httpx.Request("POST", "https://x"),
+            response=httpx.Response(502, request=httpx.Request("POST", "https://x")),
+        ),
+        ConnectionResetError(104, "reset"),
+        KeyError("bug"),
+    ],
+)
+async def test_acao_escrita_erro_durante_execucao_e_resultado_incerto(exc):
+    app._cache["algo:x"] = (0.0, "velho")
+    r = await app.acao_escrita(**_args(Executor(exc), chave="enviado"))
+    assert r["enviado"] is None and r["resultado_incerto"] is True
+    assert r["erro"].startswith("Resultado incerto:")
+    assert "PODE ter sido registrada" in r["erro"] and "NÃO repita" in r["erro"]
+    assert "listar_algo(atualizar=true)" in r["erro"]
+    assert "tente novamente" not in r["erro"]
+    assert "algo:x" not in app._cache
+
+
+async def test_acao_escrita_sigaa_error_na_execucao_propaga():
+    with pytest.raises(SigaaError):
+        await app.acao_escrita(**_args(Executor(SigaaError("Sessão expirou."))))
+
+
+async def test_acao_escrita_timeout_maior_durante_a_escrita():
+    from sigaa_mcp import client
+
+    vistos = []
+
+    async def executar():
+        vistos.append(client.timeout_post(None, False))
+        vistos.append(client.timeout_post(None, True))
+        return {"confirmado": True}
+
+    assert client.timeout_post(None, False) is None
+    assert client.timeout_post(5, True) == 5
+    await app.acao_escrita(**_args(executar))
+    assert vistos == [client.TIMEOUT_ESCRITA, max(client.TIMEOUT_ESCRITA, client.TIMEOUT_UPLOAD)]
+    assert client.timeout_post(None, False) is None
+
+
+async def test_ferramenta_de_escrita_nunca_sugere_tentar_de_novo(servidor):
+    for exc in (
+        httpx.ReadTimeout("lento"),
+        SigaaError("Sessão do SIGAA expirou durante a navegação; tente novamente."),
+        KeyError("x"),
+    ):
+        r = await app.ferramenta(app.ESCRITA)(_falha(exc))("T")
+        assert "tente novamente" not in r["erro"] and "tente de novo" not in r["erro"]
+        assert app.CONFIRA_ANTES in r["erro"], r
+
+
+async def test_ferramenta_informa_o_nome_para_acao_escrita(servidor):
+    @app.ferramenta(app.ESCRITA)
+    async def fazer_algo(
+        texto: str, confirmar: bool = False, token_confirmacao: str | None = None
+    ) -> dict:
+        """Escrita de teste."""
+        return await app.acao_escrita(
+            previa={"texto": texto},
+            problemas=[],
+            confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={"texto": texto},
+            executar=Executor({"confirmado": True}),
+            aviso="Mostre.",
+            consulta="listar",
+        )
+
+    p = await fazer_algo("oi")
+    assert (
+        app.verificar_token_confirmacao(
+            p["token_confirmacao"], "fazer_algo", {"texto": "oi"}, False
+        )
+        is None
+    )
+    r = await fazer_algo("oi", confirmar=True, token_confirmacao=p["token_confirmacao"])
+    assert r["executado"] is True
+    r = await fazer_algo("oi", confirmar=True, token_confirmacao=p["token_confirmacao"])
+    assert r["executado"] is False and "já foi usado" in r["erro"]
