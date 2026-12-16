@@ -4,8 +4,8 @@ Ferramentas:
 
 | Ferramenta | Anotação | O que faz |
 |---|---|---|
-| `listar_materiais(turma, atualizar=False)` | `SOMENTE_LEITURA` | Arquivos, links e vídeos dos tópicos de aula + arquivos do menu *Materiais > Arquivos* |
-| `baixar_material(turma, arquivo, pasta=None)` | `DOWNLOAD_LOCAL` | Baixa um arquivo da turma para o disco local |
+| `listar_materiais(turma, periodo=None, atualizar=False)` | `SOMENTE_LEITURA` | Arquivos, links e vídeos dos tópicos de aula + arquivos do menu *Materiais > Arquivos* |
+| `baixar_material(turma, arquivo, pasta=None, periodo=None)` | `DOWNLOAD_LOCAL` | Baixa um arquivo da turma para o disco local |
 
 Mapeado em 15/12/2026 (SIGAA v4.19.16), com duas turmas reais (uma com tópicos e arquivos,
 outra sem tópicos). Nenhum dado pessoal registrado aqui; ids `j_id_jsp_*` são exemplos.
@@ -104,4 +104,6 @@ tópicos já são cobertos pela fonte 1.
 ## Mensagens observadas
 
 - Aviso global em `#painel-erros ul.warning li` (ex.: reinício programado do sistema) aparece
-  em todas as páginas; vai para `mensagens` da listagem.
+  em todas as páginas; o `extract_messages` do núcleo o descarta.
+- "Nenhum item foi encontrado" (menu Arquivos vazio) só vai para `mensagens` quando a turma
+  não tem nenhum material.

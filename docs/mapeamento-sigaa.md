@@ -90,11 +90,27 @@ Os itens ficam ocultos (menu recolhido), mas estão no HTML e podem ser "clicado
   - `Porcentagem de Frequência em relação a CH: N%`
 - Regra exibida: aprovação exige ≥ 75% de presença.
 
-## Ainda não mapeado
+## Outras páginas
 
-- Download de arquivos da turma (links `jsfcljs` que retornam binário)
-- Página de Tarefas (detalhes, status de entrega)
-- Notícias completas, Fóruns
-- Histórico (PDF), atestado de matrícula
-- Calendário acadêmico
-- Telas intermediárias pós-login (questionários, avisos obrigatórios)
+Este arquivo cobre o núcleo (login, portal, notas, turma virtual, frequência). O mapeamento
+das demais páginas fica junto de cada funcionalidade:
+
+- [`docs/features/*.md`](features/): uma página por feature (tarefas, materiais/download,
+  documentos/histórico/atestado, calendário acadêmico, turmas anteriores, notícias e as
+  próximas), com caminho no menu, formulários, seletores e mensagens;
+- [`docs/inventario-sigaa.md`](inventario-sigaa.md): inventário de todas as funcionalidades
+  do portal do discente, observações gerais de navegação (itens GET × `jsfcljs`, textos
+  duplicados no menu, "sem dados" com `div.alert-danger`, avisos globais) e o que ainda falta
+  mapear.
+
+Convenções que valem para todas as páginas e já estão no núcleo:
+
+- mensagens: `parsers.extract_messages` / `mensagens_por_tipo` (`ul.erros|info|warning`,
+  `#painel-mensagens .alert-danger` "Ops! ...", `p.empty-listing`; avisos globais
+  `div.alert-warning` e "O sistema será reiniciado..." são ignorados);
+- cabeçalho da turma virtual: `#linkCodigoTurma` ("DIN00059 - "), `#linkNomeTurma`,
+  `#linkPeriodoTurma` (" - T01 (2026.2 - 6T1234)") → `parsers.cabecalho_turma_virtual`;
+- turmas de outros semestres: `GET /sigaa/portais/discente/turmas.jsf` (veja
+  `docs/features/turmas_anteriores.md`), usado por `Navegador.abrir_turma(turma, periodo)`;
+- datas: "dd/mm/aaaa às HHhMM", "Inicia em ... e finaliza em ...", "De ... até ..." no
+  horário de Rondônia (UTC-4) → helpers de data de `parsers.py`.

@@ -15,13 +15,17 @@
 - [ ] `acc`: consultar ACCs (atividades curriculares complementares) e horas por categoria
 - [ ] `acc`: registrar nova ACC com upload do comprovante (escrita: prévia + `confirmar=true`)
 
-- [ ] `listar_tarefas(turma)`: página Tarefas, com prazos e status de envio
-- [ ] `enviar_tarefa(turma, tarefa, arquivo, confirmar)`: escrita com confirmação explícita
-- [ ] `noticias(turma)`: texto completo das notícias
-- [ ] `baixar_material(turma, arquivo)`: download para uma pasta local
-- [ ] `turmas_anteriores` (`/sigaa/portais/discente/turmas.jsf`)
-- [ ] `calendario_academico`
-- [ ] Datas normalizadas (ISO 8601) e prazos calculados ("vence em 2 dias")
+- [x] `listar_tarefas(turma)`: página Tarefas, com prazos e status de envio
+- [x] `enviar_tarefa(turma, tarefa, arquivo, confirmar)`: escrita com confirmação explícita
+- [x] `listar_noticias(turma)`: texto completo das notícias (validado no real em turmas antigas)
+- [x] `baixar_material(turma, arquivo)`: download para uma pasta local
+- [x] `turmas_anteriores` (`/sigaa/portais/discente/turmas.jsf`)
+- [x] `calendario_academico`
+- [x] Núcleo consolidado: `@ferramenta` (erros centralizados), `acao_escrita` (padrão de
+      escrita), `downloads`, helpers de mensagens/datas/links-ícone, timeout por requisição
+- [x] `periodo` nas ferramentas por turma (turmas de semestres anteriores)
+- [x] pre-commit (ruff lint + format)
+- [ ] Datas normalizadas (ISO 8601) em todas as ferramentas e prazos calculados ("vence em 2 dias")
 
 ## v0.3
 

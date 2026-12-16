@@ -36,7 +36,11 @@ prévia e da confirmação explícita (`confirmar=true`).
 | `listar_noticias` | Notícias de uma turma, com texto completo |
 | `noticias_recentes` | Notícias mais recentes de todas as turmas do semestre |
 
-Todas aceitam `atualizar=true` para ignorar o cache (padrão: 5 minutos).
+As consultas aceitam `atualizar=true` para ignorar o cache (padrão: 5 minutos). As
+ferramentas por turma (`consultar_frequencia`, `turma_virtual`, `listar_tarefas`,
+`listar_materiais`, `baixar_material`, `listar_noticias`) aceitam `periodo` (ex.: `2025.1`)
+para turmas de semestres anteriores; sem ele, usam a turma do semestre atual (ou a única
+turma com aquele código no histórico).
 
 ## Funcionalidades do SIGAA × o que o MCP faz
 
@@ -60,7 +64,7 @@ Lista tirada do portal do discente do SIGAA da UNIR (v4.19.16, dez/2026).
 - [x] Materiais da turma: listar e baixar arquivos
 - [x] Índices acadêmicos (MC, IRA, IECH, IEPL...)
 - [x] Baixar histórico (PDF), declaração de vínculo (PDF) e atestado de matrícula
-- [x] Notícias da turma e notícias recentes de todas as turmas (texto completo ainda não validado no real: a conta de teste não tem notícias)
+- [x] Notícias da turma (inclusive de semestres anteriores) e notícias recentes de todas as turmas, com texto completo
 
 **O que o MCP ainda não faz**
 - [ ] Fóruns
@@ -83,7 +87,7 @@ oficiais, compras/créditos do RU e assinaturas de documentos.
 | Tarefas: listar, prazos, status de envio | ✅ | `listar_tarefas` |
 | Tarefas: **enviar atividade** | ✅ | `enviar_tarefa` (prévia + `confirmar=true`) |
 | Arquivos: listar e baixar materiais | ✅ | `listar_materiais`, `baixar_material` |
-| Notícias (texto completo) | 🟡 | `listar_noticias`, `noticias_recentes` |
+| Notícias (texto completo) | ✅ | `listar_noticias`, `noticias_recentes` |
 | Fóruns: ler | ⬜ | |
 | Fóruns: postar | ⛔ | |
 | Questionários: ver | ⬜ | |
@@ -241,8 +245,12 @@ ChatGPT, SDKs...): [docs/clientes.md](docs/clientes.md).
 uv run pytest                              # unitários + integração + protocolo MCP (sem rede)
 uv run --env-file .env pytest -m e2e       # e2e contra o SIGAA real (sua conta, só leitura)
 uv run ruff check . && uv run ruff format --check .   # lint e formatação
+uv run pre-commit install                  # uma vez: ruff (lint + format) a cada commit
 npx @modelcontextprotocol/inspector uv run sigaa-mcp   # MCP Inspector
 ```
+
+O gancho de pre-commit (`.pre-commit-config.yaml`) roda o `ruff` do projeto e recusa
+`.env`/`dumps/` no commit. Para rodar em tudo: `uv run pre-commit run --all-files`.
 
 Quando o layout do SIGAA mudar, use `sigaa-debug` para salvar o HTML real em `dumps/`
 (ignorado pelo git) e ajustar os parsers:

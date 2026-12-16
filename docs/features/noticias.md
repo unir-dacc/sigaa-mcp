@@ -4,7 +4,7 @@ Módulo: `src/sigaa_mcp/features/noticias.py`. Ferramentas (somente leitura):
 
 | Ferramenta | Retorno |
 |---|---|
-| `listar_noticias(turma, atualizar=False)` | `{turma, total, noticias: [...], mensagens: [...]}` |
+| `listar_noticias(turma, periodo=None, atualizar=False)` | `{turma, total, noticias: [...], mensagens: [...]}` |
 | `noticias_recentes(atualizar=False)` | `{turmas: [códigos], noticias: [...], mensagens: [...]}` |
 
 Cada notícia: `turma` (código), `disciplina` (só em `noticias_recentes`), `titulo`, `data`
@@ -21,18 +21,20 @@ Limites (para não sobrecarregar o SIGAA: cada notícia é um POST):
 
 ## Origem do mapeamento
 
-Levantamento em 15/12/2026 (SIGAA UNIR v4.19.16). **As duas turmas da conta usada não tinham
-notícias**, então só a página vazia foi capturada na UNIR. A estrutura com itens e o detalhe
-foram modelados pelo JSP padrão do SIGAA (`ava/NoticiaTurma/listar.jsp` e `mostrar.jsp`,
-código-fonte do SIGAA/UFRN) e conferidos com HTML real de outra instalação do SIGAA
-publicado em projeto aberto. A página vazia da UNIR bate exatamente com o mesmo JSP
-(mesmo `action`, `fieldset/legend`, `p.empty-listing`). O fluxo lista → detalhe **ainda não foi
-exercitado ao vivo na UNIR**; o e2e (`tests/e2e/test_noticias.py`) passa a cobri-lo
-automaticamente quando a conta tiver notícias.
+Levantamento em 15/12/2026 (SIGAA UNIR v4.19.16). As turmas do semestre atual da conta usada
+não tinham notícias; a estrutura com itens e o detalhe foram modelados pelo JSP padrão do SIGAA
+(`ava/NoticiaTurma/listar.jsp` e `mostrar.jsp`) e depois **validados ao vivo na UNIR** em turmas
+de semestres anteriores (abertas com `periodo`, via "Ver turmas anteriores"): lista com
+título/data, detalhe com "Título:", "Data:" (`dd/mm/aaaa hh:mm`) e `td.conteudoNoticia`, texto
+completo com quebras de linha, ordem por data. O formato real bate com o parser (nenhum ajuste
+necessário). O e2e (`tests/e2e/test_noticias.py`) procura sozinho a primeira turma (atual ou
+anterior, até 16) cujo bloco "Notícias" da turma virtual tenha itens e valida o fluxo lista →
+detalhe nela.
 
 ## Caminho
 
-Portal do discente → turma (`frontEndIdTurma`) → menu lateral **Turma > Notícias**
+Portal do discente → turma (`frontEndIdTurma`; turmas antigas via "Ver turmas anteriores",
+`Navegador.abrir_turma(turma, periodo)`) → menu lateral **Turma > Notícias**
 (`form#formMenu`, link pelo texto "Notícias") → POST `/sigaa/ava/index.jsf`.
 
 ## Lista: `/sigaa/ava/NoticiaTurma/listar.jsf`
@@ -68,8 +70,8 @@ Seletores usados:
 - vazio: `fieldset p.empty-listing` (texto vai para `mensagens`);
 - itens: `fieldset table.listing tbody tr`; colunas localizadas pelo `thead th` ("Título",
   "Data");
-- link de detalhe: `<a>` com `jsfcljs` cujo `img[title=Visualizar]` (fallback: primeiro link
-  JSF da linha). O docente veria também "Alterar"/"Remover" (`page_edit.png`, `bin.png`); o
+- link de detalhe: `jsf.find_link_por_titulo(tr, "^visualizar$", somente_jsf=True)`
+  (`<a>` com `jsfcljs` cujo `img[title=Visualizar]`; fallback: primeiro link JSF da linha). O docente veria também "Alterar"/"Remover" (`page_edit.png`, `bin.png`); o
   parser os ignora.
 - A lista não tem hora; ordenação usa a data do detalhe quando disponível.
 
@@ -112,7 +114,7 @@ com título e data (`texto: null`).
 - `Nenhuma notícia nas turmas do semestre.` / `Nenhuma turma encontrada no semestre atual.`
   (geradas pelo módulo em `noticias_recentes`).
 - O aviso global "O sistema será reiniciado às 22:00…" (`#painel-erros ul.warning`) aparece
-  em toda página e é descartado.
+  em toda página e é descartado pelo próprio `extract_messages` (núcleo).
 
 ## Relacionado (não usado)
 
