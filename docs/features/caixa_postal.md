@@ -30,8 +30,14 @@ Levantamento em 15/12/2026 (SIGAA UNIR v4.19), conta de estudante: entrada com 6
 **apenas uma mensagem já lida**; nenhuma não lida foi aberta (contagem de não lidas
 inalterada antes/depois). O formulário de envio foi aberto, a busca de sugestões e o
 "Adicionar Destinatário" foram exercitados ao vivo, mas **o botão "Enviar" nunca foi clicado**:
-o envio só foi testado no `FakeSigaa`. O primeiro envio real fica para o orquestrador, com
-autorização do usuário.
+o envio só foi testado no `FakeSigaa`.
+
+**Envio real validado em 15/12/2026** (com autorização do usuário): `buscar_destinatarios` →
+`enviar_mensagem` (prévia → confirmação) entregou a mensagem; o SIGAA respondeu "Mensagem
+enviada com sucesso!" e a mensagem apareceu na Caixa de Saída com os acentos corretos. Esse
+envio revelou dois bugs, já corrigidos: a busca não acha nada com acentos (o SIGAA faz
+`LIKE 'texto%'` sem acento) e o SIGAA lê os formulários em ISO-8859-1 (antes os acentos
+chegavam corrompidos).
 
 ## Caminho
 

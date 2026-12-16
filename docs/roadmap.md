@@ -75,7 +75,7 @@ prévia, a recusa sem token, os problemas, o envio confirmado e o timeout.
 
 ### (a) Validação real das escritas
 
-Só `enviar_tarefa` foi executada no SIGAA real. As demais foram validadas no real **só na
+Só `enviar_tarefa` (reenvio de tarefa, 15/12/2026) e `enviar_mensagem` (mensagem real com busca de destinatário, 15/12/2026) foram executadas no SIGAA real. As demais foram validadas no real **só na
 prévia**; a execução (`confirmar=true`) foi testada contra o `FakeSigaa`, com páginas
 modeladas pelos JSPs públicos do SIGAA. Cada validação depende de **autorização explícita do
 usuário para aquela ação** e, em vários casos, de haver dados na conta ou período aberto:
@@ -86,7 +86,6 @@ usuário para aquela ação** e, em vários casos, de haver dados na conta ou pe
       questionário (listagens com itens, formulário, "uma questão por vez", resposta do envio)
 - [ ] Fóruns (`postar_topico_*`, `responder_topico_*`): mensagem de sucesso e página de
       retorno; fóruns da turma nunca vistos com dados (nenhuma turma da conta tem fórum)
-- [ ] `enviar_mensagem`: resposta do "Enviar" (a busca de destinatários foi validada ao vivo)
 - [ ] `renovar_emprestimos`: tabela, checkboxes e confirmação (conta sem empréstimos)
 - [ ] `alterar_foto`: resposta do "Gravar perfil", erros de "Confirme Seus Dados", limites do
       servidor
