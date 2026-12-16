@@ -20,12 +20,12 @@ from .test_caixa_postal import ENTRADA, SAIDA, Rotas, _msg, caixa_html
 PESSOAS = [
     ("MARIA DA SILVA", "11111111111"),
     ("MARIA DA SILVA", "22222222222"),
-    ("JOÃO HENRIQUE VIEIRA DO CARMO", "33333333333"),
+    ("JOÃO HENRIQUE VALENTE DO CAMPO", "33333333333"),
     ("JOÃO HENRIQUE SOUZA", "44444444444"),
     ("ANA LIMA PROFESSORA", "ana.lima"),
     ("CARLOS ALUNO EXEMPLO", "55555555555"),
-    ("PEDRO ALVES DO CARMO", "66666666666"),
-    ("JOÃO PEDRO DO CARMO NETO", "77777777777"),
+    ("PEDRO ALVES DO CAMPO", "66666666666"),
+    ("JOÃO PEDRO DO CAMPO NETO", "77777777777"),
     ("ANA D'ÁVILA RAMOS", "88888888888"),
 ]
 LOGINS = [login for _, login in PESSOAS]
@@ -157,8 +157,8 @@ class RotasEnvio(Rotas):
     def _sugerir(self, q: str) -> list[tuple[str, str]]:
         # comportamento medido no SIGAA real (15/12/2026): LIKE '<q>%' sobre o nome sem
         # acento. Consulta com acento não acha ninguém ("joão henrique" -> 0), sem % casa
-        # com o INÍCIO do nome ("vieira do carmo" -> 0) e % funciona como no SQL
-        # ("%vieira do carmo", "joao%carmo")
+        # com o INÍCIO do nome ("valente do campo" -> 0) e % funciona como no SQL
+        # ("%valente do campo", "joao%campo")
         if not q.isascii():
             return []
         return [
@@ -401,47 +401,47 @@ async def test_buscar_envia_consulta_sem_acento():
     assert rotas.consultas == ["joao henrique"]
     assert sorted(d["nome"] for d in r["destinatarios"]) == [
         "JOÃO HENRIQUE SOUZA",
-        "JOÃO HENRIQUE VIEIRA DO CARMO",
+        "JOÃO HENRIQUE VALENTE DO CAMPO",
     ]
-    r = await cp.buscar(c, "joão henrique vieira do carmo")
-    assert [d["nome"] for d in r["destinatarios"]] == ["JOÃO HENRIQUE VIEIRA DO CARMO"]
+    r = await cp.buscar(c, "joão henrique valente do campo")
+    assert [d["nome"] for d in r["destinatarios"]] == ["JOÃO HENRIQUE VALENTE DO CAMPO"]
     await c.aclose()
 
 
 def test_texto_consulta_e_casa_like():
     assert cp.texto_consulta("  %João   Henrique% ") == "%joao henrique%"
-    assert cp.consulta_curinga("Vieira, Carmo") == "%vieira%carmo"
-    nome = "JOÃO HENRIQUE VIEIRA DO CARMO"
+    assert cp.consulta_curinga("Vieira, Carmo") == "%valente%campo"
+    nome = "JOÃO HENRIQUE VALENTE DO CAMPO"
     assert cp.casa_like(nome, "joao henrique")  # início do nome
     assert cp.casa_like(nome, "João Henrique")  # acento/caixa indiferentes
-    assert not cp.casa_like(nome, "vieira do carmo")  # sem % só o início
-    assert cp.casa_like(nome, "%vieira do carmo")
-    assert cp.casa_like(nome, "joao%carmo")
-    assert cp.casa_like(nome, "%henrique vieira")
+    assert not cp.casa_like(nome, "valente do campo")  # sem % só o início
+    assert cp.casa_like(nome, "%valente do campo")
+    assert cp.casa_like(nome, "joao%campo")
+    assert cp.casa_like(nome, "%henrique valente")
     assert cp.casa_like(nome, "joao h_nrique")
     assert not cp.casa_like(nome, "joao%souza")
-    assert not cp.casa_like(nome, "%carmo%vieira")  # a ordem dos trechos importa
+    assert not cp.casa_like(nome, "%campo%valente")  # a ordem dos trechos importa
     assert cp.casa_like("ANA D'ÁVILA RAMOS", "ana davila")  # pontuação ignorada
 
 
 async def test_buscar_sem_prefixo_repete_com_curinga_e_filtra():
     rotas, _, c = _cliente()
-    # "joao henrique carmo" não é início de nenhum nome: repete com % entre as palavras
-    r = await cp.buscar(c, "joão henrique carmo")
-    assert rotas.consultas == ["joao henrique carmo", "%joao%henrique%carmo"]
+    # "joao henrique campo" não é início de nenhum nome: repete com % entre as palavras
+    r = await cp.buscar(c, "joão henrique campo")
+    assert rotas.consultas == ["joao henrique campo", "%joao%henrique%campo"]
     assert r["consultas_sigaa"] == rotas.consultas
-    assert [d["nome"] for d in r["destinatarios"]] == ["JOÃO HENRIQUE VIEIRA DO CARMO"]
-    # sobrenomes do meio, sem %: "vieira carmo" -> "%vieira%carmo"
+    assert [d["nome"] for d in r["destinatarios"]] == ["JOÃO HENRIQUE VALENTE DO CAMPO"]
+    # sobrenomes do meio, sem %: "valente campo" -> "%valente%campo"
     rotas.consultas.clear()
-    r = await cp.buscar(c, "vieira do carmo")
-    assert rotas.consultas == ["vieira do carmo", "%vieira%do%carmo"]
-    assert [d["nome"] for d in r["destinatarios"]] == ["JOÃO HENRIQUE VIEIRA DO CARMO"]
+    r = await cp.buscar(c, "valente do campo")
+    assert rotas.consultas == ["valente do campo", "%valente%do%campo"]
+    assert [d["nome"] for d in r["destinatarios"]] == ["JOÃO HENRIQUE VALENTE DO CAMPO"]
     rotas.consultas.clear()
-    r = await cp.buscar(c, "pedro carmo")
-    assert rotas.consultas == ["pedro carmo", "%pedro%carmo"]
+    r = await cp.buscar(c, "pedro campo")
+    assert rotas.consultas == ["pedro campo", "%pedro%campo"]
     assert sorted(d["nome"] for d in r["destinatarios"]) == [
-        "JOÃO PEDRO DO CARMO NETO",
-        "PEDRO ALVES DO CARMO",
+        "JOÃO PEDRO DO CAMPO NETO",
+        "PEDRO ALVES DO CAMPO",
     ]
     _sem_logins(r)
     await c.aclose()
@@ -450,8 +450,8 @@ async def test_buscar_sem_prefixo_repete_com_curinga_e_filtra():
 async def test_buscar_um_resultado_une_sem_duplicar():
     rotas, _, c = _cliente()
     # prefixo acha 1 pessoa; a consulta com curinga acha a mesma: não duplica
-    r = await cp.buscar(c, "joao henrique vieira")
-    assert rotas.consultas == ["joao henrique vieira", "%joao%henrique%vieira"]
+    r = await cp.buscar(c, "joao henrique valente")
+    assert rotas.consultas == ["joao henrique valente", "%joao%henrique%valente"]
     assert r["total"] == 1 and len(r["destinatarios"]) == 1
     # 1 palavra ou 2+ resultados: uma consulta só
     rotas.consultas.clear()
@@ -467,24 +467,24 @@ async def test_buscar_um_resultado_une_sem_duplicar():
 async def test_buscar_com_curinga_envia_como_esta():
     rotas, _, c = _cliente()
     r = await cp.buscar(c, "%Do Carmo")
-    assert rotas.consultas == ["%do carmo"]  # sem acento/maiúsculas, % preservado
+    assert rotas.consultas == ["%do campo"]  # sem acento/maiúsculas, % preservado
     assert sorted(d["nome"] for d in r["destinatarios"]) == [
-        "JOÃO HENRIQUE VIEIRA DO CARMO",
-        "JOÃO PEDRO DO CARMO NETO",
-        "PEDRO ALVES DO CARMO",
+        "JOÃO HENRIQUE VALENTE DO CAMPO",
+        "JOÃO PEDRO DO CAMPO NETO",
+        "PEDRO ALVES DO CAMPO",
     ]
     rotas.consultas.clear()
     r = await cp.buscar(c, "João%Carmo")
-    assert rotas.consultas == ["joao%carmo"]
+    assert rotas.consultas == ["joao%campo"]
     assert sorted(d["nome"] for d in r["destinatarios"]) == [
-        "JOÃO HENRIQUE VIEIRA DO CARMO",
-        "JOÃO PEDRO DO CARMO NETO",
+        "JOÃO HENRIQUE VALENTE DO CAMPO",
+        "JOÃO PEDRO DO CAMPO NETO",
     ]
     # com % e 1 resultado não há nova consulta
     rotas.consultas.clear()
-    r = await cp.buscar(c, "%henrique vieira")
-    assert rotas.consultas == ["%henrique vieira"] and r["total"] == 1
-    r = await cp.buscar(c, "%do carmo", 2)
+    r = await cp.buscar(c, "%henrique valente")
+    assert rotas.consultas == ["%henrique valente"] and r["total"] == 1
+    r = await cp.buscar(c, "%do campo", 2)
     assert r["total"] == 3 and len(r["destinatarios"]) == 2
     assert any("Mostrando 2 de 3" in a for a in r["avisos"])
     _sem_logins(r)
@@ -612,7 +612,7 @@ async def test_enviar_confirmado_dois_destinatarios():
 
 async def test_enviar_para_pessoa_achada_com_curinga():
     rotas, _, c = _cliente()
-    busca = await cp.buscar(c, "%alves do carmo")
+    busca = await cp.buscar(c, "%alves do campo")
     (pedro,) = busca["destinatarios"]
     # a pontuação do nome exibido difere do nome sem acento do SIGAA: o nome completo não
     # traz a pessoa e a seleção usa a consulta com curinga
@@ -623,9 +623,9 @@ async def test_enviar_para_pessoa_achada_com_curinga():
     r = await cp.enviar(c, [pedro["ref"], ana["ref"]], "A", "B", confirmar=True)
     assert r["enviado"] is True
     assert rotas.selecoes == ["66666666666", "88888888888"]
-    assert rotas.consultas == ["pedro alves do carmo", "ana d'avila ramos", "%ana%d%avila%ramos"]
+    assert rotas.consultas == ["pedro alves do campo", "ana d'avila ramos", "%ana%d%avila%ramos"]
     assert rotas.envios[0]["_destinatarios"] == [
-        "PEDRO ALVES DO CARMO (66666666666)",
+        "PEDRO ALVES DO CAMPO (66666666666)",
         "ANA D'ÁVILA RAMOS (88888888888)",
     ]
     _sem_logins(r)
@@ -634,9 +634,9 @@ async def test_enviar_para_pessoa_achada_com_curinga():
 
 async def test_enviar_por_nome_com_curinga():
     rotas, _, c = _cliente()
-    r = await cp.enviar(c, ["%alves%carmo"], "A", "B")
-    assert r["previa"]["destinatarios"][0]["nome"] == "PEDRO ALVES DO CARMO"
-    assert rotas.consultas == ["%alves%carmo"] and rotas.envios == []
+    r = await cp.enviar(c, ["%alves%campo"], "A", "B")
+    assert r["previa"]["destinatarios"][0]["nome"] == "PEDRO ALVES DO CAMPO"
+    assert rotas.consultas == ["%alves%campo"] and rotas.envios == []
     await c.aclose()
 
 
@@ -683,9 +683,9 @@ async def test_perfil_por_ref_e_por_nome():
 
 async def test_perfil_fora_das_turmas():
     _, _, c = _cliente()
-    busca = await cp.buscar(c, "joao henrique vieira")
+    busca = await cp.buscar(c, "joao henrique valente")
     p = await cp.perfil(c, busca["destinatarios"][0]["ref"])
-    assert p["encontrado"] is False and p["nome"] == "JOÃO HENRIQUE VIEIRA DO CARMO"
+    assert p["encontrado"] is False and p["nome"] == "JOÃO HENRIQUE VALENTE DO CAMPO"
     await c.aclose()
 
 
