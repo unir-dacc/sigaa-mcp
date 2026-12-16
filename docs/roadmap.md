@@ -115,25 +115,30 @@ usuário para aquela ação** e, em vários casos, de haver dados na conta ou pe
 
 ### (d) Consolidar helpers duplicados no núcleo
 
-Implementados localmente nas features durante as ondas paralelas; mover para
-`jsf.py`/`parsers.py`/`client.py` com testes e trocar os usos:
+Concluído (12/2026): os helpers das ondas paralelas foram para `jsf.py`/`parsers.py`/
+`downloads.py`, com testes, e os usos foram trocados (nomes locais mantidos como aliases).
+Lista para features novas no CLAUDE.md; o que ficou local, e por quê, em
+`docs/arquitetura.md` ("Helpers do núcleo x cópias locais").
 
-- [ ] link de menu dentro da seção (`li`) do portal: `_consultas_portal.link_na_secao`,
-      `solicitacoes_academicas.link_na_secao`, `pesquisa_ic.link_menu`,
-      `monitoria.link_no_menu`, `extensao.link_menu_extensao`
-- [ ] leitura de tabelas (`table.listagem` com cabeçalho dinâmico, linhas de dados, colunas
-      pessoais descartadas, pares rótulo/valor): `_cabecalho`/`_linhas` repetidos em
-      `_outros`, `_consultas_portal`, `bolsas`, `monitoria`, `pesquisa_ic`, `extensao`,
-      `biblioteca`, `biblioteca_conta`, `biblioteca_solicitacoes`, `consultas_gerais`,
-      `solicitacoes_academicas`, `matricula`, `questionarios`, `foruns`...
-- [ ] autocomplete/submissão A4J (RichFaces): `caixa_postal.a4j_submission`,
-      `biblioteca_conta.submissao_a4j`, `biblioteca_solicitacoes.a4j_parametros`/
-      `a4j_submissao` e os leitores de sugestões (`parse_sugestoes` de `caixa_postal` e
-      `biblioteca_solicitacoes`, `buscas_institucionais.parse_sugestoes_docente`)
-- [ ] detecção de "voltou ao portal" (`eh_portal` em `_outros`, `_consultas_portal`, `bolsas`,
-      `monitoria`, `extensao`, `solicitacoes_academicas`) e lista de ações proibidas
-      (`monitoria.ACOES_PROIBIDAS` e as recusas equivalentes de `_outros`, `extensao`,
-      `diploma`, `solicitacoes_academicas`)
+- [x] link de menu dentro da seção: `jsf.link_na_secao` (seção ou caminho de seções,
+      `exact=False`, links GET) no lugar de `_consultas_portal`/`solicitacoes_academicas`
+      `.link_na_secao`, `pesquisa_ic.link_menu`, `monitoria.link_no_menu` e
+      `extensao.link_menu_extensao`
+- [x] leitura de tabelas: `parsers.ler_tabela`/`cabecalho_tabela`/`linhas_proprias`/
+      `indice_coluna`, `COLUNAS_PESSOAIS`, `anonimizar` e `valor_ou_none` em `_outros`,
+      `_consultas_portal`, `bolsas`, `monitoria`, `extensao`, `solicitacoes_academicas`,
+      `matricula` e `foruns` (`_coluna`); os leitores com formato próprio continuam locais
+- [x] A4J (RichFaces): `jsf.a4j_submission`/`a4j_parametros`/`a4j_form`/`viewstate`,
+      `parsers.soup_ajax` e `parsers.linhas_sugestao` (sugestões de `caixa_postal`,
+      `biblioteca_solicitacoes` e `buscas_institucionais`)
+- [x] "voltou ao portal": `parsers.eh_portal(html, marcas)`/`breadcrumb`; ações proibidas:
+      `jsf.ACOES_PROIBIDAS`/`acoes_proibidas(*extras)`/`eh_acao_proibida`
+- [x] texto (`parsers.normalizar`/`sem_acento`), formulários (`jsf.form_fields` como o
+      navegador, `botao_por_valor`, `opcoes_select`, `opcao_por_texto`), downloads
+      (`downloads.html_autonomo`, `downloads.texto_pdf`) e `tests/escrita.sem_token`
+- [ ] opcional: migrar para `parsers.ler_tabela` os leitores de tabela que ainda têm
+      cabeçalho próprio (`consultas_gerais`, `questionarios`, `plano_curso`, `restaurante`,
+      `tarefas`, `biblioteca*`...) quando houver HTML real com dados para revalidar
 
 ### (e) Consultas vistas só no estado vazio ou modeladas
 

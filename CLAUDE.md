@@ -149,7 +149,27 @@ quando a resposta é HTML).
   `data_hora_iso` ("21/11/2023 23:59" → "2023-11-21T23:59"), `intervalo_iso` ("De ... até
   ..." → ISO), `hoje_sigaa`;
 - texto: `normalizar` (sem acento, sem caixa, espaços simples: use para comparar o que o
-  usuário digitou com o SIGAA), `sem_acento`;
+  usuário digitou com o SIGAA), `sem_acento`, `valor_ou_none` (texto limpo; "", "-", "--",
+  "---" → `None`); **não** crie `norm`/`_norm`/`_vazio` locais;
+- tabelas de listagem: `ler_tabela(tabela, excluir=COLUNAS_PESSOAIS, grupos=False,
+  anonimizar_textos=False) -> (list[LinhaTabela], mensagens)` (`LinhaTabela`: `campos`
+  rótulo → texto, `tr`, `celulas`, `grupo`): cabeçalho lido dinamicamente
+  (`cabecalho_tabela`: última linha do `thead` ou 1ª linha com `th`, `colspan` expandido, sem
+  "*"), linha só de `th` no meio = novo cabeçalho, linha de uma célula (`colspan`, `tr.vazio`)
+  = mensagem ou, com `grupos=True`, agrupamento (`td.subFormulario`/negrito), colunas sem
+  rótulo/vazias/pessoais fora; `linhas_proprias(tabela)` (`tr` sem aninhadas, `thead` e
+  `tfoot`), `indice_coluna(cab, *prefixos, padrao=None)` (prefixos em ordem de prioridade,
+  sem acento);
+- privacidade: `COLUNAS_PESSOAIS` (regex sobre o rótulo normalizado: Discente, Aluno,
+  Interessado, Manifestante, Matrícula, CPF, RG, E-mail, Telefone, Endereço, Criada por,
+  Autor, SIAPE, "Nome" sozinho ou "Nome do discente/aluno..."; passe o seu em `excluir=` se a
+  política da página for outra), `anonimizar(texto)` (tira "Matrícula: ...", CPF, telefone e
+  e-mail não institucional de textos livres);
+- portal x página interna: `breadcrumb(html)` (`h2` "Portal do Discente > ..."),
+  `eh_portal(html, marcas=())` (sem dados o SIGAA volta ao portal: breadcrumb = interna;
+  `#main-menu`, `form#form` do portal ou link `jsfcljs` de uma das `marcas` = portal);
+- AJAX (RichFaces): `soup_ajax(texto)` (resposta A4J/XHTML sem o aviso do bs4),
+  `linhas_sugestao(xml, id_tabela=r"suggest$")` (células de cada sugestão de autocomplete);
 - períodos e turma: `normalizar_periodo` ("2026/2" → "2026.2"), `semestre_atual(html)`,
   `cabecalho_turma_virtual(html) -> {codigo, nome, periodo}`, `separar_titulo_data`
   (título de tópico "Assunto (dd/mm/aaaa - dd/mm/aaaa)"), `linhas_turmas_anteriores`,
@@ -161,14 +181,37 @@ somente_jsf=False)` (links-ícone pelo `title`/`alt` da imagem, ex.: "Visualizar
 `linhas_internas(tabela)` (só `tr` sem `tr` dentro: use antes de procurar links por linha em
 tabelas aninhadas, como a de Tarefas), `find_form`, `form_fields`, `build_submission`,
 `FormSubmission` (valor lista = chave repetida no POST, ex.: vários checkboxes com o mesmo
-`name`).
+`name`). Além disso:
+- menu do portal: `link_na_secao(html_ou_soup, secao | (secao, subsecao...), texto,
+  exact=True, somente_jsf=False)` (link dentro do `li` da seção; textos repetidos entre seções;
+  sem acento; `exact=False`: igual > começa com > contém; aceita `jsfcljs` e GET);
+- ações de escrita: `ACOES_PROIBIDAS` (inscrever, solicitar, realizar, cadastrar, enviar,
+  assinar, aceitar, cancelar, renovar, trancar...), `acoes_proibidas(*extras)` (com termos da
+  feature) e `eh_acao_proibida(texto, proibidas=ACOES_PROIBIDAS)`: features só de consulta
+  recusam o link antes de clicar;
+- formulários: `form_fields(form)` envia como o navegador (checkbox/radio marcado sem `value`
+  = "on", `textarea` sem a 1ª quebra de linha (`texto_textarea`), sem `select` vazio ou
+  `multiple` sem seleção), `botao_por_valor(form, padrao, exato=False)` (submit pelo texto:
+  regex ou igual sem acento), `opcoes_select(select)` (sem "-- SELECIONE --"/valor 0/-1) e
+  `opcao_por_texto(select, texto, descricao)` (igual > começa com > palavra > contém;
+  ambíguo/inexistente → `SigaaError` com as opções);
+- A4J/RichFaces: `a4j_submission(pagina_ou_form, js, base_url, dados=None, extra=None,
+  contar_eventos=True)` (POST de `A4J.AJAX.Submit(...)`: campos + `parameters` +
+  `AJAXREQUEST`; `None` se não for A4J), `a4j_parametros(js) -> (parameters, containerId)`,
+  `a4j_form(js)`, `viewstate(soup)` (prefere o `span#ajax-view-state` da resposta AJAX).
 
 `downloads.py` (ferramentas `DOWNLOAD_LOCAL`): `pasta_destino(pasta, *partes)` (pasta do
 usuário ou `SIGAA_DOWNLOAD_DIR/<partes>`), `sanitizar_nome`, `nome_arquivo(nome_no_sigaa,
 resp)`, `salvar_sem_sobrescrever(pasta, nome, conteudo)` — **padrão único**: nunca sobrescreve,
 usa `nome (1).ext`, `nome (2).ext`...; `nome_content_disposition`, `mime_de`, `extensao_de`,
 `eh_pdf`, `eh_html`, `eh_anexo`, `eh_pagina` (HTML sem `attachment` = o SIGAA devolveu uma
-página, em geral de erro, e não o arquivo).
+página, em geral de erro, e não o arquivo); `html_autonomo(html, base, charset)` (página
+salva que abre fora do SIGAA: `<meta charset>` + `<base href>`) e `texto_pdf(conteudo,
+erro=None)` (texto do PDF com `pypdf`; ilegível → "" ou `SigaaError(erro)`).
+
+Testes de escrita: `tests/escrita.py` tem `confirmar(ferramenta, ...)` (prévia + confirmação
+com o token) e `sem_token(obj)` (tira `token_confirmacao` antes de procurar dígitos de
+CPF/matrícula no retorno: o token começa com um timestamp).
 
 `uploads.py` (escritas com arquivo): `preparar_upload(caminho) -> ArquivoUpload` (`caminho`
 real, `nome`, `tamanho`, `sha256`, `mime`, `conteudo`) = `validar_arquivo_upload(caminho)` +
@@ -242,7 +285,9 @@ modelos locais...), não só para o Claude:
   tabelas aninhadas).
 - Prefira classes semânticas estáveis (`tabelaRelatorio`, `topico-aula`, `menu-direita`) a
   posições ou estilos inline.
-- Leia cabeçalhos de tabela dinamicamente em vez de assumir a ordem das colunas.
+- Leia cabeçalhos de tabela dinamicamente em vez de assumir a ordem das colunas
+  (`parsers.ler_tabela`/`cabecalho_tabela`/`indice_coluna`); itens de menu com texto
+  repetido pela seção (`jsf.link_na_secao`).
 - Trate "sem dados" como estado válido: devolva as mensagens do SIGAA (`extract_messages`,
   que já inclui "Ops! ..." do portal e "Nenhum item foi encontrado" e ignora avisos globais) em
   vez de falhar.
