@@ -1,10 +1,12 @@
-"""E2E de tarefas contra o SIGAA REAL: só listagem e PRÉVIA do envio (nunca confirmar=True).
+"""E2E de tarefas contra o SIGAA REAL: listagem, download do próprio envio e PRÉVIA do envio
+(nunca confirmar=True).
 
 uv run --env-file .env pytest -m e2e tests/e2e/test_tarefas.py
 """
 
 import os
 import re
+from pathlib import Path
 
 import pytest
 import pytest_asyncio
@@ -89,3 +91,47 @@ async def test_previa_envio_sem_confirmar(turma_com_tarefas, tmp_path):
     else:
         assert out["problemas"] and p["mensagens_sigaa"]
     assert "confirmar=true" in out["aviso"]
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="module")
+async def tarefa_enviada(client):
+    """Primeira tarefa com resposta enviada (procura nas turmas atuais; usa o cache)."""
+    for t in parsers.parse_turmas_portal(await client.html_portal()):
+        res = await T.listar_tarefas(t.codigo)
+        assert "erro" not in res, res.get("erro")
+        alvo = next((x for x in res["tarefas"] if x["enviada"]), None)
+        if alvo is not None:
+            return t.codigo, alvo["titulo"]
+    pytest.skip("nenhuma tarefa enviada nas turmas atuais")
+
+
+async def test_listar_com_arquivo_enviado(tarefa_enviada):
+    codigo, _ = tarefa_enviada
+    res = await T.listar_tarefas(codigo, com_arquivo_enviado=True)
+    assert "erro" not in res, res.get("erro")
+    for t in res["tarefas"]:
+        if t["enviada"]:
+            assert isinstance(t["arquivo_enviado"], str) and t["arquivo_enviado"]
+        else:
+            assert t["arquivo_enviado"] is None
+
+
+async def test_baixar_envio(tarefa_enviada, tmp_path):
+    codigo, titulo = tarefa_enviada
+    res = await T.baixar_envio(codigo, titulo, pasta=str(tmp_path))
+    assert "erro" not in res, res.get("erro")
+    caminho = Path(res["caminho"])
+    try:
+        assert caminho.parent == tmp_path.resolve()
+        assert res["tarefa"] == titulo and res["turma"] == codigo
+        assert res["tamanho"] > 0 and caminho.stat().st_size == res["tamanho"]
+        assert res["mime"] and "html" not in res["mime"]
+        assert res["comentario"] is None or isinstance(res["comentario"], str)
+        if res["mime"] == "application/pdf":
+            assert caminho.read_bytes()[:4] == b"%PDF"
+        # o arquivo baixado é o da própria tarefa (linhas aninhadas na lista)
+        lista = await T.listar_tarefas(codigo, com_arquivo_enviado=True)
+        nomes = {t["titulo"]: t["arquivo_enviado"] for t in lista["tarefas"]}
+        assert nomes[titulo] == res["arquivo"]
+    finally:
+        caminho.unlink(missing_ok=True)
