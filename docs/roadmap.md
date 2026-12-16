@@ -1,6 +1,6 @@
 # Roadmap
 
-Estado em 15/12/2026: **164 ferramentas** (123 de consulta, 16 de download local e 25 de
+Estado em 16/12/2026: **172 ferramentas** (125 de consulta, 16 de download local e 31 de
 escrita). A lista por área está no [README](../README.md#ferramentas) e o status de cada
 funcionalidade do portal, no [inventário](inventario-sigaa.md).
 
@@ -73,6 +73,13 @@ prévia, a recusa sem token, os problemas, o envio confirmado e o timeout.
       quitação (com confirmação extra de encerramento do vínculo)
 - [x] `alterar_foto`, `avisar_ausencia_professor`
 
+### Ações de escrita da assistência estudantil (decididas em 16/12/2026)
+
+- [x] `aderir_cadastro_unico` (com `formulario_cadastro_unico`), `solicitar_bolsa_auxilio`
+      (com `formulario_bolsa_auxilio`), `renovar_bolsa_auxilio`, `solicitar_desbloqueio_ru`,
+      `assinar_declaracao_bolsista` e `registrar_interesse_bolsa`; compra de créditos do RU
+      continua fora do escopo
+
 ## Pendente
 
 ### (a) Validação real das escritas
@@ -105,6 +112,11 @@ usuário para aquela ação** e, em vários casos, de haver dados na conta ou pe
 - [ ] Biblioteca (`biblioteca_solicitacoes`): inclusão no perfil DSI, envio multipart da
       ficha, tela após "Selecionar" do empréstimo entre bibliotecas, passos 2+ do assistente
       do SIPAC
+- [ ] Bolsas (`bolsas_escrita`): etapas 2+ da adesão ao Cadastro Único (perfil, endereço,
+      questionário real da PRAE, grupo familiar e documentos), 2ª etapa da bolsa auxílio
+      ("Continuar", anexos, comprovante), renovação (conta sem bolsa renovável), formulário
+      do desbloqueio do RU (período não definido), resposta do "Confirmar" do termo de
+      bolsista e formulário de registro de interesse; só as telas iniciais foram vistas
 
 ### (b) Autenticação no modo HTTP
 

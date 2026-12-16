@@ -16,13 +16,13 @@ e da confirmação explícita (`confirmar=true` com o `token_confirmacao` da pr�
 
 ## Ferramentas
 
-São **164 ferramentas** (lista gerada do código, `features/` + `server.py`):
+São **172 ferramentas** (lista gerada do código, `features/` + `server.py`):
 
 | Categoria | Anotação MCP | Quantas | O que significa |
 |---|---|---:|---|
-| Somente leitura | `readOnlyHint=true` | 123 | Consultas; não alteram nada no SIGAA nem no disco |
+| Somente leitura | `readOnlyHint=true` | 125 | Consultas; não alteram nada no SIGAA nem no disco |
 | Download local | `readOnlyHint=false`, `idempotentHint=true` | 16 | Salvam um arquivo no seu computador (PDF, comprovante, material...); não alteram o SIGAA. `ler_mensagem` também está aqui porque abrir a mensagem a marca como lida |
-| Escrita ✍️ | `readOnlyHint=false`, `idempotentHint=false` | 25 | Alteram dados no SIGAA; sempre com prévia + `token_confirmacao` + `confirmar=true` |
+| Escrita ✍️ | `readOnlyHint=false`, `idempotentHint=false` | 31 | Alteram dados no SIGAA; sempre com prévia + `token_confirmacao` + `confirmar=true` |
 
 Convenções:
 - consultas aceitam `atualizar=true` para ignorar o cache (padrão: 5 minutos);
@@ -151,16 +151,24 @@ Convenções:
 | `acoes_associadas`, `planos_acoes_associadas` | Busca ações associadas; seus planos de trabalho |
 | `certificados_acoes_associadas`, `baixar_certificado_acao_associada` ⬇️ | Certificados/declarações de ações associadas |
 
-### Bolsas e RU (só consulta)
+### Bolsas e RU
 
 | Ferramenta | O que faz |
 |---|---|
 | `oportunidades_bolsa` | Vagas de bolsa abertas, por tipo |
+| `registrar_interesse_bolsa` ✍️ | Registra interesse numa vaga ("Cadastrar Interesse"/"Participar da Seleção") |
 | `minhas_bolsas`, `registros_interesse` | Bolsas do vínculo atual; registros de interesse e andamento |
 | `cadastro_unico`, `baixar_declaracao_prioritario` ⬇️ | Adesões ao Cadastro Único; Declaração de Discente Prioritário (PDF) |
+| `formulario_cadastro_unico`, `aderir_cadastro_unico` ✍️ | Estrutura da adesão; adesão ao Cadastro Único (perfil, endereço, questionário socioeconômico, grupo familiar e documentos) |
+| `formulario_bolsa_auxilio`, `solicitar_bolsa_auxilio` ✍️, `renovar_bolsa_auxilio` ✍️ | Períodos, tipos e campos da bolsa auxílio; solicitar e renovar (nunca "Não Solicitar Renovação") |
 | `acompanhar_bolsa_auxilio`, `acompanhar_desbloqueio_ru` | Solicitações de bolsa/auxílio e de desbloqueio do RU |
-| `declaracao_bolsista` | Declarações de bolsista (não acúmulo) já assinadas |
+| `solicitar_desbloqueio_ru` ✍️ | Pede o desbloqueio do acesso ao RU no recesso (justificativa, datas, anexos) |
+| `declaracao_bolsista`, `assinar_declaracao_bolsista` ✍️ | Declarações/termos de bolsista assinados; assinar (a prévia mostra o texto) |
 | `saldo_restaurante` | Saldo e extrato do cartão do Restaurante Universitário (SIPAC) |
+
+As escritas de bolsas são **solicitações oficiais** à assistência estudantil (informações
+declaradas verdadeiras sob as penas da lei): a prévia mostra só o que o usuário informou
+(CPFs mascarados), nunca dados já preenchidos no SIGAA. Compra de créditos do RU fica de fora.
 
 ### Estágio (só consulta)
 
@@ -224,7 +232,8 @@ Toda proteção fica **no servidor** (não depende do cliente nem do prompt):
    consulta indicada (ex.: `listar_tarefas(atualizar=true)`). Os envios usam timeout maior
    (`SIGAA_TIMEOUT_ESCRITA`, 90 s; com arquivo, `SIGAA_TIMEOUT_UPLOAD`, 120 s).
 
-**Uploads** (`enviar_tarefa`, `registrar_aacc`, `alterar_foto`, `solicitar_ficha_catalografica`)
+**Uploads** (`enviar_tarefa`, `registrar_aacc`, `alterar_foto`, `solicitar_ficha_catalografica`,
+documentos de bolsas e do desbloqueio do RU)
 são validados antes de qualquer acesso ao SIGAA: recusam arquivos/pastas ocultos, `.env*`,
 chaves e credenciais, pastas do sistema e a pasta do próprio sigaa-mcp; o token fica amarrado
 ao SHA-256 do arquivo (se ele mudar depois da prévia, a confirmação é recusada). Com
@@ -241,14 +250,14 @@ biblioteca, caixa postal, fóruns, pesquisa, extensão, monitoria, ações assoc
 RU, estágio, diploma, mobilidade, ouvidoria, dossiê, consultas gerais) e as escritas
 decididas em 15/12/2026: tarefas, fóruns, caixa postal, questionários, enquetes, grupo e
 perfil da turma, avaliação institucional, atividades de campo, AACC, serviços da biblioteca,
-foto do perfil e aviso de ausência do professor.
+foto do perfil e aviso de ausência do professor; e, decididas em 16/12/2026, as da
+assistência estudantil: aderir ao Cadastro Único, solicitar/renovar bolsa auxílio, pedir
+desbloqueio do RU, assinar a declaração de bolsista e registrar interesse em bolsa.
 
 **Fora do escopo** (o MCP só consulta; nunca envia): matrícula (regular, férias, suplementar,
 extraordinária, plano de matrículas), trancamento, solicitações oficiais (turma
 específica/de férias, reposição de avaliação, validação de documentos para diploma),
-inscrições em extensão, monitoria, mobilidade e estágio (e pré-cadastro), bolsas e RU
-(Cadastro Único, solicitação/renovação de bolsa, desbloqueio do RU, declaração de bolsista),
-envio de relatórios de IC e trabalhos do CIC, dados pessoais e senha, envio para
+inscrições em extensão, monitoria, mobilidade e estágio (e pré-cadastro), envio de relatórios de IC e trabalhos do CIC, dados pessoais e senha, envio para
 ouvidoria/coordenação/CAENE, participação em comunidades, compra de créditos do RU e
 assinaturas de documentos (termo de autorização, SIPAC).
 
