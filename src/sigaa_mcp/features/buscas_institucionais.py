@@ -443,6 +443,13 @@ def parse_sugestoes_docente(xml: str) -> list[str]:
     return nomes
 
 
+def docente_do_relatorio(html: str) -> str | None:
+    """Docente do relatório emitido: o SIGAA devolve o formulário com ``nomeDocente``
+    preenchido com o nome selecionado."""
+    entrada = soup_of(html).find("input", id=re.compile(r"nomeDocente$"))
+    return cp.valor(entrada.get("value")) if entrada is not None else None
+
+
 def parse_relatorio_ch(html: str) -> tuple[list[GrupoCH], list[str]]:
     """Relatório: ``div#grupos`` > ``div.aba`` (``h3`` = grupo) > ``div.tab`` (``label`` =
     subgrupo, ``table.listagem``). Só as linhas de **aulas** são detalhadas; nos demais
@@ -581,6 +588,9 @@ async def relatorio_ch(
             }
         )
         resp = await nav.enviar(jsf.FormSubmission(url=f.url, data=dados), timeout=TIMEOUT_BUSCA)
+    emitido = docente_do_relatorio(resp.text)
+    if emitido and cp.norm(emitido) != cp.norm(escolhido):
+        raise SigaaError("O SIGAA emitiu o relatório de outro docente; tente de novo.")
     grupos, msgs = parse_relatorio_ch(resp.text)
     totais = [g.ch_total for g in grupos if g.ch_total is not None]
     rel = RelatorioCH(

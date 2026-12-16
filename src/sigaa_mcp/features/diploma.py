@@ -204,9 +204,11 @@ def parse_aptos(html: str, nome: str | None) -> dict[str, Any]:
             "mensagens": msgs + vazias,
         }
     alvo = cp.norm(nome) if nome else None
+    # célula igual ao nome ou contendo o nome inteiro (ex.: "NOME (MATRÍCULA)")
+    rx = re.compile(rf"(?<!\w){re.escape(alvo)}(?!\w)") if alvo else None
     na_lista = (
-        any(alvo == cp.norm(td.get_text(" ")) for tr in linhas for td in tr.find_all("td"))
-        if alvo
+        any(rx.search(cp.norm(td.get_text(" "))) for tr in linhas for td in tr.find_all("td"))
+        if rx
         else None
     )
     return {

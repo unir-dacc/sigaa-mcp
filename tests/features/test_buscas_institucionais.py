@@ -304,6 +304,29 @@ def test_parse_relatorio_ch_so_detalha_aulas():
     assert "FULANO" not in texto and "20309900001" not in texto
 
 
+def test_docente_do_relatorio():
+    assert bi.docente_do_relatorio(RELATORIO_CH) is None  # campo vazio: não confere
+    html = RELATORIO_CH.replace('name="form:nomeDocente"', 'name="form:nomeDocente" value="X Y"')
+    assert bi.docente_do_relatorio(html) == "X Y"
+
+
+async def test_relatorio_ch_de_outro_docente_vira_erro():
+    def rota(req, dados):
+        if "ajaxSingle" in dados:
+            return sc.html(sugestoes("DOCENTE FICTICIO UM"), "text/xml")
+        if dados.get("AJAXREQUEST"):
+            return sc.html("<?xml version='1.0'?><html><body></body></html>", "text/xml")
+        return RELATORIO_CH.replace(
+            'name="form:nomeDocente"', 'name="form:nomeDocente" value="OUTRO DOCENTE"'
+        )
+
+    fake = FakeSigaa(rotas=sc.rotas({"ch": PAGINA_CH}, {URL_CH: rota}))
+    c = make_client(fake)
+    with pytest.raises(SigaaError, match="outro docente"):
+        await bi.relatorio_ch(c, "docente ficticio um")
+    await c.aclose()
+
+
 def test_parse_form_ch_e_sugestoes():
     req = httpx.Request("POST", "https://x.br" + sc.PORTAL_PATH)
     f = bi.parse_form_ch(httpx.Response(200, text=PAGINA_CH, request=req))
