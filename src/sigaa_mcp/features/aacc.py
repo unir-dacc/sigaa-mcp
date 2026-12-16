@@ -151,6 +151,9 @@ def _data_iso(texto: str) -> str | None:
         return None
 
 
+_GRUPO_RE = re.compile(r"^(.+?)/(?=\s*[A-ZÀ-Ý][A-ZÀ-Ý ]*?\s*-)")
+
+
 def dividir_tipo(texto: str) -> tuple[str | None, str | None, str, float | None]:
     """'GRUPO/CATEGORIA - DESCRIÇÃO (10.0h)' -> (grupo, categoria, descrição, 10.0).
 
@@ -161,8 +164,10 @@ def dividir_tipo(texto: str) -> tuple[str | None, str | None, str, float | None]
         ch = float(m.group(1).replace(",", "."))
         texto = texto[: m.start()].strip()
     grupo = None
-    if "/" in texto:
-        grupo, texto = (p.strip() for p in texto.split("/", 1))
+    # "GRUPO/CATEGORIA - ...": só separa na "/" seguida de uma categoria ("ACADÊMICA -");
+    # descrições também têm "/" (ex.: "OFICINAS E/OU PALESTRAS")
+    if m := _GRUPO_RE.match(texto):
+        grupo, texto = m.group(1).strip(), texto[m.end() :].strip()
     partes = _SEP_CATEGORIA_RE.split(texto, maxsplit=1)
     if len(partes) == 2 and partes[0] and partes[1]:
         categoria, descricao = partes[0].strip(), partes[1].strip()

@@ -609,3 +609,14 @@ async def test_ferramentas_registradas():
     assert reg.annotations.read_only_hint is False and reg.annotations.idempotent_hint is False
     assert "confirmar" in reg.input_schema["properties"]
     assert "confirmar=true" in reg.description
+
+
+def test_dividir_tipo_com_barra_na_descricao():
+    """Regressão (SIGAA real): "E/OU" na descrição não é separador de grupo/categoria."""
+    g, cat, desc, ch = A.dividir_tipo(
+        "ACADÊMICA - PARTICIPAÇÃO EM OFICINAS E/OU PALESTRAS DO CURSO"
+    )
+    assert (g, cat, ch) == (None, "ACADÊMICA", None)
+    assert desc == "PARTICIPAÇÃO EM OFICINAS E/OU PALESTRAS DO CURSO"
+    g, cat, desc, ch = A.dividir_tipo("GRUPO X - AACC/CULTURAL -EVENTOS E/OU SHOWS (5h)")
+    assert (g, cat, desc, ch) == ("GRUPO X - AACC", "CULTURAL", "EVENTOS E/OU SHOWS", 5.0)
