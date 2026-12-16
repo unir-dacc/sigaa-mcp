@@ -1,6 +1,6 @@
 # Roadmap
 
-Estado em 15/12/2026: **164 ferramentas** (123 de consulta, 16 de download local e 25 de
+Estado em 16/12/2026: **169 ferramentas** (124 de consulta, 16 de download local e 29 de
 escrita). A lista por área está no [README](../README.md#ferramentas) e o status de cada
 funcionalidade do portal, no [inventário](inventario-sigaa.md).
 
@@ -72,6 +72,9 @@ prévia, a recusa sem token, os problemas, o envio confirmado e o timeout.
       ficha catalográfica, empréstimo entre bibliotecas, compra de livros, documento de
       quitação (com confirmação extra de encerramento do vínculo)
 - [x] `alterar_foto`, `avisar_ausencia_professor`
+- [x] Comunicação (decidida em 16/12/2026): `enviar_pergunta_coordenacao`,
+      `responder_esclarecimento_coordenacao`, `abrir_manifestacao_ouvidoria` (na UNIR devolve
+      o link do Fala.BR sem enviar), `responder_esclarecimento_ouvidoria`
 
 ## Pendente
 
@@ -93,6 +96,9 @@ usuário para aquela ação** e, em vários casos, de haver dados na conta ou pe
       servidor
 - [ ] `avisar_ausencia_professor`: resposta do "Notificar", caso sem turmas, opção "Outro
       professor"
+- [ ] Comunicação (`comunicacao_escrita`): resposta do "Enviar" da pergunta à coordenação e
+      conferência na lista; formulário interno da Ouvidoria (na UNIR é o Fala.BR);
+      "Responder Pedido de Esclarecimento" da Ouvidoria (conta sem manifestações)
 - [ ] `alterar_nome_grupo` (o docente não permitia na conta) e `atualizar_perfil_turma`
       (resposta AJAX/página após "Cadastrar"; perfil existente)
 - [ ] `preencher_avaliacao_institucional`: lista com avaliação disponível, tela

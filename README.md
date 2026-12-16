@@ -16,13 +16,13 @@ e da confirmação explícita (`confirmar=true` com o `token_confirmacao` da pr�
 
 ## Ferramentas
 
-São **164 ferramentas** (lista gerada do código, `features/` + `server.py`):
+São **169 ferramentas** (lista gerada do código, `features/` + `server.py`):
 
 | Categoria | Anotação MCP | Quantas | O que significa |
 |---|---|---:|---|
-| Somente leitura | `readOnlyHint=true` | 123 | Consultas; não alteram nada no SIGAA nem no disco |
+| Somente leitura | `readOnlyHint=true` | 124 | Consultas; não alteram nada no SIGAA nem no disco |
 | Download local | `readOnlyHint=false`, `idempotentHint=true` | 16 | Salvam um arquivo no seu computador (PDF, comprovante, material...); não alteram o SIGAA. `ler_mensagem` também está aqui porque abrir a mensagem a marca como lida |
-| Escrita ✍️ | `readOnlyHint=false`, `idempotentHint=false` | 25 | Alteram dados no SIGAA; sempre com prévia + `token_confirmacao` + `confirmar=true` |
+| Escrita ✍️ | `readOnlyHint=false`, `idempotentHint=false` | 29 | Alteram dados no SIGAA; sempre com prévia + `token_confirmacao` + `confirmar=true` |
 
 Convenções:
 - consultas aceitam `atualizar=true` para ignorar o cache (padrão: 5 minutos);
@@ -174,7 +174,10 @@ Convenções:
 | Ferramenta | O que faz |
 |---|---|
 | `perguntas_coordenacao`, `ler_pergunta_coordenacao` | Perguntas enviadas à coordenação (Atendimento ao Aluno) e respostas |
+| `enviar_pergunta_coordenacao` ✍️, `responder_esclarecimento_coordenacao` ✍️ | Envia pergunta à coordenação (Atendimento ao Aluno); responde a pedido de esclarecimento, se o SIGAA oferecer |
 | `manifestacoes_ouvidoria`, `ler_manifestacao` | Manifestações à Ouvidoria e respostas |
+| `formulario_manifestacao_ouvidoria`, `abrir_manifestacao_ouvidoria` ✍️ | Opções do "Entrar em Contato" e nova manifestação; se o SIGAA levar a um sistema externo (na UNIR, o Fala.BR), devolve o link oficial sem enviar |
+| `responder_esclarecimento_ouvidoria` ✍️ | Responde a pedido de esclarecimento da Ouvidoria sobre uma manifestação |
 | `processos_aluno` | Processos protocolados em seu nome |
 | `documentos_dossie`, `baixar_documento_dossie` ⬇️ | Documentos do Dossiê Eletrônico do Aluno |
 | `minhas_comunidades`, `buscar_comunidades` | Comunidades virtuais (só consulta) |
@@ -241,15 +244,16 @@ biblioteca, caixa postal, fóruns, pesquisa, extensão, monitoria, ações assoc
 RU, estágio, diploma, mobilidade, ouvidoria, dossiê, consultas gerais) e as escritas
 decididas em 15/12/2026: tarefas, fóruns, caixa postal, questionários, enquetes, grupo e
 perfil da turma, avaliação institucional, atividades de campo, AACC, serviços da biblioteca,
-foto do perfil e aviso de ausência do professor.
+foto do perfil e aviso de ausência do professor; e (16/12/2026) pergunta à coordenação e
+manifestação/esclarecimento à Ouvidoria.
 
 **Fora do escopo** (o MCP só consulta; nunca envia): matrícula (regular, férias, suplementar,
 extraordinária, plano de matrículas), trancamento, solicitações oficiais (turma
 específica/de férias, reposição de avaliação, validação de documentos para diploma),
 inscrições em extensão, monitoria, mobilidade e estágio (e pré-cadastro), bolsas e RU
 (Cadastro Único, solicitação/renovação de bolsa, desbloqueio do RU, declaração de bolsista),
-envio de relatórios de IC e trabalhos do CIC, dados pessoais e senha, envio para
-ouvidoria/coordenação/CAENE, participação em comunidades, compra de créditos do RU e
+envio de relatórios de IC e trabalhos do CIC, dados pessoais e senha, contato com a CAENE,
+participação em comunidades, compra de créditos do RU e
 assinaturas de documentos (termo de autorização, SIPAC).
 
 O status de cada funcionalidade do portal, com caminho no menu e notas técnicas, está em
