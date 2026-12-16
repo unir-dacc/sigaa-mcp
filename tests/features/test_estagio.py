@@ -175,7 +175,7 @@ def test_parse_mural_grupos_e_links():
 
 def test_parse_mural_portal_e_layout():
     msg = "Não há ofertas."
-    assert es.parse_mural(portal(msg)) == ([], [msg])
+    assert es.parse_mural(portal(msg)) == ([], ["Ops! " + msg])
     with pytest.raises(SigaaError, match="Mural de Vagas"):
         es.parse_mural(interna("Outra Página", "<p>x</p>"))
 
@@ -202,7 +202,7 @@ def test_aplicar_oferta():
 
 def test_parse_estagios():
     msg = "Você não possui Estágios Cadastrados."
-    assert es.parse_estagios(portal(msg)) == ([], [msg])
+    assert es.parse_estagios(portal(msg)) == ([], ["Ops! " + msg])
     (e,), msgs = es.parse_estagios(GERENCIAR)
     assert msgs == []
     assert (e.concedente, e.local, e.orientador, e.tipo, e.situacao) == (
@@ -307,7 +307,11 @@ async def test_meus_estagios():
     await c.aclose()
     c = make_client(FakeSigaa(rotas=rotas()))
     r = await es.buscar_estagios(c)
-    assert r == {"total": 0, "estagios": [], "mensagens": ["Você não possui Estágios Cadastrados."]}
+    assert r == {
+        "total": 0,
+        "estagios": [],
+        "mensagens": ["Ops! Você não possui Estágios Cadastrados."],
+    }
     await c.aclose()
 
 

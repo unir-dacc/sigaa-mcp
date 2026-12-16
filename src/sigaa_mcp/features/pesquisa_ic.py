@@ -173,7 +173,6 @@ class ArquivoBaixado:
 
 # --------------------------------------------------------------------------- helpers
 
-_GLOBAL_RE = re.compile(r"ser[áa] reiniciado|manuten[çc][ãa]o programada", re.IGNORECASE)
 _SIM_NAO = {"sim": True, "não": False, "nao": False}
 
 
@@ -188,23 +187,9 @@ def _soup(html: str | BeautifulSoup) -> BeautifulSoup:
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:
-    """Mensagens do SIGAA, inclusive o "Ops!" do portal beta (``#painel-mensagens
-    div.alert-* ul > li``, que ``parsers.extract_messages`` ainda não captura) e as linhas
-    de "lista vazia" em vermelho (``<td colspan><font color="red">``)."""
-    soup = _soup(html)
-    out = list(extract_messages(soup))
-    for li in soup.select("#painel-mensagens div.alert li"):
-        alerta = li.find_parent("div", class_="alert")
-        if alerta is not None and "alert-warning" in (alerta.get("class") or []):
-            continue
-        t = clean(li.get_text(" "))
-        if t and t not in out and not _GLOBAL_RE.search(t):
-            out.append(t)
-    for font in soup.select("td[colspan] font[color]"):
-        t = clean(font.get_text(" "))
-        if t and t not in out:
-            out.append(t)
-    return out
+    """Mensagens do SIGAA (``parsers.extract_messages``: inclui o "Ops!" do portal beta e as
+    linhas de "lista vazia" em vermelho, ``<td colspan><font color="red">``)."""
+    return extract_messages(_soup(html))
 
 
 def link_menu(soup: BeautifulSoup | Tag, secao: str, texto: str) -> Tag | None:

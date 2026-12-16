@@ -84,7 +84,6 @@ POR_CHAVE = {t.chave: t for t in TIPOS}
 _COLUNAS_PESSOAIS = re.compile(r"^(discente|aluno|nome|matricula|cpf|e-?mail)\b")
 #: Links/ícones de ação que nunca são clicados aqui (só consulta).
 _ACOES = re.compile(r"solicitar|trancar|iniciar|cancelar|remover|excluir", re.IGNORECASE)
-_GLOBAL_RE = re.compile(r"ser[áa] reiniciado|manuten[çc][ãa]o programada", re.IGNORECASE)
 
 
 @dataclass
@@ -116,14 +115,10 @@ def _norm(texto: str | None) -> str:
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:
-    """Mensagens do SIGAA, inclusive a lista sem classe dos alertas do portal beta ("Ops!
-    Você não realizou nenhuma solicitação...") e o aviso em itálico de lista vazia."""
+    """Mensagens do SIGAA (``parsers.extract_messages``, com o "Ops!" do portal beta) e o
+    aviso em itálico de lista vazia."""
     soup = soup_of(html) if isinstance(html, str) else html
     out = list(extract_messages(soup))
-    for li in soup.select("#painel-mensagens li"):
-        t = clean(li.get_text(" "))
-        if t and t not in out and not _GLOBAL_RE.search(t):
-            out.append(t)
     for div in soup.find_all("div", style=re.compile(r"italic")):
         t = clean(div.get_text(" "))
         if t and t not in out and re.search(r"\bn[ãa]o\b|nenhum", t, re.IGNORECASE):

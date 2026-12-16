@@ -14,7 +14,7 @@ def test_mensagens_le_ops_do_portal_beta_sem_aviso_global_nem_matricula():
         "Não existe nenhum processo cujo identificador é sua matricula. Matricula: 1234567"
     )
     assert _outros.mensagens(html) == [
-        "Não existe nenhum processo cujo identificador é sua matricula."
+        "Ops! Não existe nenhum processo cujo identificador é sua matricula."
     ]
     assert _outros.eh_portal(html)
     assert not _outros.eh_portal(interna("X", ""))

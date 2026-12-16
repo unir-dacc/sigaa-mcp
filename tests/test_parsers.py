@@ -168,6 +168,46 @@ def test_ul_sucesso_e_td_erro():
     assert parsers.extract_messages(vazio) == ["Nenhuma Atividade de Campo encontrada."]
 
 
+def test_itens_do_alert_warning_que_nao_sao_o_aviso_global():
+    """No portal beta, "sem dados" divide o ``ul`` (sem classe) do ``div.alert-warning`` com o
+    aviso global de reinício: o item da consulta entra, o aviso global não."""
+    html = fx.portal_com_alerta(
+        "warning",
+        "Atenção",
+        ["Não foram encontradas bolsas remuneradas.", "O sistema será reiniciado às 22:00."],
+    )
+    assert parsers.extract_messages(html) == ["Não foram encontradas bolsas remuneradas."]
+    assert parsers.mensagens_por_tipo(html)["avisos"] == [
+        "Não foram encontradas bolsas remuneradas."
+    ]
+    assert "O sistema será reiniciado às 22:00." in parsers.extract_messages(
+        html, incluir_globais=True
+    )
+
+
+def test_linha_vermelha_de_tabela_vazia():
+    html = (
+        "<table class='listagem'><tr><th>Ação</th><th>Situação</th></tr>"
+        "<tr><td colspan='2' align='center'><font color='red'>Usuário atual não participa de "
+        "ações.</font></td></tr><tr><td><font color='red'>REPROVADO</font></td><td>x</td></tr>"
+        "</table>"
+    )
+    assert parsers.extract_messages(html) == ["Usuário atual não participa de ações."]
+
+
+def test_pagina_de_erro_interno():
+    html = (
+        "<html><body><div id='painel-erro'><div id='mensagem-erro'>"
+        "<h3>Comportamento Inesperado!</h3><p>Detalhes técnicos.</p></div></div></body></html>"
+    )
+    msg = parsers.erro_interno(html)
+    assert msg is not None and "Comportamento Inesperado!" in msg and "erro interno" in msg
+    assert parsers.mensagens_por_tipo(html)["erros"] == [msg]
+    # numa escrita, erro interno não prova que nada foi gravado: resultado indefinido
+    assert parsers.resultado_operacao(html) == {"confirmado": None, "mensagens": [msg]}
+    assert parsers.erro_interno(fx.PORTAL) is None
+
+
 def test_normalizar_e_data_hora_iso():
     assert parsers.normalizar("  Fórum   GERAL ") == "forum geral"
     assert parsers.sem_acento("Avaliação") == "Avaliacao"

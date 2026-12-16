@@ -160,7 +160,7 @@ def test_parse_busca():
         '<div id="painel-mensagens"><div class="alert alert-danger"><div class="conteudo">'
         f"<p><b>Ops!</b></p><ul><li>{SEM_RESULTADO_OPS}</li></ul></div></div>",
     )
-    assert aa.parse_busca(sem) == ([], [SEM_RESULTADO_OPS])
+    assert aa.parse_busca(sem) == ([], ["Ops! " + SEM_RESULTADO_OPS])
     with pytest.raises(SigaaError, match="inesperado"):
         aa.parse_busca(interna("X", "<p>nada</p>"))
 
@@ -196,7 +196,7 @@ def test_parse_planos():
         "31/12/2026",
         "ATIVO",
     )
-    assert aa.parse_planos(portal("Sem planos.")) == ([], ["Sem planos."])
+    assert aa.parse_planos(portal("Sem planos.")) == ([], ["Ops! Sem planos."])
 
 
 def test_certificados_html():
@@ -218,7 +218,7 @@ def test_certificados_html():
         "31/12/2025",
         "CONCLUÍDO",
     )
-    assert aa.certificados_html(portal("Ops fictício.")) == ([], ["Ops fictício."])
+    assert aa.certificados_html(portal("Ops fictício.")) == ([], ["Ops! Ops fictício."])
 
 
 # --------------------------------------------------------------------------- integração
@@ -293,7 +293,7 @@ async def test_fluxos(tmp_path: Path):
 async def test_consulta_que_volta_ao_portal_devolve_mensagem():
     fake = FakeSigaa(rotas=[Rotas(j_a1=portal("Consulta indisponível."))])
     c = make_client(fake)
-    assert await aa.buscar_acoes(c, "x", None) == ([], ["Consulta indisponível."])
+    assert await aa.buscar_acoes(c, "x", None) == ([], ["Ops! Consulta indisponível."])
     await c.aclose()
 
 

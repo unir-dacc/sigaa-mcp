@@ -33,11 +33,9 @@ Ensino > Consultas Gerais
 
 As buscas sem resultado mostram a mensagem em `#painel-mensagens div.alert.alert-warning
 div.conteudo ul > li` (ul **sem classe**), **no mesmo `<ul>`** do aviso global ("O sistema
-será reiniciado às 22:00..."). `parsers.extract_messages` não lê esses itens (pula o
-`div.alert` porque contém `li`, e o `ul` não tem classe `erros/info/warning`). O módulo usa
-`consultas_gerais.mensagens()`, que acrescenta `#painel-mensagens li` sem os avisos globais.
-Sugestão para o núcleo: incluir `#painel-mensagens li` em `_SELETOR_MENSAGENS` (o tipo vem
-da classe do `div.alert`).
+será reiniciado às 22:00..."). `parsers.extract_messages` lê esses itens (os `li` de um
+`div.alert-warning` só são ignorados quando são o aviso global); `consultas_gerais.mensagens()`
+é só ele.
 
 ## Consultar Componente Curricular
 

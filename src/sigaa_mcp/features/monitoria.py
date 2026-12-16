@@ -105,23 +105,16 @@ def eh_portal(html: str | BeautifulSoup) -> bool:
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:
-    """Mensagens do SIGAA, inclusive os itens sem classe do alerta "Ops!" do portal beta e o
+    """Mensagens do SIGAA (``parsers.extract_messages``, com o "Ops!" do portal beta) e o
     aviso em itálico centralizado das páginas internas ("Você não participa de projetos de
     monitoria."). Avisos globais ("O sistema será reiniciado...") ficam de fora."""
     soup = _soup(html)
     out = list(extract_messages(soup))
-
-    def add(texto: str) -> None:
-        t = clean(texto)
-        # ``in m``: se o núcleo já trouxer "Ops! <texto>", o item não é repetido
-        if t and not any(t in m for m in out) and not _GLOBAL_RE.search(t):
-            out.append(t)
-
-    for li in soup.select("#painel-mensagens li"):
-        add(li.get_text(" "))
     if not eh_portal(soup):
         for i in soup.select("center > i"):
-            add(i.get_text(" "))
+            t = clean(i.get_text(" "))
+            if t and not any(t in m for m in out) and not _GLOBAL_RE.search(t):
+                out.append(t)
     return out
 
 

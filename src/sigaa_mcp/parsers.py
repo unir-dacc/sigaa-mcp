@@ -75,14 +75,18 @@ def is_logged_in(html: str) -> bool:
 
 # Onde o SIGAA mostra mensagens. Páginas internas: ``#painel-erros`` com ``ul.erros``,
 # ``ul.info``, ``ul.warning`` ou ``ul.sucesso``; portal beta: ``#painel-mensagens`` com
-# ``div.alert-*`` (texto direto ou ``div.conteudo > p <b>Ops!</b> + ul > li`` sem classe);
+# ``div.alert-*`` (texto direto ou ``div.conteudo > p <b>Ops!</b> + ul > li`` sem classe;
+# no ``div.alert-warning`` os itens "sem dados" dividem a lista com o aviso global);
 # "Acesso Negado": ``td.erro``; listas vazias: ``p.empty-listing`` ("Nenhum item foi
-# encontrado").
+# encontrado"), ``p.vazio`` e a linha em vermelho de tabela vazia (``td[colspan] font
+# color=red``, ex.: "Usuário atual não participa..."). A página de erro interno
+# ("Comportamento Inesperado!", ``#painel-erro``) vira uma mensagem de erro (``erro_interno``).
 _SELETOR_MENSAGENS = (
     "#painel-erros li, ul.erros li, ul.info li, ul.warning li, ul.sucesso li, .mensagens li, "
     "#painel-mensagens div.alert, div.alert-danger, div.alert-warning, div.alert-success, "
-    "div.alert-info, div.alert-danger li, div.alert-success li, div.alert-info li, td.erro, "
-    "p.empty-listing, p.vazio"
+    "div.alert-info, div.alert-danger li, div.alert-success li, div.alert-info li, "
+    "div.alert-warning li, td.erro, p.empty-listing, p.vazio, "
+    'td[colspan] font[color="red" i]'
 )
 _ALERTAS = {"alert-danger", "alert-success", "alert-info", "alert-warning"}
 #: Avisos do sistema que aparecem em toda página (não dizem nada sobre a consulta).
@@ -143,9 +147,30 @@ def _texto_sem_botoes(node: Tag) -> str:
 
 
 def _eh_global(node: Tag, texto: str) -> bool:
+    """Aviso global: texto de reinício/manutenção ou ``div.alert-warning`` com texto direto.
+    Itens (``li``) de um ``div.alert-warning`` só são globais se o texto disser isso: o
+    portal beta põe ali também avisos da consulta ("Não foram encontradas bolsas...")."""
+    if _GLOBAL_RE.search(texto):
+        return True
     alerta = _alerta(node)
-    aviso = alerta is not None and "alert-warning" in (alerta.get("class") or [])
-    return aviso or bool(_GLOBAL_RE.search(texto))
+    return (
+        node.name != "li" and alerta is not None and "alert-warning" in (alerta.get("class") or [])
+    )
+
+
+def erro_interno(html: str | BeautifulSoup) -> str | None:
+    """Mensagem para a página de erro interno do SIGAA (``#painel-erro``/``#mensagem-erro``,
+    "Comportamento Inesperado!"); ``None`` se a página não for essa."""
+    soup = soup_of(html) if isinstance(html, str) else html
+    painel = soup.select_one("#painel-erro, #mensagem-erro")
+    if painel is None:
+        return None
+    titulo = painel.find(["h3", "h2", "h1"])
+    t = clean(titulo.get_text(" ")) if titulo else "Comportamento Inesperado!"
+    return (
+        f"O SIGAA apresentou um erro interno ({t}) ao abrir esta página; o problema é do "
+        "próprio SIGAA. Tente mais tarde ou avise a DTI/UNIR."
+    )
 
 
 def _mensagens(html: str | BeautifulSoup, incluir_globais: bool) -> list[tuple[str, str]]:
@@ -165,6 +190,8 @@ def _mensagens(html: str | BeautifulSoup, incluir_globais: bool) -> list[tuple[s
             continue
         vistas.add(t)
         out.append((_tipo_mensagem(node), t))
+    if (interno := erro_interno(soup)) and interno not in vistas:
+        out.append(("erros", interno))
     return out
 
 
@@ -197,14 +224,17 @@ def resultado_operacao(html: str | BeautifulSoup) -> dict[str, Any]:
 
     ``True`` se alguma mensagem disser "sucesso" ("Operação realizada com sucesso!") ou vier
     de um bloco de sucesso (``ul.sucesso``, ``div.alert-success``); ``False`` se houver erros
-    (``ul.erros``, "Ops! ...", ``td.erro``); ``None`` se o SIGAA não disser nada.
+    (``ul.erros``, "Ops! ...", ``td.erro``); ``None`` se o SIGAA não disser nada ou se
+    devolver a página de erro interno ("Comportamento Inesperado!": a operação pode ter sido
+    gravada antes do erro, então não dá para dizer que foi recusada).
     """
-    msgs = _mensagens(html, False)
+    soup = soup_of(html) if isinstance(html, str) else html
+    msgs = _mensagens(soup, False)
     todas = [t for _, t in msgs]
     erros = [t for tipo, t in msgs if tipo == "erros"]
     if any(tipo == "sucesso" or "sucesso" in t.casefold() for tipo, t in msgs):
         return {"confirmado": True, "mensagens": todas}
-    if erros:
+    if erros and erro_interno(soup) is None:
         return {"confirmado": False, "mensagens": erros}
     return {"confirmado": None, "mensagens": todas}
 

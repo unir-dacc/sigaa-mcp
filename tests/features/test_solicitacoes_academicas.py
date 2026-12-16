@@ -224,7 +224,7 @@ def test_tipos_so_apontam_para_links_de_consulta():
 
 def test_parse_portal_sem_dados():
     sol, msgs = sa.parse_solicitacoes(_portal("Você não realizou nenhuma solicitação."))
-    assert sol == [] and msgs == ["Você não realizou nenhuma solicitação."]
+    assert sol == [] and msgs == ["Ops! Você não realizou nenhuma solicitação."]
     assert sa.eh_portal(_portal())
 
 
@@ -252,7 +252,7 @@ def test_parse_trancamento_geral_ignora_dados_pessoais():
     sol, msgs = sa.parse_solicitacoes(TRANCAMENTO_GERAL_VAZIO)
     assert sol == []
     assert msgs == [
-        "Nenhuma Solicitação de Trancamento Geral cadastrada para o Discente informado."
+        "Ops! Nenhuma Solicitação de Trancamento Geral cadastrada para o Discente informado."
     ]
     (s,), _ = sa.parse_solicitacoes(TRANCAMENTO_GERAL)
     assert (s.data, s.situacao, s.parecer) == ("01/02/2030", "ANALISADA", "Parecer fictício.")
@@ -278,7 +278,7 @@ async def test_buscar_andamento_todos_vazios_reaproveita_portal():
     grupos = await sa.buscar_andamento(c)
     assert [g.tipo for g in grupos] == [t.chave for t in sa.TIPOS]
     assert all(g.solicitacoes == [] and g.mensagens and g.erro is None for g in grupos)
-    assert grupos[0].mensagens == ["Você não realizou nenhuma solicitação de trancamento."]
+    assert grupos[0].mensagens == ["Ops! Você não realizou nenhuma solicitação de trancamento."]
     cliques = [d for p, d in fake.posts if p == PORTAL_PATH]
     # ordem dos cliques e o ViewState usado em cada um (a página "Ops!" serve de portal)
     assert [next(k for k in d if k.startswith("form:j_")) for d in cliques] == [

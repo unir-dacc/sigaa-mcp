@@ -135,8 +135,11 @@ quando a resposta é HTML).
 - mensagens: `extract_messages(html, incluir_globais=False)` (ul.erros/info/warning/sucesso,
   alertas do portal beta `#painel-mensagens div.alert-*` com texto direto ou com
   `div.conteudo > p <b>Ops!</b> + ul > li` (vira "Ops! <item>"), `td.erro` ("Acesso
-  Negado"), `p.empty-listing`/`p.vazio` ("Nenhum item foi encontrado"); ignora avisos globais
-  como `div.alert-warning` e "O sistema será reiniciado..."), `mensagens_por_tipo(html) ->
+  Negado"), `p.empty-listing`/`p.vazio` ("Nenhum item foi encontrado"), a linha em vermelho de
+  tabela vazia (`td[colspan] font color=red`) e a página "Comportamento Inesperado!"
+  (`#painel-erro`, via `erro_interno(html)`); ignora avisos globais: `div.alert-warning` com
+  texto direto e "O sistema será reiniciado..." (os `li` de um `div.alert-warning` que não
+  são esse aviso, ex.: "Não foram encontradas bolsas...", entram), `mensagens_por_tipo(html) ->
   {"erros", "info", "avisos"}`, `resultado_operacao(html) -> {"confirmado": True|False|None,
   "mensagens"}` (sucesso: "sucesso" no texto, `ul.sucesso` ou `div.alert-success`). Não
   crie cópias locais (`mensagens_pagina`...): melhore o núcleo;

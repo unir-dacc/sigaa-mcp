@@ -119,7 +119,7 @@ def test_parse_manifestacoes_com_dados():
 def test_parse_processos_ops_sem_matricula():
     procs, msgs = ouvidoria.parse_processos(PROCESSOS_OPS)
     assert procs == []
-    assert msgs == ["Não existe nenhum processo cujo identificador é sua matricula."]
+    assert msgs == ["Ops! Não existe nenhum processo cujo identificador é sua matricula."]
 
 
 def test_parse_processos_com_dados_sem_interessado():

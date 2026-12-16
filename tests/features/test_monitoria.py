@@ -383,7 +383,9 @@ def test_caminhos_nunca_apontam_para_acoes():
 def test_mensagens_e_portal():
     html = portal("Você não participou de nenhum processo de seleção de monitoria.")
     assert mo.eh_portal(html)
-    assert mo.mensagens(html) == ["Você não participou de nenhum processo de seleção de monitoria."]
+    assert mo.mensagens(html) == [
+        "Ops! Você não participou de nenhum processo de seleção de monitoria."
+    ]
     assert not mo.eh_portal(MEUS_PROJETOS_VAZIO)
     assert mo.mensagens(MEUS_PROJETOS_VAZIO) == ["Você não participa de projetos de monitoria."]
 
@@ -401,7 +403,7 @@ def test_rotulos_legenda_e_icones():
 
 def test_parse_projetos():
     assert mo.parse_projetos(CONSULTAR) == ([], ["Nenhum Projeto localizado"])
-    assert mo.parse_projetos(CONSULTAR_SEM_RESULTADO)[1][0].startswith("Não foram encontrados")
+    assert mo.parse_projetos(CONSULTAR_SEM_RESULTADO)[1][0].startswith("Ops! Não foram encontrados")
     projetos, _msgs = mo.parse_projetos(CONSULTAR_RESULTADO)
     assert [(p.ano, p.titulo, p.situacao) for p in projetos] == [
         ("2030", "MONITORIA DE ALGORITMOS FICTÍCIOS", "EM EXECUÇÃO"),
@@ -477,7 +479,7 @@ def test_parse_relatorios():
 
 def test_parse_resultado_selecao():
     msg = "Você não participou de nenhum processo de seleção de monitoria."
-    assert mo.parse_resultado_selecao(portal(msg)) == ([], [msg])
+    assert mo.parse_resultado_selecao(portal(msg)) == ([], ["Ops! " + msg])
     (r,), _msgs = mo.parse_resultado_selecao(RESULTADO)
     assert (r.data_prova, r.titulo_prova, r.projeto, r.unidade) == (
         "12/11/2030",
@@ -577,7 +579,7 @@ async def test_buscar_projetos_sem_resultado():
     c = make_client(fake)
     r = await mo.buscar_projetos(c, "nada")
     assert r["total"] == 0 and r["projetos"] == []
-    assert r["mensagens"][0].startswith("Não foram encontrados resultados")
+    assert r["mensagens"][0].startswith("Ops! Não foram encontrados resultados")
     await c.aclose()
 
 
@@ -618,7 +620,7 @@ async def test_relatorios_e_resultado():
     r = await mo.buscar_relatorios(c)
     assert r["total"] == 2 and r["projetos"][0]["relatorios"][0]["situacao"] == "ENVIADO"
     r = await mo.buscar_resultado_selecao(c)
-    assert r == {"total": 0, "selecoes": [], "mensagens": [msg]}
+    assert r == {"total": 0, "selecoes": [], "mensagens": ["Ops! " + msg]}
     # "Meus Relatórios" de Monitoria, nunca o de Extensão
     assert not any("form:j_x1" in d for _, d in fake.posts)
     await c.aclose()

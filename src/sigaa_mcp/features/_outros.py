@@ -21,7 +21,6 @@ from sigaa_mcp import jsf
 from sigaa_mcp.client import Navegador, SigaaError
 from sigaa_mcp.parsers import clean, clean_multiline, extract_messages, soup_of
 
-_GLOBAL_RE = re.compile(r"ser[áa] reiniciado|manuten[çc][ãa]o programada", re.IGNORECASE)
 #: "Matricula: 2023..." que o SIGAA põe em algumas mensagens "Ops!" (dado pessoal).
 _MATRICULA_RE = re.compile(r"\s*\bMatr[íi]cula\s*:?\s*\d{6,}\.?", re.IGNORECASE)
 _CPF_RE = re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b")
@@ -53,20 +52,14 @@ def anonimizar(texto: str) -> str:
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:
-    """Mensagens da página: ``extract_messages`` + os itens dos alertas "Ops!" do portal beta
-    (``#painel-mensagens div.alert-danger ul > li``, que ficam de fora de ``extract_messages``).
-    Sem avisos globais e sem a matrícula do estudante (que o SIGAA põe em algumas)."""
-    soup = soup_of(html) if isinstance(html, str) else html
-    out = [anonimizar(m) for m in extract_messages(soup)]
-    for node in soup.select("#painel-mensagens div.alert li"):
-        alerta = node.find_parent("div", class_="alert")
-        if alerta is not None and "alert-warning" in (alerta.get("class") or []):
-            continue
-        t = anonimizar(clean(node.get_text(" ")))
-        if not t or _GLOBAL_RE.search(t) or any(t in m for m in out):
-            continue
-        out.append(t)
-    return [m for m in out if m and m.casefold() not in {"ops!", "ops"}]
+    """Mensagens da página (``parsers.extract_messages``, que já lê o "Ops!" do portal beta e
+    ignora avisos globais), sem a matrícula do estudante (que o SIGAA põe em algumas)."""
+    out: list[str] = []
+    for m in extract_messages(html):
+        t = anonimizar(m)
+        if t and t.casefold() not in {"ops!", "ops"} and t not in out:
+            out.append(t)
+    return out
 
 
 def eh_portal(html: str | BeautifulSoup) -> bool:

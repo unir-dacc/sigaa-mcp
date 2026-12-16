@@ -107,7 +107,7 @@ def test_parse_layout_desconhecido_e_portal():
         at.parse_perguntas(interna("Atendimento ao Aluno", AJUDA + FORM_NOVA))
     assert at.parse_perguntas(portal("Coordenação não encontrada.")) == (
         [],
-        ["Coordenação não encontrada."],
+        ["Ops! Coordenação não encontrada."],
     )
 
 
@@ -129,7 +129,7 @@ def test_parse_detalhe_secoes():
 
 
 def test_parse_detalhe_portal_vira_erro():
-    with pytest.raises(SigaaError, match="não abriu a pergunta: Pergunta removida"):
+    with pytest.raises(SigaaError, match="não abriu a pergunta: Ops! Pergunta removida"):
         at.parse_detalhe(portal("Pergunta removida."))
 
 

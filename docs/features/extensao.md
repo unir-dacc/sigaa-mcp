@@ -66,8 +66,8 @@ Relatórios" (Monitoria) se repetem: o link é procurado dentro do `li` "Extens�
 - **Visualizar Resultados das Inscrições**: sem inscrição, volta ao **portal** com
   `#painel-mensagens div.alert-danger` "Ops!" + `ul > li` (sem classe) "Você não participou de
   nenhum processo de seletivo de extensão, portanto, não pode visualizar os resultados das
-  seleções." (o `extract_messages` do núcleo ainda não lê esse `li`; o módulo tem o helper
-  `mensagens`).
+  seleções." (`parsers.extract_messages` devolve "Ops! Você não participou..."; o helper
+  `mensagens` do módulo só acrescenta a linha única de `table.listagem` vazia sem cor).
 - **Certificados e Declarações** (`/sigaa/extensao/DocumentosAutenticados/lista.jsf`, h2
   "Documentos autenticados de Extensão"; texto: certificados só com a participação
   finalizada, declarações para membros ativos, discente de extensão só após o relatório

@@ -48,9 +48,8 @@ O POST volta ao **portal** (mesma URL) com:
 </div>
 ```
 
-`parsers.extract_messages` (núcleo) **não lê** esse formato (pula o `div` por conter `li` e
-os `li` não estão em `ul.erros`); a feature usa `mensagens_pagina`, que devolve
-"Ops! MENSAGEM". Mensagens vistas:
+`parsers.extract_messages` (núcleo) lê esse formato e devolve "Ops! MENSAGEM"
+(`mensagens_pagina` da feature é só um apelido dele). Mensagens vistas:
 
 - Férias: "O discente selecionado não possui matrículas em componentes do período de férias
   vigente."

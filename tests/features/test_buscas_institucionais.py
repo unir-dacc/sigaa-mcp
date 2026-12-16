@@ -281,7 +281,7 @@ def test_parse_defesas_ordenadas_por_data():
 
 def test_parse_defesas_vazio_e_layout():
     vazio = sc.interna("Consulta Bancas de Defesas", FORM_DEFESAS, ops="Nenhuma banca encontrada.")
-    assert bi.parse_defesas(vazio) == ([], 0, ["Nenhuma banca encontrada."])
+    assert bi.parse_defesas(vazio) == ([], 0, ["Ops! Nenhuma banca encontrada."])
     with pytest.raises(SigaaError, match="layout"):
         bi.parse_defesas(sc.interna("Outra", "<p>x</p>"))
 

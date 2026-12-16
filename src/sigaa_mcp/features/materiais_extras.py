@@ -110,17 +110,9 @@ class Video:
 # --------------------------------------------------------------------------- utilitários
 
 
-def mensagens_pagina(html: str | BeautifulSoup) -> list[str]:
-    """``extract_messages`` + avisos que ele ainda não cobre: o "Ops!" do portal beta
-    (``#painel-mensagens div.alert-* ul > li``) e ``p.vazio``."""
-    soup = soup_of(html) if isinstance(html, str) else html
-    msgs = extract_messages(soup)
-    extras = soup.select("#painel-mensagens div.alert-danger li, p.vazio")
-    for node in extras:
-        t = clean(node.get_text(" "))
-        if t and t not in msgs:
-            msgs.append(t)
-    return msgs
+#: Mensagens do SIGAA (``parsers.extract_messages``: inclui o "Ops!" do portal beta, que vira
+#: "Ops! <texto>", e ``p.vazio``).
+mensagens_pagina = extract_messages
 
 
 def _norm(texto: str) -> str:

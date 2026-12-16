@@ -46,12 +46,13 @@ Autorização" (`alterar.gif`). O download só aceita o ícone "Visualizar"; lin
   N )". Vazio: `td[colspan=6]` vermelho "Não existem Publicações Acadêmicas"; `tfoot` com o
   botão Cancelar.
 
-## Mensagens "Ops!" (bug do núcleo)
+## Mensagens "Ops!"
 
-`parsers.extract_messages` (v4.19.16) não lê o `<ul>` sem classe do alerta "Ops!" do portal
-beta (devolve `[]`). O helper `_consultas_portal.mensagens` acrescenta os `#painel-mensagens
-li` (sem os avisos globais "O sistema será reiniciado...") e a página "Comportamento
-Inesperado!". `eh_portal` reconhece a volta ao portal pelos itens de menu.
+`parsers.extract_messages` lê o `<ul>` sem classe do alerta "Ops!" do portal beta (cada item
+vira "Ops! <texto>"), ignora os avisos globais ("O sistema será reiniciado...") e transforma a
+página "Comportamento Inesperado!" (`#painel-erro`) numa mensagem de erro
+(`parsers.erro_interno`). `_consultas_portal.mensagens` é só ele. `eh_portal` reconhece a volta
+ao portal pelos itens de menu.
 
 ## Privacidade
 

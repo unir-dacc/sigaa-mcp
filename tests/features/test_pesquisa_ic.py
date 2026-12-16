@@ -363,7 +363,7 @@ def test_link_menu_escolhe_pela_secao():
 
 def test_mensagens_le_ops_do_portal_e_ignora_aviso_global():
     msgs = p.mensagens(portal(OPS_PARCIAIS))
-    assert msgs == [OPS_PARCIAIS]
+    assert msgs == ["Ops! " + OPS_PARCIAIS]
     assert p.mensagens(portal()) == []
 
 
@@ -380,7 +380,7 @@ def test_parse_meus_planos():
 
 def test_parse_meus_planos_vazio_e_layout_estranho():
     assert p.parse_meus_planos(portal("Você não possui planos de trabalho."))[2] == [
-        "Você não possui planos de trabalho."
+        "Ops! Você não possui planos de trabalho."
     ]
     with pytest.raises(SigaaError, match="layout"):
         p.parse_meus_planos(interna("Meus Planos", "<p>nada</p>"))
@@ -399,7 +399,7 @@ def test_parse_detalhe_plano():
     assert plano.modalidade == "PIBIC" and plano.situacao == "EM ANDAMENTO"
     assert "000000000" not in str(plano)  # linha "Discente" ignorada
     sem = p.parse_detalhe_plano(portal("Plano não encontrado."), p.PlanoIC())
-    assert sem.erro_detalhe == "Plano não encontrado."
+    assert sem.erro_detalhe == "Ops! Plano não encontrado."
 
 
 def test_parse_projetos_que_participo():
@@ -459,7 +459,7 @@ def test_parse_relatorios():
     assert (rels[0].submetido, rels[0].parecer_emitido) == (True, False)
     assert rels[1].cota is None and rels[1].parecer_emitido is True
     assert rels[0].campos["Submetido?"] == "Sim"
-    assert p.parse_relatorios(portal(OPS_PARCIAIS), "parcial") == ([], [OPS_PARCIAIS])
+    assert p.parse_relatorios(portal(OPS_PARCIAIS), "parcial") == ([], ["Ops! " + OPS_PARCIAIS])
 
 
 def test_parse_trabalhos_cic():
@@ -491,7 +491,7 @@ def test_certificados_ic_e_cic():
     assert [(s.codigo, s.edicao) for s in sem] == [("XX0002", "34º CIC (2025)")]
     assert sem[0].mensagem.startswith("Não há certificados disponíveis")
     vazio = p.certificados_cic_html(portal("Você não possui trabalhos."))
-    assert vazio == ([], [], ["Você não possui trabalhos."])
+    assert vazio == ([], [], ["Ops! Você não possui trabalhos."])
 
 
 def test_escolher_item():
@@ -619,7 +619,7 @@ async def test_relatorios_e_trabalhos():
     fake = FakeSigaa(rotas=[Rotas()])
     c = make_client(fake)
     r = await p.buscar_relatorios(c)
-    assert r["parcial"] == {"relatorios": [], "mensagens": [OPS_PARCIAIS]}
+    assert r["parcial"] == {"relatorios": [], "mensagens": ["Ops! " + OPS_PARCIAIS]}
     assert len(r["final"]["relatorios"]) == 2
     trabalhos, _ = await p.buscar_trabalhos_cic(c)
     assert [t.codigo for t in trabalhos] == ["XX0001", "XX0002"]

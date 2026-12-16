@@ -67,9 +67,8 @@ demais itens saem só com os dados da listagem e uma mensagem avisa.
 
 ## Mensagens
 
-`mensagens_pagina` = `parsers.extract_messages` + o "Ops!" real do portal beta
-(`#painel-mensagens div.alert-danger ul > li`) e `p.vazio`, que o núcleo ainda não captura
-(helper local; remover quando o núcleo for corrigido). Sem tabela e sem mensagem:
+`mensagens_pagina` = `parsers.extract_messages` (já lê o "Ops!" real do portal beta, que vira
+"Ops! <texto>", e `p.vazio`). Sem tabela e sem mensagem:
 `SigaaError` (layout mudou).
 
 ## Testes

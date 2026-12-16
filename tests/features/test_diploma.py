@@ -80,6 +80,9 @@ OPS_TCC = (
     "Não está no Período Oficial de Implantação do Fluxo de Acompanhar Procedimentos de "
     "Trabalho de Conclusão de Curso."
 )
+#: Como ``parsers.extract_messages`` devolve os itens do alerta "Ops!" do portal beta.
+MSG_APTOS = ["Ops! " + m for m in OPS_APTOS]
+MSG_TCC = "Ops! " + OPS_TCC
 
 TCC = sc.interna(
     "Acompanhar Procedimentos após Defesa de TCC",
@@ -127,7 +130,7 @@ PRODUCOES = _producoes(
 
 def test_mensagens_le_alerta_ops_real_sem_aviso_global():
     html = sc.portal(OPS_APTOS)
-    assert cp.mensagens(html) == OPS_APTOS
+    assert cp.mensagens(html) == MSG_APTOS
     assert cp.eh_portal(html)
     assert not cp.eh_portal(DIPLOMA_VAZIO)
 
@@ -170,7 +173,7 @@ def test_parse_aptos_fora_do_periodo():
         "divulgada": False,
         "na_lista": None,
         "total_na_lista": None,
-        "mensagens": OPS_APTOS,
+        "mensagens": MSG_APTOS,
     }
 
 
@@ -186,7 +189,7 @@ def test_parse_aptos_so_contagem_e_presenca():
 def test_parse_pos_tcc():
     assert dp.parse_pagina_generica(sc.portal(OPS_TCC)) == {
         "disponivel": False,
-        "mensagens": [OPS_TCC],
+        "mensagens": [MSG_TCC],
     }
     r = dp.parse_pagina_generica(TCC)
     assert r["disponivel"] and r["titulo"] == "Acompanhar Procedimentos após Defesa de TCC"
@@ -224,7 +227,7 @@ async def test_buscar_diploma_vazio_e_pos_tcc():
     d = await dp.buscar_diploma(c)
     assert d.disponivel is False
     r = await dp.buscar_pos_tcc(c)
-    assert r == {"disponivel": False, "mensagens": [OPS_TCC]}
+    assert r == {"disponivel": False, "mensagens": [MSG_TCC]}
     cliques = [d for p, d in fake.posts if p == sc.PORTAL_PATH]
     assert [f"form:{sc.JID['diploma']}" in d for d in cliques] == [True, False]
     await c.aclose()
@@ -310,7 +313,7 @@ async def test_ferramentas(cliente_falso, tmp_path):
     r = await dp.diploma_digital()
     assert r["disponivel"] is False and r["mensagens"] == ["Nenhum diploma digital encontrado."]
     r = await dp.aptos_colar_grau()
-    assert r["divulgada"] is False and r["mensagens"] == OPS_APTOS
+    assert r["divulgada"] is False and r["mensagens"] == MSG_APTOS
     r = await dp.procedimentos_pos_tcc()
     assert r["tabelas"][0]["linhas"][0]["Situação"] == "PENDENTE"
     r = await dp.producoes_academicas()

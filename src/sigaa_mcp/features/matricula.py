@@ -240,22 +240,9 @@ def _sem_acento(texto: str) -> str:
     return "".join(c for c in sem if not unicodedata.combining(c)).casefold()
 
 
-def mensagens_pagina(html: str | BeautifulSoup) -> list[str]:
-    """Mensagens do SIGAA, incluindo os alertas "Ops!" do portal beta com lista interna.
-
-    No portal real o alerta é ``div.alert-danger > div.conteudo > p "Ops!" + ul > li``;
-    ``parsers.extract_messages`` (núcleo) pula o ``div`` por ter ``li`` e não lê esses ``li``
-    (não estão em ``ul.erros``). Aqui cada ``li`` vira "Ops! <texto>".
-    """
-    soup = soup_of(html) if isinstance(html, str) else html
-    msgs = extract_messages(soup)
-    for div in soup.select("#painel-mensagens div.alert-danger"):
-        itens = [clean(li.get_text(" ")) for li in div.find_all("li")]
-        for t in itens:
-            t = f"Ops! {t}" if t and not t.casefold().startswith("ops") else t
-            if t and t not in msgs and not any(t.endswith(m) or m.endswith(t) for m in msgs):
-                msgs.append(t)
-    return msgs
+#: Mensagens do SIGAA (``parsers.extract_messages``: inclui o "Ops!" do portal beta, que vira
+#: "Ops! <texto>", e ``p.vazio``).
+mensagens_pagina = extract_messages
 
 
 _COMPONENTE_RE = re.compile(

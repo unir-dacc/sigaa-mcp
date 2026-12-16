@@ -80,7 +80,7 @@ def test_parse_dossie_com_grupos_e_sem_urls():
 def test_parse_dossie_vazio_e_portal_com_ops():
     assert dossie.parse_dossie(DOSSIE_VAZIO) == ([], ["Nenhum documento encontrado."])
     docs, msgs = dossie.parse_dossie(portal("O discente não possui documentos."))
-    assert docs == [] and msgs == ["O discente não possui documentos."]
+    assert docs == [] and msgs == ["Ops! O discente não possui documentos."]
 
 
 def test_parse_dossie_layout_desconhecido():

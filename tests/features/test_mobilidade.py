@@ -17,6 +17,7 @@ from . import sintetico_consultas as sc
 URL_EDITAIS = "/sigaa/relacoes_internacionais/edital_mobilidade/lista.jsf"
 URL_INSCRICOES = "/sigaa/relacoes_internacionais/inscricao_mobilidade/list.jsf"
 NAO_ENCONTRADO = "Não foram encontrados resultados para a busca com estes parâmetros."
+OPS_NAO_ENCONTRADO = "Ops! " + NAO_ENCONTRADO  # como parsers.extract_messages devolve
 TIPOS = """<option value="-1">-- SELECIONE --</option>
 <option value="1">MOBILIDADE INTERNACIONAL - ESTUDANTES DESTA IES</option>
 <option value="2">MOBILIDADE NACIONAL - ESTUDANTES DESTA IES</option>"""
@@ -103,7 +104,7 @@ TABELA_INSCRICOES = """<table class="listagem"><caption>Inscrições Encontradas
 
 
 def test_parse_lista_vazia_e_com_dados():
-    assert mb.parse_lista(_editais(ops=NAO_ENCONTRADO)) == ([], [NAO_ENCONTRADO])
+    assert mb.parse_lista(_editais(ops=NAO_ENCONTRADO)) == ([], [OPS_NAO_ENCONTRADO])
     itens, msgs = mb.parse_lista(_editais(TABELA_EDITAIS))
     assert msgs == []
     assert itens == [
@@ -135,7 +136,7 @@ async def test_editais_ano_atual_sem_busca():
     fake = FakeSigaa(rotas=sc.rotas({"realizar_inscricao": _editais(ops=NAO_ENCONTRADO)}))
     c = make_client(fake)
     r = await mb.buscar_editais(c)
-    assert (r.itens, r.mensagens, r.filtros) == ([], [NAO_ENCONTRADO], {})
+    assert (r.itens, r.mensagens, r.filtros) == ([], [OPS_NAO_ENCONTRADO], {})
     assert [p for p, _ in fake.posts if "logar" not in p] == [sc.PORTAL_PATH]
     await c.aclose()
 
@@ -195,7 +196,7 @@ async def test_inscricoes_com_ano_e_status():
     fake = FakeSigaa(rotas=sc.rotas({"ver_inscricao": _inscricoes()}, {URL_INSCRICOES: busca}))
     c = make_client(fake)
     r = await mb.buscar_inscricoes(c, 2029, status="selecionado")
-    assert r.itens == [] and r.mensagens == [NAO_ENCONTRADO]
+    assert r.itens == [] and r.mensagens == [OPS_NAO_ENCONTRADO]
     assert r.filtros == {"ano": "2029", "status": "CANDIDATO SELECIONADO"}
     await c.aclose()
 
@@ -229,7 +230,7 @@ async def test_ferramentas(cliente_falso):
     r = await mb.editais_mobilidade()
     assert r["itens"][0]["Período de Inscrição"] == "01/03/2030 a 31/03/2030"
     r = await mb.minha_mobilidade()
-    assert r["itens"] == [] and r["mensagens"] == [NAO_ENCONTRADO]
+    assert r["itens"] == [] and r["mensagens"] == [OPS_NAO_ENCONTRADO]
     assert r["filtros"]["tipo"].startswith("todos")
     n = len(cliente_falso.posts)
     await mb.minha_mobilidade()  # cache

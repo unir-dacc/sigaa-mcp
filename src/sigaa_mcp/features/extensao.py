@@ -156,21 +156,11 @@ def _vazio(v: str | None) -> str | None:
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:
-    """Mensagens do SIGAA: as de ``extract_messages`` e também os itens dos alertas do
-    portal beta ("Ops!" com ``ul`` sem classe, que o núcleo ainda não lê) e o aviso em
-    vermelho de tabela vazia ("Usuário atual não participa...")."""
+    """Mensagens do SIGAA (``parsers.extract_messages``, com o "Ops!" do portal beta e a
+    linha em vermelho de tabela vazia) e também a linha única de ``table.listagem`` vazia
+    sem cor ("Usuário atual não participa...")."""
     soup = soup_of(html) if isinstance(html, str) else html
     out = list(extract_messages(soup))
-
-    def add(t: str) -> None:
-        if t and not _GLOBAL_RE.search(t) and not any(t in m for m in out):
-            out.append(t)
-
-    for div in soup.select("#painel-mensagens div.alert"):
-        if "alert-warning" in (div.get("class") or []):
-            continue
-        for li in div.find_all("li"):
-            add(clean(li.get_text(" ")))
     for tabela in soup.select("table.listagem"):
         for tr in tabela.find_all("tr"):
             tds = tr.find_all("td", recursive=False)
@@ -180,7 +170,9 @@ def mensagens(html: str | BeautifulSoup) -> list[str]:
                 and "subFormulario" not in (tds[0].get("class") or [])
                 and tds[0].find("a") is None
             ):
-                add(clean(tds[0].get_text(" ")))
+                t = clean(tds[0].get_text(" "))
+                if t and not _GLOBAL_RE.search(t) and not any(t in m for m in out):
+                    out.append(t)
     return out
 
 

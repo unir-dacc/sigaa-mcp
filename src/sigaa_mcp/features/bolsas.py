@@ -14,8 +14,8 @@ Origem: menu *Bolsas* do portal do discente (mapeamento em ``docs/features/bolsa
 Somente leitura: "Aderir", "Assinar Declaração", "Solicitação de Bolsa Auxílio",
 "Solicitar Desbloqueio...", "Renovar Bolsa Auxílio", "Cadastrar Interesse" e "Enviar
 Mensagem" nunca são clicados (``_ACOES`` recusa esses textos). Sem dados, várias dessas
-consultas voltam ao portal com o aviso no ``#painel-mensagens`` (lista sem classe, que o
-``extract_messages`` do núcleo não lê: veja ``mensagens``). Nome e matrícula do estudante e o
+consultas voltam ao portal com o aviso no ``#painel-mensagens`` (lista sem classe do
+``div.alert-warning``, lida por ``parsers.extract_messages``). Nome e matrícula do estudante e o
 questionário socioeconômico do Cadastro Único não são devolvidos.
 """
 
@@ -53,8 +53,6 @@ DESBLOQUEIO_RU = "Acompanhar Solicitação de Desbloqueio do RU"
 _ACOES = re.compile(
     r"^\s*(aderir|assinar|solicita[çcr]|renovar|cadastrar|enviar|participar)", re.IGNORECASE
 )
-#: Avisos do sistema que aparecem em toda página.
-_GLOBAL_RE = re.compile(r"ser[áa] reiniciado|manuten[çc][ãa]o programada", re.IGNORECASE)
 #: Colunas com dados pessoais do próprio estudante (não devolvidas).
 _COLUNAS_PESSOAIS = re.compile(r"^(nome do discente|discente|aluno|matricula|cpf|e-?mail)\b")
 
@@ -142,15 +140,10 @@ def _soup(html: str | BeautifulSoup) -> BeautifulSoup:
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:
-    """Mensagens do SIGAA, inclusive a lista sem classe dos alertas do portal beta
-    ("Não foram encontradas bolsas remuneradas...", "Ops! ..."), sem avisos globais."""
-    soup = _soup(html)
-    out = list(extract_messages(soup))
-    for li in soup.select("#painel-mensagens li"):
-        t = clean(li.get_text(" "))
-        if t and t not in out and not _GLOBAL_RE.search(t):
-            out.append(t)
-    return out
+    """Mensagens do SIGAA (``parsers.extract_messages``: inclui os itens "sem dados" dos
+    alertas do portal beta, como "Não foram encontradas bolsas remuneradas...", e "Ops! ...",
+    sem avisos globais)."""
+    return extract_messages(_soup(html))
 
 
 def eh_portal(html: str | BeautifulSoup) -> bool:

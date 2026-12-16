@@ -47,8 +47,8 @@ institucionais (fora de `unir.br`) são trocados por "[... omitido]" nos textos.
 
 Sem processos o SIGAA **volta ao portal** com `#painel-mensagens div.alert-danger`:
 `<p><b>Ops!</b></p><ul><li>Não existe nenhum processo cujo identificador é sua matricula.
-Matricula: NNNN</li></ul>`. `parsers.extract_messages` (v. atual) não lê esse `li` (ignora
-`div` com `li` e não seleciona o `li`): `_outros.mensagens` o lê e **remove a matrícula**.
+Matricula: NNNN</li></ul>`. `parsers.extract_messages` devolve "Ops! Não existe nenhum
+processo..." e `_outros.mensagens` **remove a matrícula** do texto.
 Com processos (não visto): `table.listagem` lida dinamicamente; atalhos `numero` (Processo,
 Número, Protocolo), `assunto`, `data` (Data, Cadastro, Autuação), `situacao` e
 `unidade_atual` (Unidade Atual, Localização, Unidade de Destino, Unidade); colunas pessoais

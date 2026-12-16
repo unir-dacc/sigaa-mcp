@@ -61,24 +61,11 @@ def _valor(texto: str | None) -> str | None:
     return None if t in {"", "-", "--", "---"} else t
 
 
-#: Avisos do sistema que aparecem em toda página (mesmo critério de ``parsers``).
-_GLOBAL_RE = re.compile(r"ser[áa] reiniciado|manuten[çc][ãa]o programada", re.IGNORECASE)
-
-
 def mensagens(html: str | BeautifulSoup) -> list[str]:
-    """Mensagens do SIGAA, inclusive as listas sem classe dentro dos alertas do portal beta.
-
-    ``parsers.extract_messages`` ignora o ``<ul>`` sem classe de
-    ``#painel-mensagens div.alert`` (ex.: "Ops! Você não realizou nenhuma solicitação..." e
-    "Nenhuma turma encontrada..."); aqui esses itens entram, sem os avisos globais.
-    """
-    soup = soup_of(html) if isinstance(html, str) else html
-    out = list(extract_messages(soup))
-    for li in soup.select("#painel-mensagens li"):
-        t = clean(li.get_text(" "))
-        if t and t not in out and not _GLOBAL_RE.search(t):
-            out.append(t)
-    return out
+    """Mensagens do SIGAA (``parsers.extract_messages``: inclui as listas sem classe dos
+    alertas do portal beta, ex.: "Ops! Você não realizou nenhuma solicitação..." e "Nenhuma
+    turma encontrada...", sem os avisos globais)."""
+    return extract_messages(html)
 
 
 def _campos(form: Tag) -> dict[str, str]:

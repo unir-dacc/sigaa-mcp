@@ -2,8 +2,9 @@
 (``diploma``, ``mobilidade``, ``buscas_institucionais`` e ``links_externos``).
 
 Não registra ferramentas (módulos que começam com ``_`` não são carregados por
-``features.carregar()``). Candidatos ao núcleo: ``mensagens`` (o alerta "Ops!" real do
-portal beta), ``erro_interno``, ``eh_portal``, ``linhas_tabela`` e ``link_na_secao``.
+``features.carregar()``). ``mensagens`` e ``erro_interno`` já são do núcleo
+(``parsers.extract_messages``/``parsers.erro_interno``); candidatos ao núcleo: ``eh_portal``,
+``linhas_tabela`` e ``link_na_secao``.
 """
 
 from __future__ import annotations
@@ -18,9 +19,8 @@ from bs4 import BeautifulSoup, Tag
 from sigaa_mcp import jsf
 from sigaa_mcp.client import Navegador, SigaaError
 from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import erro_interno as parsers_erro_interno
 
-#: Avisos do sistema que aparecem em toda página (mesmo critério de ``parsers``).
-GLOBAL_RE = re.compile(r"ser[áa] reiniciado|manuten[çc][ãa]o programada", re.IGNORECASE)
 #: Colunas com dados pessoais (do estudante ou de terceiros) que nunca são devolvidas.
 COLUNAS_PESSOAIS = re.compile(
     r"^(matr[ií]cula|discente|aluno|nome|cpf|e-?mail|siape|rg|telefone|celular)\b",
@@ -47,36 +47,13 @@ def _soup(html: str | BeautifulSoup) -> BeautifulSoup:
 
 
 def mensagens(html: str | BeautifulSoup) -> list[str]:
-    """Mensagens do SIGAA, inclusive o alerta "Ops!" real do portal beta.
-
-    ``parsers.extract_messages`` (v4.19.16) não lê o ``<ul>`` sem classe dentro de
-    ``#painel-mensagens div.alert-danger`` (ex.: "Ops! Não está no período de divulgação da
-    lista de concluintes..."); aqui esses itens entram, sem os avisos globais. Também lê a
-    página de erro interno ("Comportamento Inesperado!").
-    """
-    soup = _soup(html)
-    out = [m for m in extract_messages(soup) if m != "Ops!"]
-    for li in soup.select("#painel-mensagens li"):
-        t = clean(li.get_text(" "))
-        if t and t not in out and not GLOBAL_RE.search(t):
-            out.append(t)
-    if (erro := erro_interno(soup)) and erro not in out:
-        out.append(erro)
-    return out
+    """Mensagens do SIGAA (``parsers.extract_messages``: o alerta "Ops!" real do portal beta,
+    sem avisos globais, e a página de erro interno "Comportamento Inesperado!")."""
+    return [m for m in extract_messages(_soup(html)) if m != "Ops!"]
 
 
-def erro_interno(html: str | BeautifulSoup) -> str | None:
-    """Página de erro do SIGAA (``#painel-erro`` "Comportamento Inesperado!")."""
-    soup = _soup(html)
-    painel = soup.select_one("#painel-erro, #mensagem-erro")
-    if painel is None:
-        return None
-    titulo = painel.find(["h3", "h2", "h1"])
-    t = clean(titulo.get_text(" ")) if titulo else "Comportamento Inesperado!"
-    return (
-        f"O SIGAA apresentou um erro interno ({t}) ao abrir esta página; o problema é do "
-        "próprio SIGAA. Tente mais tarde ou avise a DTI/UNIR."
-    )
+#: Página de erro do SIGAA (``#painel-erro`` "Comportamento Inesperado!"): no núcleo.
+erro_interno = parsers_erro_interno
 
 
 def eh_portal(html: str | BeautifulSoup) -> bool:
