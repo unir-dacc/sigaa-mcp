@@ -111,7 +111,8 @@ Lista "Acompanhar Manifestações" (JSP `ouvidoria/Manifestacao/discente/acompan
 `esperandoEsclarecimento`, `h:commandLink title="Responder Pedido de Esclarecimento"` com
 `email_go.png` e o parâmetro `idManifestacao` (`EsclarecimentoOuvidoriaMBean
 .iniciarResponderEsclarecimento`: só prepara). `linhas_listagem` lê essas linhas pelo
-cabeçalho de cada tabela.
+cabeçalho de cada tabela com `_outros.linhas_listagem_aninhada`, a mesma leitura de
+`manifestacoes_ouvidoria`/`ler_manifestacao`.
 
 Página `ouvidoria/Esclarecimento/responder_esclarecimento.jsp`: `form#form`, "Solicitação de
 Esclarecimento:" (devolvida na prévia), `textarea` sem id fixo na linha "Resposta:"

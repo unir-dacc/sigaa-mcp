@@ -25,6 +25,7 @@ from sigaa_mcp.parsers import (
     clean_multiline,
     extract_messages,
     ler_tabela,
+    linhas_proprias,
     normalizar,
 )
 from sigaa_mcp.parsers import anonimizar as parsers_anonimizar
@@ -87,6 +88,86 @@ def linhas_listagem(
         lidas, vazias = ler_tabela(tabela, excluir=filtrar, grupos=True, anonimizar_textos=True)
         linhas += [Linha(campos=li.campos, tr=li.tr, grupo=li.grupo) for li in lidas]
         msgs += [m for m in vazias if m not in msgs]
+    return linhas, msgs
+
+
+def _eh_agrupamento(celula: Tag) -> bool:
+    return (
+        "subFormulario" in (celula.get("class") or [])
+        or "bold" in (celula.get("style") or "")
+        or celula.find(["b", "strong"]) is not None
+    )
+
+
+def _texto_grupo(celula: Tag) -> str | None:
+    """Texto da linha de agrupamento sem a contagem final ("Minhas Manifestações(2)")."""
+    return re.sub(r"\s*\(\d+\)\s*$", "", clean(celula.get_text(" "))) or None
+
+
+def _grupo_da_externa(tabela: Tag) -> str | None:
+    """Agrupamento (``td.subFormulario``) da tabela externa que precede a linha onde
+    ``tabela`` está aninhada."""
+    pai = tabela.find_parent("tr")
+    while pai is not None:
+        for tr in pai.find_previous_siblings("tr"):
+            cels = tr.find_all(["td", "th"], recursive=False)
+            if len(cels) == 1 and tr.find("table") is None and _eh_agrupamento(cels[0]):
+                return _texto_grupo(cels[0])
+        pai = pai.find_parent("tr")
+    return None
+
+
+def linhas_listagem_aninhada(
+    soup: BeautifulSoup | Tag, filtrar: re.Pattern[str] = ROTULO_PESSOAL
+) -> tuple[list[Linha], list[str]]:
+    """Linhas de dados de todas as ``table.listagem``, **inclusive as aninhadas** em outra
+    ``table.listagem`` e com células ``th`` nas linhas de dados (JSP
+    ``ouvidoria/Manifestacao/discente/acompanhar.jsp``: a lista "Manifestações
+    Encontradas(n)" tem uma tabela por grupo, "Minhas Manifestações"/"Manifestações Copiadas
+    Para Mim", dentro de ``<tr><td>`` da tabela externa).
+
+    Cada tabela usa o próprio cabeçalho (``cabecalho_tabela``: ``thead``, com ``th`` ou
+    ``td``). Linhas que contêm outra tabela ficam de fora (suas linhas entram pela tabela
+    interna); linha de uma célula vira agrupamento (``td.subFormulario``/negrito: vale para
+    as tabelas aninhadas seguintes) ou mensagem ("Não foi encontrada nenhuma..."); sem
+    ``thead``, a linha só de ``th`` igual ao cabeçalho é pulada. Colunas sem rótulo, vazias
+    ou pessoais (``filtrar``) ficam de fora e os textos são anonimizados. Sem nenhum rótulo
+    no cabeçalho, as colunas viram "coluna 1", "coluna 2"..."""
+    linhas: list[Linha] = []
+    msgs: list[str] = []
+    for tabela in soup.select("table.listagem"):
+        cab = cabecalho_tabela(tabela)
+        tem_thead = any(t.find_parent("table") is tabela for t in tabela.find_all("thead"))
+        grupo = _grupo_da_externa(tabela)
+        for tr in linhas_proprias(tabela):
+            if tr.find("table") is not None:
+                continue
+            celulas = tr.find_all(["td", "th"], recursive=False)
+            textos = [clean(c.get_text(" ")) for c in celulas]
+            if len(celulas) == 1:
+                if not textos[0]:
+                    continue
+                if "vazio" not in (tr.get("class") or []) and _eh_agrupamento(celulas[0]):
+                    grupo = _texto_grupo(celulas[0])
+                else:
+                    t = anonimizar(textos[0])
+                    if t not in msgs:
+                        msgs.append(t)
+                continue
+            if not any(textos):
+                continue
+            if not tem_thead and tr.find("td", recursive=False) is None and textos == cab:
+                continue  # linha de cabeçalho
+            if any(cab):
+                campos = {
+                    r: anonimizar(t)
+                    for r, t in zip(cab, textos, strict=False)
+                    if r and t not in parsers.VAZIOS and not filtrar.match(norm(r))
+                }
+            else:
+                campos = {f"coluna {i + 1}": anonimizar(t) for i, t in enumerate(textos) if t}
+            if campos:
+                linhas.append(Linha(campos=campos, tr=tr, grupo=grupo))
     return linhas, msgs
 
 

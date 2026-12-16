@@ -37,10 +37,7 @@ from sigaa_mcp import jsf
 from sigaa_mcp.app import ESCRITA, SOMENTE_LEITURA, acao_escrita, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaError
 from sigaa_mcp.parsers import (
-    COLUNAS_PESSOAIS,
-    cabecalho_tabela,
     clean,
-    linhas_proprias,
     normalizar,
     resultado_operacao,
     soup_of,
@@ -585,30 +582,10 @@ def acao_esclarecimento(tr: Tag) -> Tag | None:
 
 def linhas_listagem(html: str) -> list[LinhaAcao]:
     """Linhas de dados de todas as ``table.listagem`` (inclusive aninhadas, como a da lista
-    de manifestações, cujas células são ``th``), com a ação de esclarecimento, se houver."""
-    soup = soup_of(html)
-    out: list[LinhaAcao] = []
-    for tabela in soup.select("table.listagem"):
-        cab = cabecalho_tabela(tabela)
-        tem_thead = tabela.find("thead") is not None
-        for tr in linhas_proprias(tabela):
-            if tr.find("tr") is not None:
-                continue
-            celulas = tr.find_all(["td", "th"], recursive=False)
-            textos = [clean(c.get_text(" ")) for c in celulas]
-            if len(celulas) < 2 or not any(textos):
-                continue
-            if not tem_thead and tr.find("td", recursive=False) is None and textos == cab:
-                continue  # linha de cabeçalho
-            campos = {
-                r: _outros.anonimizar(t)
-                for r, t in zip(cab, textos, strict=False)
-                if r and t and not COLUNAS_PESSOAIS.match(normalizar(r))
-            }
-            if not campos:
-                campos = {f"coluna {i + 1}": t for i, t in enumerate(textos) if t}
-            out.append(LinhaAcao(campos, tr, acao_esclarecimento(tr)))
-    return out
+    de manifestações, cujas células são ``th``), com a ação de esclarecimento, se houver.
+    A leitura é a de ``_outros.linhas_listagem_aninhada`` (também usada por ``ouvidoria``)."""
+    linhas, _ = _outros.linhas_listagem_aninhada(soup_of(html))
+    return [LinhaAcao(li.campos, li.tr, acao_esclarecimento(li.tr)) for li in linhas]
 
 
 # --------------------------------------------------------------------------- Ouvidoria (puro)
