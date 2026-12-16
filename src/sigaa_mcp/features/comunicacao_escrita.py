@@ -829,12 +829,11 @@ async def dados_formulario_manifestacao(client: Any, categoria: str | None) -> d
         return out
 
 
-def _aviso_previa(destinatario: str, nome_ferramenta: str) -> str:
+def _aviso_previa(destinatario: str) -> str:
     return (
         f"NADA foi enviado. A mensagem é entregue à {destinatario} (identificada com o seu "
         f"nome e matrícula) e {NAO_DESFAZ}. Mostre a prévia completa, com o texto inteiro, ao "
-        f"usuário e peça confirmação explícita; só então chame {nome_ferramenta} de novo com "
-        "confirmar=true."
+        "usuário e peça confirmação explícita."
     )
 
 
@@ -928,7 +927,7 @@ async def enviar_pergunta_coordenacao(
             token=token_confirmacao,
             parametros={"titulo": titulo, "texto": texto, "form": f.form_id},
             executar=executar,
-            aviso=_aviso_previa("coordenação do curso", "enviar_pergunta_coordenacao"),
+            aviso=_aviso_previa("coordenação do curso"),
             consulta="perguntas_coordenacao(atualizar=true)",
             cache_prefixo="atendimento:",
             chave="enviado",
@@ -992,7 +991,8 @@ async def _responder_esclarecimento(
         token=token,
         parametros={"item": linha.nome, "campos": linha.campos, "texto": texto},
         executar=executar,
-        aviso=_aviso_previa(destinatario, nome_ferramenta),
+        aviso=_aviso_previa(destinatario),
+        nome_ferramenta=nome_ferramenta,
         consulta=consulta,
         cache_prefixo=cache_prefixo,
         chave="enviado",
@@ -1302,7 +1302,7 @@ async def abrir_manifestacao_ouvidoria(
                 "arquivos": [[str(u.caminho), u.sha256] for u in uploads],
             },
             executar=executar,
-            aviso=_aviso_previa("Ouvidoria", "abrir_manifestacao_ouvidoria"),
+            aviso=_aviso_previa("Ouvidoria"),
             consulta="manifestacoes_ouvidoria(atualizar=true)",
             cache_prefixo="ouvidoria:",
             chave="enviado",
