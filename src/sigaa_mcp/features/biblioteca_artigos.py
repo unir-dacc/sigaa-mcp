@@ -19,21 +19,27 @@ Enviar a BUSCA (e abrir os detalhes) é leitura: nada é gravado no SIGAA.
 from __future__ import annotations
 
 import re
-import warnings
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urljoin
 
 import httpx
-from bs4 import BeautifulSoup, Tag, XMLParsedAsHTMLWarning
+from bs4 import BeautifulSoup, Tag
 
 from sigaa_mcp import jsf
 from sigaa_mcp.app import SOMENTE_LEITURA, cached, erro, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
-from sigaa_mcp.features._consultas_portal import cabecalho
-from sigaa_mcp.features.caixa_postal import a4j_submission
+from sigaa_mcp.jsf import a4j_submission
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
+from sigaa_mcp.parsers import cabecalho_tabela as cabecalho
+from sigaa_mcp.parsers import (
+    clean,
+    extract_messages,
+    normalizar,
+    soup_ajax,
+    soup_of,
+    valor_ou_none,
+)
 
 MENU_ARTIGOS = "Pesquisar Artigo no Acervo"
 FORM_ID = "formBuscaInternaArtigos"
@@ -93,9 +99,8 @@ class Artigo:
 # --------------------------------------------------------------------------- parsers
 
 
-def _valor(texto: str | None) -> str | None:
-    t = clean(texto)
-    return None if t in {"", "-", "--", "---"} else t
+#: Texto limpo; vazio, "-", "--" ou "---" viram ``None`` (``parsers.valor_ou_none``).
+_valor = valor_ou_none
 
 
 def normalizar_campo(campo: str) -> str | None:
@@ -113,11 +118,8 @@ def separar_palavras_chave(texto: str | None) -> list[str]:
     return [p for p in (clean(x).strip(" .") for x in t.split(sep)) if p]
 
 
-def _soup_ajax(texto: str) -> BeautifulSoup:
-    """A resposta A4J é XHTML; o parser HTML lê bem e não depende do XML ser válido."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
-        return soup_of(texto)
+#: A resposta A4J é XHTML, lida pelo parser HTML (``parsers.soup_ajax``).
+_soup_ajax = soup_ajax
 
 
 def _tabela_resultado(soup: BeautifulSoup) -> Tag | None:
