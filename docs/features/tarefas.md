@@ -87,8 +87,19 @@ executado no SIGAA real, então as mensagens de retorno são presumidas:
 - nenhuma das duas: `enviado: true`, `confirmado_pelo_sigaa: null` e aviso para conferir com
   `listar_tarefas(atualizar=true)`.
 
-Reenvio dentro do prazo: o SIGAA continua mostrando o ícone "Enviar tarefa" para tarefas já
-enviadas; presume-se que o novo envio substitui a resposta anterior (a prévia avisa).
+**Envio real validado em 15/12/2026** (autorizado pelo usuário, tarefa individual aberta e já
+enviada antes): o POST multipart retornou "Operação realizada com sucesso!" e
+`confirmado_pelo_sigaa: true`.
+
+**Reenvio dentro do prazo SUBSTITUI a resposta anterior** (confirmado no mesmo teste): o ícone
+"Enviar tarefa" continua disponível após o envio; após reenviar, a tela "Visualizar Tarefa
+Enviada/Corrigida" mostra apenas o arquivo novo (`Arquivo: <nome>`). Não existe opção de
+cancelar/excluir um envio (nem na lista nem na tela de visualização): após o prazo, só o
+professor pode intervir.
+
+Atenção ao conferir: a lista tem tabelas aninhadas (`table#tarefas` envolve tudo); para achar o
+link "Visualizar" de uma tarefa use só as linhas mais internas (`tr` sem `tr` dentro). A
+coluna "Envios" não é o número de envios do aluno (provavelmente total de envios da turma).
 
 ## Mensagens gerais
 
