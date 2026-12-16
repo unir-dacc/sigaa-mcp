@@ -42,6 +42,8 @@ async def test_manifestacoes_e_detalhe(client):
     assert isinstance(r["total"], int) and r["total"] >= len(r["manifestacoes"])
     # vazio = lista vazia + mensagem do SIGAA
     assert r["manifestacoes"] or r["mensagens"]
+    # a tabela aninhada de manifestações nunca vira "mensagem" (regressão)
+    assert not any("Número/Ano" in m for m in r["mensagens"])
     for m in r["manifestacoes"]:
         assert m["campos"]
     if not r["manifestacoes"]:
