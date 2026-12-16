@@ -80,11 +80,13 @@ async def test_previa_alterar_foto_sem_confirmar(client, tmp_path, proibir_envio
     assert (p["formato"], p["dimensoes"]) == ("PNG", "100x125")
     assert p["substitui_foto_atual"] in {True, False}
     assert p["dados_informados"] == []
-    assert "confirmar=true" in out["aviso"]
     # o SIGAA alterna o dado de confirmação; o servidor recarrega buscando "só senha"
     pedidos = [r for r in p["confirmacao_pedida_pelo_sigaa"] if r != "Senha"]
     if pedidos:
+        # pediu CPF/data de nascimento: prévia com problema, sem token (o aviso manda corrigir)
         assert any(pedidos[0] in x for x in out["problemas"])
+        assert not out.get("token_confirmacao")
     else:
         assert out["problemas"] == [] and out["token_confirmacao"]
+        assert "confirmar=true" in out["aviso"]
     assert proibir_envio == []
