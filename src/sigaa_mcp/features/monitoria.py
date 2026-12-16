@@ -37,6 +37,7 @@ from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.downloads import (
     eh_html,
     extensao_de,
+    html_autonomo,
     mime_de,
     pasta_destino,
     salvar_sem_sobrescrever,
@@ -44,7 +45,6 @@ from sigaa_mcp.downloads import (
 )
 from sigaa_mcp.features.documentos import (
     Autenticacao,
-    _html_autonomo,
     _resolver_documento,
     parse_autenticacao,
 )
@@ -844,7 +844,7 @@ async def baixar_certificado(
     if mime == "text/html":
         autenticacao = parse_autenticacao(r.text)
         url = httpx.URL(str(r.url))
-        conteudo = _html_autonomo(conteudo, f"{url.scheme}://{url.host}/", r.charset_encoding)
+        conteudo = html_autonomo(conteudo, f"{url.scheme}://{url.host}/", r.charset_encoding)
     base = sanitizar_nome((doc.projeto or doc.origem)[:60], doc.origem)
     nome = f"{doc.documento}_monitoria_{base}_{date.today():%Y-%m-%d}{ext}"
     caminho = salvar_sem_sobrescrever(pasta_destino(pasta, "monitoria"), nome, conteudo)

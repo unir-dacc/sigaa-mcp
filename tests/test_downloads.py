@@ -118,3 +118,23 @@ def test_pasta_padrao_e_destino(tmp_path: Path, monkeypatch):
     assert downloads.pasta_destino(None, "documentos") == tmp_path / "documentos"
     assert downloads.pasta_destino(str(tmp_path / "outra"), "ignorada") == tmp_path / "outra"
     assert downloads.pasta_destino("~/x") == Path("~/x").expanduser()
+
+
+def test_html_autonomo():
+    html = downloads.html_autonomo(b"<html><head><title>t", "https://s/", "ISO-8859-1")
+    assert html == b'<html><head><meta charset="ISO-8859-1"><base href="https://s/"><title>t'
+    sem_head = downloads.html_autonomo(b"<p>x</p>", "https://s/", None)
+    assert sem_head == b'<base href="https://s/"><p>x</p>'
+    pronto = b'<head><meta charset="utf-8"><base href="https://o/"></head>'
+    assert downloads.html_autonomo(pronto, "https://s/", "ISO-8859-1") == pronto
+
+
+def test_texto_pdf():
+    from tests.features.test_extensao import pdf_sintetico
+
+    assert downloads.texto_pdf(pdf_sintetico("Carga   horaria:", "20 horas")) == (
+        "Carga horaria: 20 horas"
+    )
+    assert downloads.texto_pdf(b"%PDF-1.4 lixo") == ""
+    with pytest.raises(SigaaError, match=r"^Não li o PDF \(\w+\)\.$"):
+        downloads.texto_pdf(b"%PDF-1.4 lixo", erro="Não li o PDF")

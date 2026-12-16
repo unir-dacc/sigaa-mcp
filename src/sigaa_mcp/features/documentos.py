@@ -13,7 +13,6 @@ formulário para emitir algo, a ferramenta não o preenche e devolve erro explic
 
 from __future__ import annotations
 
-import io
 import os
 import re
 from dataclasses import dataclass, field
@@ -30,10 +29,12 @@ from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.downloads import (
     eh_html,
     extensao_de,
+    html_autonomo,
     mime_de,
     pasta_destino,
     salvar_sem_sobrescrever,
 )
+from sigaa_mcp.downloads import texto_pdf as downloads_texto_pdf
 from sigaa_mcp.models import to_dict
 from sigaa_mcp.parsers import clean, extract_messages, soup_of
 
@@ -256,18 +257,8 @@ _NUMERO_PDF_RE = re.compile(r"n[úu]mero\s+do\s+documento\s*:?\s*(\d+)", re.IGNO
 _URL_PDF_RE = re.compile(r"https?://[^\s,;]+")
 
 
-def texto_pdf(conteudo: bytes) -> str:
-    """Texto de um PDF (``pypdf``, puro Python), com espaços simples; "" se não der."""
-    import logging
-
-    from pypdf import PdfReader
-
-    logging.getLogger("pypdf").setLevel(logging.ERROR)
-    try:
-        leitor = PdfReader(io.BytesIO(conteudo))
-        return clean(" ".join((p.extract_text() or "") for p in leitor.pages))
-    except Exception:  # noqa: BLE001  (PDF ruim: sem autenticação, mas o arquivo vale)
-        return ""
+#: Texto de um PDF; "" se não der (PDF ruim: sem autenticação, mas o arquivo vale).
+texto_pdf = downloads_texto_pdf
 
 
 def parse_autenticacao_pdf(conteudo: bytes) -> Autenticacao | None:
@@ -341,20 +332,8 @@ async def _resolver_documento(
     raise SigaaError(f"Resposta inesperada ao emitir {rotulo} (o layout do SIGAA mudou?).")
 
 
-def _html_autonomo(html: bytes, base: str, charset: str | None) -> bytes:
-    """Prepara o HTML salvo para abrir fora do SIGAA.
-
-    Insere ``<meta charset>`` (o SIGAA só informa o charset no cabeçalho HTTP) e
-    ``<base href>`` (CSS e imagens com caminho relativo ao servidor).
-    """
-    tags = b""
-    if charset and not re.search(rb"<meta[^>]+charset", html, re.IGNORECASE):
-        tags += f'<meta charset="{charset}">'.encode("ascii")
-    if not re.search(rb"<base\b", html, re.IGNORECASE):
-        tags += f'<base href="{base}">'.encode("ascii")
-    if m := re.search(rb"<head\b[^>]*>", html, re.IGNORECASE):
-        return html[: m.end()] + tags + html[m.end() :]
-    return tags + html
+#: HTML salvo que abre fora do SIGAA (``downloads.html_autonomo``).
+_html_autonomo = html_autonomo
 
 
 async def baixar_documento(

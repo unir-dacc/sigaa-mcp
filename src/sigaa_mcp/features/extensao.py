@@ -21,7 +21,6 @@ Somente leitura: nunca clica em inscrição on-line nem em cadastrar/enviar/edit
 
 from __future__ import annotations
 
-import io
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -29,7 +28,7 @@ from typing import Any
 import httpx
 from bs4 import BeautifulSoup, Tag
 
-from sigaa_mcp import jsf, parsers
+from sigaa_mcp import downloads, jsf, parsers
 from sigaa_mcp.app import DOWNLOAD_LOCAL, SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.downloads import eh_html, eh_pdf, pasta_destino, salvar_sem_sobrescrever
@@ -511,14 +510,9 @@ def parse_ch_visualizar(html: str) -> int | float | None:
 
 
 def texto_pdf(conteudo: bytes) -> str:
-    """Texto do PDF (em memória), com espaços normalizados."""
-    from pypdf import PdfReader  # tardio: só quem extrai a CH paga a importação
-
-    try:
-        leitor = PdfReader(io.BytesIO(conteudo))
-        return clean(" ".join(p.extract_text() or "" for p in leitor.pages))
-    except Exception as e:  # pypdf lança vários tipos para PDFs malformados
-        raise SigaaError(f"Não foi possível ler o PDF do certificado ({type(e).__name__}).") from e
+    """Texto do PDF (em memória), com espaços normalizados (``downloads.texto_pdf``); PDF
+    ilegível -> ``SigaaError``."""
+    return downloads.texto_pdf(conteudo, erro="Não foi possível ler o PDF do certificado")
 
 
 _CH_PDF = (

@@ -14,6 +14,7 @@ Padrão único do projeto (ferramentas com ``annotations=DOWNLOAD_LOCAL``):
 
 from __future__ import annotations
 
+import io
 import mimetypes
 import os
 import re
@@ -158,3 +159,38 @@ def nome_arquivo(nome_preferido: str | None, r: httpx.Response) -> str:
             ext = mimetypes.guess_extension(mime) or ""
         nome = sanitizar_nome(nome + ext)
     return nome
+
+
+def html_autonomo(html: bytes, base: str, charset: str | None) -> bytes:
+    """Prepara uma página do SIGAA salva em disco para abrir fora dele.
+
+    Insere ``<meta charset>`` (o SIGAA só informa o charset no cabeçalho HTTP) e
+    ``<base href>`` (CSS e imagens com caminho relativo ao servidor), se faltarem. Ex.:
+    ``html_autonomo(r.content, f"{r.url.scheme}://{r.url.host}/", r.charset_encoding)``.
+    """
+    tags = b""
+    if charset and not re.search(rb"<meta[^>]+charset", html, re.IGNORECASE):
+        tags += f'<meta charset="{charset}">'.encode("ascii")
+    if not re.search(rb"<base\b", html, re.IGNORECASE):
+        tags += f'<base href="{base}">'.encode("ascii")
+    if m := re.search(rb"<head\b[^>]*>", html, re.IGNORECASE):
+        return html[: m.end()] + tags + html[m.end() :]
+    return tags + html
+
+
+def texto_pdf(conteudo: bytes, *, erro: str | None = None) -> str:
+    """Texto de um PDF em memória (``pypdf``, puro Python), com espaços simples.
+
+    PDF ilegível: ``""`` ou, com ``erro``, ``SigaaError(f"{erro} (<tipo do erro>).")``."""
+    import logging
+
+    from pypdf import PdfReader  # tardio: só quem lê PDF paga a importação
+
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
+    try:
+        leitor = PdfReader(io.BytesIO(conteudo))
+        return re.sub(r"\s+", " ", " ".join(p.extract_text() or "" for p in leitor.pages)).strip()
+    except Exception as e:
+        if erro:
+            raise SigaaError(f"{erro} ({type(e).__name__}).") from e
+        return ""

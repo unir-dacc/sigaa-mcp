@@ -41,6 +41,7 @@ from sigaa_mcp.downloads import (
     eh_anexo,
     eh_html,
     extensao_de,
+    html_autonomo,
     mime_de,
     pasta_destino,
     salvar_sem_sobrescrever,
@@ -887,16 +888,8 @@ async def resultado_processamento(client: SigaaClient) -> ResultadoProcessamento
     return montar_resultado(comp.text, relatorios)
 
 
-def _html_autonomo(html: bytes, base: str, charset: str | None) -> bytes:
-    """HTML salvo que abre fora do SIGAA: ``<meta charset>`` e ``<base href>``."""
-    tags = b""
-    if charset and not re.search(rb"<meta[^>]+charset", html, re.IGNORECASE):
-        tags += f'<meta charset="{charset}">'.encode("ascii")
-    if not re.search(rb"<base\b", html, re.IGNORECASE):
-        tags += f'<base href="{base}">'.encode("ascii")
-    if m := re.search(rb"<head\b[^>]*>", html, re.IGNORECASE):
-        return html[: m.end()] + tags + html[m.end() :]
-    return tags + html
+#: HTML salvo que abre fora do SIGAA (``downloads.html_autonomo``).
+_html_autonomo = html_autonomo
 
 
 async def baixar_comprovante(
