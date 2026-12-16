@@ -91,6 +91,10 @@ prévia, a recusa sem token, os problemas, o envio confirmado e o timeout.
       consulta)
 - [x] Pesquisa/IC (decidido em 16/12/2026): `enviar_relatorio_ic` (rascunho ou envio ao
       orientador), `submeter_trabalho_cic`, `justificar_ausencia_cic`
+- [x] Ensino (decidido em 16/12/2026): `solicitar_turma` (turma específica, de férias e de
+      pós-graduação), `cancelar_solicitacao_turma`, `trancar_turmas` (parcial/suplementar),
+      `trancamento_geral` (com `confirmar_trancamento_geral`) e `cancelar_trancamento`, com as
+      consultas `formulario_solicitacao_turma` e `turmas_trancaveis`
 
 ## Pendente
 
@@ -149,6 +153,13 @@ usuário para aquela ação** e, em vários casos, de haver dados na conta ou pe
       sem plano em andamento), formulário do CIC e as etapas vídeo → "Avançar" → termo →
       "Submeter Resumo" (não aberto no real: o botão-seta chama-se "Enviar Trabalho
       Completo"), justificativa (fora do período); mensagens de sucesso
+- [ ] Trancamento (`trancamento`): tela "Trancar" dentro do prazo (checkbox `matriculas`),
+      resumo com co-requisitos, "Confirme Seus Dados", mensagens de sucesso/recusa; período
+      suplementar; instruções e confirmação do trancamento geral na UNIR (motivo?); listas de
+      andamento com dados e cancelamentos (conta fora do prazo e sem solicitações)
+- [ ] Solicitações de turma (`solicitar_turmas`): busca/seleção/confirmação de turma
+      específica e de férias dentro do período (campo de justificativa?), conclusão e
+      cancelamento; pós-graduação: "Adicionar Turmas", "Confirmar seleção", resumo com senha
 
 ### (b) Autenticação no modo HTTP
 

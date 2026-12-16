@@ -93,6 +93,11 @@ Convenções:
 | `andamento_solicitacoes` | Andamento de trancamentos, reposição de avaliação e turmas específicas/de férias |
 | `comprovante_solicitacoes_turmas`, `comprovante_solicitacao_pos_graduacao` | Comprovantes das solicitações de turma específica/de férias e de matrícula em turma de pós-graduação (só consulta) |
 | `baixar_comprovante_solicitacoes` ⬇️ | Salva um desses comprovantes (HTML autônomo ou PDF) |
+| `formulario_solicitacao_turma` | Período, regras e busca de componente (turma específica/férias); programas e turmas abertas (pós-graduação) |
+| `solicitar_turma` ✍️, `cancelar_solicitacao_turma` ✍️ | Solicita turma específica, de férias ou matrícula em turma de pós-graduação; cancela solicitação pendente (específica/férias) |
+| `turmas_trancaveis` | Turmas que podem ser trancadas, prazo, motivos aceitos e efeitos (parcial ou período suplementar) |
+| `trancar_turmas` ✍️, `cancelar_trancamento` ✍️ | Solicita o trancamento parcial (prévia com aviso de irreversibilidade); cancela uma solicitação ainda não efetivada |
+| `trancamento_geral` ✍️ | Inicia o trancamento GERAL do curso no período (exige confirmação extra) |
 | `formulario_avaliacao_institucional`, `rever_avaliacao_anterior`, `resultado_avaliacao_institucional`, `observacoes_turmas` | Avaliação Institucional: formulário disponível, avaliações anteriores, resultado e observações |
 | `preencher_avaliacao_institucional` ✍️ | Preenche (Salvar) ou finaliza a Avaliação Institucional |
 | `buscar_atividades_campo`, `inscrever_atividade_campo` ✍️ | Busca atividades de campo; inscreve-se numa delas |
@@ -245,7 +250,8 @@ ao SHA-256 do arquivo (se ele mudar depois da prévia, a confirmação é recusa
 `SIGAA_UPLOAD_DIRS`, só são aceitos arquivos dessas pastas.
 
 Ações com efeito irreversível têm aviso destacado na prévia (ex.: `emitir_quitacao` exige
-também `confirmar_encerramento_vinculo=true`; `responder_questionario` consome uma tentativa).
+também `confirmar_encerramento_vinculo=true`; `trancamento_geral` exige
+`confirmar_trancamento_geral=true`; `responder_questionario` consome uma tentativa).
 
 ## O que é coberto e o que fica de fora
 
