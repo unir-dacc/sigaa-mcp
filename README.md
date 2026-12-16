@@ -20,6 +20,11 @@ estudante e é **somente leitura**.
 | `consultar_frequencia` | Mapa de frequência de uma turma, com totais e percentuais |
 | `turma_virtual` | Tópicos de aula, materiais, links, notícias, atividades e avaliações de uma turma |
 | `atividades_pendentes` | Atividades e avaliações de todas as turmas do semestre |
+| `calendario_academico` | Calendário acadêmico (período atual ou outro), com filtro de eventos futuros |
+| `listar_turmas_anteriores` | Todas as turmas já cursadas, por período |
+| `turma_virtual_anterior` | Conteúdo da turma virtual de uma turma antiga |
+| `listar_noticias` | Notícias de uma turma, com texto completo |
+| `noticias_recentes` | Notícias mais recentes de todas as turmas do semestre |
 
 Todas aceitam `atualizar=true` para ignorar o cache (padrão: 5 minutos).
 
@@ -39,18 +44,19 @@ Lista tirada do portal do discente do SIGAA da UNIR (v4.19.16, dez/2026).
 - [x] Frequência por turma (aulas, faltas e percentuais)
 - [x] Conteúdo da turma virtual (tópicos, materiais, links)
 - [x] Atividades e avaliações agendadas de todas as turmas
+- [x] Calendário acadêmico (qualquer período, datas ISO, só eventos futuros)
+- [x] Turmas de semestres anteriores e as turmas virtuais delas
+- [x] Notícias da turma e notícias recentes de todas as turmas (texto completo ainda não validado no real: a conta de teste não tem notícias)
 
 **O que o MCP ainda não faz**
 - [ ] Enviar tarefas / atividades (planejado, com confirmação explícita)
 - [ ] Detalhes de tarefas (enunciado, status de entrega)
 - [ ] Baixar arquivos/materiais
-- [ ] Notícias e fóruns completos
+- [ ] Fóruns
 - [ ] Histórico, atestado e declarações (PDF)
 - [ ] Índices acadêmicos (MC, IRA etc.)
 - [ ] ACC: consultar atividades complementares e horas por categoria
 - [ ] ACC: **registrar** nova atividade complementar com comprovante (com confirmação)
-- [ ] Calendário acadêmico
-- [ ] Turmas de semestres anteriores
 - [ ] Biblioteca (empréstimos, renovação)
 - [ ] Pesquisa, extensão, monitoria, bolsas, estágio
 
@@ -68,7 +74,7 @@ oficiais, compras/créditos do RU e assinaturas de documentos.
 | Tarefas: listar, prazos, status de envio | ⬜ | |
 | Tarefas: **enviar atividade** | ⬜ | planejado, com confirmação |
 | Arquivos: baixar materiais | ⬜ | |
-| Notícias (texto completo) | ⬜ | |
+| Notícias (texto completo) | 🟡 | `listar_noticias`, `noticias_recentes` |
 | Fóruns: ler | ⬜ | |
 | Fóruns: postar | ⛔ | |
 | Questionários: ver | ⬜ | |
@@ -91,8 +97,8 @@ oficiais, compras/créditos do RU e assinaturas de documentos.
 | Emitir Histórico | ⬜ | |
 | Emitir Atestado de Matrícula (inclusive período suplementar) | ⬜ | |
 | Emitir Declaração de Vínculo | ⬜ | |
-| Calendário Acadêmico | ⬜ | |
-| Ver turmas anteriores | ⬜ | |
+| Calendário Acadêmico | ✅ | `calendario_academico` |
+| Ver turmas anteriores (lista e turma virtual) | ✅ | `listar_turmas_anteriores`, `turma_virtual_anterior` |
 | Consultar Turmas do Próx. Semestre | ⬜ | |
 | Consultas Gerais: Curso, Componente Curricular, Estrutura Curricular, Turma, Unidades | ⬜ | |
 | Ver Comprovante de Matrícula / Orientações / Resultado do Processamento | ⬜ | |
