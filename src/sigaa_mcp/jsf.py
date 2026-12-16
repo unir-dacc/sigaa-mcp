@@ -116,6 +116,42 @@ def find_link(soup: BeautifulSoup | Tag, text: str, *, exact: bool = True) -> Ta
     return None
 
 
+def titulo_link(a: Tag) -> str:
+    """Rótulo de um link-ícone: ``title`` do ``<a>`` ou ``title``/``alt`` da ``<img>`` interna."""
+    if t := (a.get("title") or "").strip():
+        return t
+    img = a.find("img")
+    if img is not None:
+        return (img.get("title") or img.get("alt") or "").strip()
+    return ""
+
+
+def find_link_por_titulo(
+    raiz: BeautifulSoup | Tag, padrao: str | re.Pattern[str], *, somente_jsf: bool = False
+) -> Tag | None:
+    """Acha um ``<a>`` de ícone (sem texto) pelo ``title``/``alt`` (veja ``titulo_link``).
+
+    ``padrao`` é uma regex (string = sem diferenciar maiúsculas), buscada com ``search``;
+    use ``^...$`` para exigir o rótulo inteiro. Ex.: ``find_link_por_titulo(tr, "^Visualizar")``.
+    """
+    rx = re.compile(padrao, re.IGNORECASE) if isinstance(padrao, str) else padrao
+    for a in raiz.find_all("a"):
+        if somente_jsf and "jsfcljs" not in (a.get("onclick") or ""):
+            continue
+        if rx.search(titulo_link(a)):
+            return a
+    return None
+
+
+def linhas_internas(tabela: Tag) -> list[Tag]:
+    """``<tr>`` da tabela que não contêm outro ``<tr>`` (as linhas "de verdade").
+
+    Algumas páginas (ex.: Tarefas) aninham tabelas; ``tr.find(...)`` numa linha externa
+    acharia links de outras linhas. Use isto antes de procurar links por linha.
+    """
+    return [tr for tr in tabela.find_all("tr") if tr.find("tr") is None]
+
+
 def submission_for_link(
     soup: BeautifulSoup, link_text: str, base_url: str, *, exact: bool = True
 ) -> FormSubmission:
