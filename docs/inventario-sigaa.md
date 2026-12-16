@@ -157,11 +157,11 @@ presente no HTML, mesmo recolhido). Todas as páginas abaixo são POST JSF no `f
 | Solicitar Reposição de Avaliação | Ensino > Reposição de Avaliação > Solicitar | Solicitação | escrita | ⛔ | — | |
 | Exibir Andamento do Trancamento (Parcial / Suplementar) | Ensino > Trancamento Parcial > Exibir Andamento... | Solicitações e situação | consulta | ✅ `andamento_solicitacoes` | 3 | |
 | Exibir Solicitações de Trancamento Geral | Ensino > Trancamento Geral > Exibir Solicitações | Lista | consulta | ✅ `andamento_solicitacoes` | 4 | |
-| Trancar / Iniciar Trancamento Geral | Ensino > Trancamento ... | Solicitação de trancamento | escrita | ⛔ | — | |
+| Trancar / Trancar em Período Suplementar / Iniciar Trancamento Geral (e cancelar) | Ensino > Trancamento Parcial de Matrícula > Trancar, Trancar Matrícula em Período Suplementar; Trancamento Geral > Iniciar Solicitação de Trancamento Geral | Turmas trancáveis + motivo → resumo → senha; condições + "Estou ciente" → senha | consulta / escrita | ✅ `turmas_trancaveis` / ✍️ `trancar_turmas`, `trancamento_geral` (2º confirmador), `cancelar_trancamento` | 3 | `/sigaa/ensino/trancamento_matricula/solicitacao.jsf` (vista fora do prazo: linhas `tr.desabilitado` "Prazo expirado", motivos 1-8); trancamento geral fora do prazo volta ao portal "Ops! O período oficial para Trancamento Geral estende-se de ..."; resumo/confirmação modelados pelas JSPs públicas ([trancamento.md](features/trancamento.md)) |
 | Visualizar Solicitações de Turma Específica / de Férias | ... > Visualizar Solicitações Enviadas | Andamento | consulta | ✅ `andamento_solicitacoes` | 4 | Link escolhido dentro do `li` da seção (texto duplicado) |
-| Solicitar Turma Específica / de Férias | idem | Solicitação | escrita | ⛔ | — | |
+| Solicitar Turma Específica / de Férias (e cancelar) | idem > Solicitar Turma Específica / Solicitar Turma de Férias | Busca do componente → "Selecionar Turma" → "Confirmar Solicitação" | consulta / escrita | ✅ `formulario_solicitacao_turma` / ✍️ `solicitar_turma`, `cancelar_solicitacao_turma` | 4 | `/sigaa/graduacao/solicitacao_ensino_individual/form.jsf`; fora do período volta ao portal ("Ops! O período oficial para Solicitação de Ensino Individualizado é de à", "...turma de férias não esta definido no calendário acadêmico"); telas internas modeladas pelas JSPs públicas ([solicitar_turmas.md](features/solicitar_turmas.md)) |
 | Emitir Comprovante de Solicitações (Turma Específica / Férias) | idem | Comprovante | documento | ✅ `comprovante_solicitacoes_turmas`, `baixar_comprovante_solicitacoes` | 4 | Link escolhido dentro do `li` da seção (texto duplicado); sem dados volta ao portal: "Ops! O Discente não possui nenhuma solicitação de Específica pendente." (com dados: modelado) |
-| Solicitar Matrícula em Turma de Pós-graduação | Ensino > Solicitar Matrícula em Turma de Pós-graduação | Solicitação | escrita | ⛔ | — | |
+| Solicitar Matrícula em Turma de Pós-graduação | Ensino > Solicitar Matrícula em Turma de Pós-graduação > Solicitar Matrícula | Programas com matrícula aberta → turmas abertas → Adicionar → Confirmar seleção → senha | consulta / escrita | ✅ `formulario_solicitacao_turma` / ✍️ `solicitar_turma(tipo="pos_graduacao")` | 4 | `/sigaa/graduacao/matricula/pos/opcoes_programas_pos.jsf` e `turmas_abertas.jsf` vistos no real (checkbox `selecaoTurmas`); seleção/resumo modelados pelas JSPs públicas |
 | Ver Comprovante (Turma de Pós-graduação) | idem | Comprovante | documento | ✅ `comprovante_solicitacao_pos_graduacao`, `baixar_comprovante_solicitacoes` | 4 | Sem dados volta ao portal com `div.alert-warning` "Você ainda não solicitou matrícula no semestre AAAA.P" (com dados: modelado) |
 | Matrícula On-Line (regular, férias, suplementar, extraordinária, flexibilização) | Ensino > Matrícula On-Line > Realizar ... | Matrícula | escrita | ⛔ | — | |
 | Avaliação Institucional: Preencher (+ atalho) | Ensino > Avaliação Institucional > Preencher | Lista → questionário (Salvar/Finalizar) | consulta / escrita | ✅ `formulario_avaliacao_institucional` / ✍️ `preencher_avaliacao_institucional` | 4 | `/sigaa/avaliacao/calendario/lista.jsf` → `/sigaa/avaliacao/discente.jsf`; fora do período o `tbody` vem vazio **sem mensagem** |
@@ -386,6 +386,8 @@ com `docs/features/<nome>.md`):
 - **Últimos itens**: `biblioteca_artigos` (Pesquisar Artigo no Acervo, prioridade 3) e
   `comprovantes_solicitacoes` (comprovantes de turma específica/férias e de matrícula em turma
   de pós-graduação, prioridade 4; só a página de impressão, nunca "Solicitar").
+- **Escritas de Ensino (decisão de 16/12/2026)**: `solicitar_turmas` (turma específica, de
+  férias e de pós-graduação) e `trancamento` (parcial, suplementar e geral, com cancelamento).
 
 ### Pendente
 
