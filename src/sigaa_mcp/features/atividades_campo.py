@@ -27,7 +27,15 @@ import httpx
 from bs4 import BeautifulSoup, Tag
 
 from sigaa_mcp import jsf
-from sigaa_mcp.app import ESCRITA, SOMENTE_LEITURA, acao_escrita, cached, ferramenta, get_client
+from sigaa_mcp.app import (
+    ESCRITA,
+    SOMENTE_LEITURA,
+    acao_escrita,
+    cached,
+    ferramenta,
+    get_client,
+    mensagem_erro,
+)
 from sigaa_mcp.client import Navegador, SigaaError
 from sigaa_mcp.models import to_dict
 from sigaa_mcp.parsers import (
@@ -650,8 +658,8 @@ async def _verificar(nav: Navegador, linha: LinhaAtividade) -> dict[str, Any]:
     a = linha.atividade
     try:
         _, res = await _buscar(nav, titulo=a.titulo)
-    except SigaaError as e:
-        return {"inscrito": None, "detalhe": f"Não foi possível conferir: {e}"}
+    except (SigaaError, httpx.HTTPError) as e:  # a inscrição já foi enviada: só não conferiu
+        return {"inscrito": None, "detalhe": f"Não foi possível conferir: {mensagem_erro(e)}"}
     for li in res["linhas"]:
         b = li.atividade
         if (a.id and b.id == a.id) or _norm(b.titulo) == _norm(a.titulo):
@@ -660,16 +668,20 @@ async def _verificar(nav: Navegador, linha: LinhaAtividade) -> dict[str, Any]:
 
 
 @ferramenta(ESCRITA)
-async def inscrever_atividade_campo(atividade: str, confirmar: bool = False) -> Any:
+async def inscrever_atividade_campo(
+    atividade: str, confirmar: bool = False, token_confirmacao: str | None = None
+) -> Any:
     """Inscreve o estudante numa atividade de campo do SIGAA (Ensino > Atividades de Campo).
     AÇÃO DE ESCRITA.
 
     Sem confirmar=true NADA é feito: devolve uma prévia (atividade, turma, responsável,
     datas, local, vagas, situação, detalhes/requisitos exibidos pelo SIGAA e o aviso de que
     a inscrição é um compromisso que não pode ser desfeito por este servidor) e os
-    problemas encontrados (sem inscrição aberta, já inscrito, sem vagas). Mostre a prévia
-    ao usuário e só chame de novo com confirmar=true após confirmação explícita dele; nunca
-    confirme por conta própria. Com confirmar=true: abre a inscrição; se o SIGAA pedir
+    problemas encontrados (sem inscrição aberta, já inscrito, sem vagas), com um
+    token_confirmacao. Mostre a prévia ao usuário e só chame de novo com confirmar=true e o
+    token_confirmacao da prévia após confirmação explícita dele; nunca confirme por conta
+    própria. Se a resposta trouxer resultado_incerto, NÃO repita: confira com
+    buscar_atividades_campo(atualizar=true). Com confirmar=true: abre a inscrição; se o SIGAA pedir
     algum campo ou termo a aceitar, PARA sem enviar e devolve a lista de campos; senão
     confirma, devolve a mensagem do SIGAA e confere na lista se a inscrição aparece.
 
@@ -677,6 +689,7 @@ async def inscrever_atividade_campo(atividade: str, confirmar: bool = False) -> 
         atividade: id (campo "id" de buscar_atividades_campo), índice (1, 2, ...) na busca
             sem filtros, ou trecho único do título da atividade.
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: o token devolvido pela prévia (obrigatório para confirmar).
     """
     async with get_client().navegar() as nav:
         lista, res = await _buscar(nav)
@@ -713,7 +726,10 @@ async def inscrever_atividade_campo(atividade: str, confirmar: bool = False) -> 
                 previa=previa,
                 problemas=_problemas(linha),
                 confirmar=confirmar,
+                token=token_confirmacao,
+                parametros={"id": linha.atividade.id, "atividade": linha.atividade.titulo},
                 executar=executar,
+                consulta="buscar_atividades_campo(atualizar=true)",
                 aviso=(
                     "NADA foi feito. Mostre esta prévia ao usuário (inclusive o compromisso) e "
                     "peça confirmação explícita; só então chame inscrever_atividade_campo de "

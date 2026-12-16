@@ -9,6 +9,7 @@ from sigaa_mcp import app
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import tarefas as T
 
+from ..escrita import confirmar
 from ..fake_sigaa import FakeSigaa, make_client
 
 # ----------------------------------------------------------------------------- fixtures
@@ -379,8 +380,8 @@ async def test_previa_sem_confirmar_nao_envia(ambiente, arquivo):
 async def test_envio_confirmado_multipart(ambiente, arquivo):
     rotas, _ = ambiente()
     app._cache["tarefas:tst00001"] = (0.0, "velho")
-    res = await T.enviar_tarefa(
-        "TST00001", "lista 2", str(arquivo), comentario="Olá, professor", confirmar=True
+    res = await confirmar(
+        T.enviar_tarefa, "TST00001", "lista 2", str(arquivo), comentario="Olá, professor"
     )
     assert res["enviado"] is True and res["confirmado_pelo_sigaa"] is True
     assert len(rotas.envios) == 1
@@ -398,8 +399,56 @@ async def test_envio_confirmado_multipart(ambiente, arquivo):
 
 async def test_envio_recusado_pelo_sigaa(ambiente, arquivo):
     ambiente(resultado=RECUSADO)
-    res = await T.enviar_tarefa("TST00001", "Lista 2", str(arquivo), confirmar=True)
+    res = await confirmar(T.enviar_tarefa, "TST00001", "Lista 2", str(arquivo))
     assert res["enviado"] is False and "obrigatório" in res["erro"]
+
+
+async def test_confirmar_sem_token_ou_com_outro_arquivo_nao_envia(ambiente, arquivo, tmp_path):
+    rotas, _ = ambiente()
+    res = await T.enviar_tarefa("TST00001", "Lista 2", str(arquivo), confirmar=True)
+    assert res["enviado"] is False and "falta o token_confirmacao" in res["erro"]
+    assert res["token_confirmacao"] and res["previa"]["tarefa"] == "Lista 2 - Exercícios"
+    # token de uma prévia com outro conteúdo de arquivo não vale
+    previa = await T.enviar_tarefa("TST00001", "Lista 2", str(arquivo))
+    arquivo.write_text("outro conteúdo")
+    res = await T.enviar_tarefa(
+        "TST00001",
+        "Lista 2",
+        str(arquivo),
+        confirmar=True,
+        token_confirmacao=previa["token_confirmacao"],
+    )
+    assert res["enviado"] is False and "não corresponde" in res["erro"]
+    assert rotas.envios == []
+
+
+async def test_timeout_no_envio_e_resultado_incerto(ambiente, arquivo):
+    rotas, fake = ambiente()
+
+    def lento(req, dados):
+        if req.url.path == "/sigaa/ava/TarefaTurma/enviarTarefa.jsf":
+            rotas.envios.append(req)
+            raise httpx.ReadTimeout("lento", request=req)
+
+    fake.rotas.insert(0, lento)
+    res = await confirmar(T.enviar_tarefa, "TST00001", "Lista 2", str(arquivo))
+    assert len(rotas.envios) == 1
+    assert res["enviado"] is None and res["resultado_incerto"] is True
+    assert "NÃO repita" in res["erro"] and "listar_tarefas" in res["erro"]
+    assert "tente novamente" not in res["erro"]
+
+
+async def test_upload_de_segredo_recusado_na_previa(ambiente, tmp_path, monkeypatch):
+    rotas, fake = ambiente()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / ".ssh").mkdir()
+    chave = tmp_path / ".ssh" / "id_ed25519"
+    chave.write_text("CHAVE")
+    for caminho in (chave, tmp_path / ".env"):
+        caminho.write_text("SEGREDO=1")
+        res = await T.enviar_tarefa("TST00001", "Lista 2", str(caminho))
+        assert "Por segurança" in res["erro"] and "SEGREDO" not in res["erro"]
+    assert rotas.envios == [] and fake.posts == []  # nem chegou a acessar o SIGAA
 
 
 async def test_tarefa_ambigua_e_inexistente(ambiente, arquivo):
