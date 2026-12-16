@@ -47,6 +47,8 @@ Lista tirada do portal do discente do SIGAA da UNIR (v4.19.16, dez/2026).
 - [ ] Notícias e fóruns completos
 - [ ] Histórico, atestado e declarações (PDF)
 - [ ] Índices acadêmicos (MC, IRA etc.)
+- [ ] ACC: consultar atividades complementares e horas por categoria
+- [ ] ACC: **registrar** nova atividade complementar com comprovante (com confirmação)
 - [ ] Calendário acadêmico
 - [ ] Turmas de semestres anteriores
 - [ ] Biblioteca (empréstimos, renovação)
@@ -94,7 +96,8 @@ oficiais, compras/créditos do RU e assinaturas de documentos.
 | Consultar Turmas do Próx. Semestre | ⬜ | |
 | Consultas Gerais: Curso, Componente Curricular, Estrutura Curricular, Turma, Unidades | ⬜ | |
 | Ver Comprovante de Matrícula / Orientações / Resultado do Processamento | ⬜ | |
-| Registro de Atividades Curriculares Complementares (consulta) | ⬜ | |
+| ACC: consultar atividades complementares registradas e horas por categoria | ⬜ | prioridade 1 |
+| ACC: **registrar** nova atividade complementar com comprovante | ⬜ | prioridade 1, com prévia + confirmação |
 | Acompanhar Procedimentos após Defesa de TCC | ⬜ | |
 | Impressão de Diploma Digital, Alunos Aptos a Colar Grau | ⬜ | |
 | Matrícula On-Line (regular, férias, suplementar, extraordinária, flexibilização) | ⛔ | |

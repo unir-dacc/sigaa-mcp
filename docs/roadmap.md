@@ -12,6 +12,9 @@
 
 ## v0.2
 
+- [ ] `acc`: consultar ACCs (atividades curriculares complementares) e horas por categoria
+- [ ] `acc`: registrar nova ACC com upload do comprovante (escrita: prévia + `confirmar=true`)
+
 - [ ] `listar_tarefas(turma)`: página Tarefas, com prazos e status de envio
 - [ ] `enviar_tarefa(turma, tarefa, arquivo, confirmar)`: escrita com confirmação explícita
 - [ ] `noticias(turma)`: texto completo das notícias

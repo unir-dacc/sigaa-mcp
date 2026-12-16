@@ -14,3 +14,6 @@ build/
 
 # HTML real capturado pelo sigaa-debug: contém dados pessoais, NUNCA versionar
 dumps/
+
+# worktrees/estado local do Claude Code
+.claude/
