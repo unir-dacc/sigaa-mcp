@@ -1,6 +1,6 @@
 # Roadmap
 
-Estado em 16/12/2026: **180 ferramentas** (128 de consulta, 17 de download local e 35 de
+Estado em 16/12/2026: **185 ferramentas** (130 de consulta, 17 de download local e 38 de
 escrita). A lista por área está no [README](../README.md#ferramentas) e o status de cada
 funcionalidade do portal, no [inventário](inventario-sigaa.md).
 
