@@ -86,7 +86,11 @@ _ITEM_ESCRITA_RE = re.compile(
 def _conferir_item_leitura(texto: str) -> None:
     """Defesa extra: este módulo só abre itens de VISUALIZAÇÃO do menu de matrícula."""
     if _ITEM_ESCRITA_RE.match(texto):
-        raise SigaaError(f"'{texto}' altera dados no SIGAA e está fora do escopo.")
+        raise SigaaError(
+            f"'{texto}' altera dados no SIGAA: este módulo só consulta. Para matrícula use "
+            "realizar_matricula; para o plano, adicionar_ao_plano/remover_do_plano; para "
+            "solicitações, solicitar_turma/trancar_turmas."
+        )
 
 
 # --------------------------------------------------------------------------- modelos

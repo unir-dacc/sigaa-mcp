@@ -754,7 +754,7 @@ def test_filtrar_turmas():
 
 def test_itens_de_escrita_sao_recusados():
     for texto in ("Realizar Matrícula", "Confirmar Matrícula", "Solicitar Matrícula"):
-        with pytest.raises(SigaaError, match="fora do escopo"):
+        with pytest.raises(SigaaError, match="este módulo só consulta"):
             mat._conferir_item_leitura(texto)
     for texto in mat.ITENS.values():
         mat._conferir_item_leitura(texto)
