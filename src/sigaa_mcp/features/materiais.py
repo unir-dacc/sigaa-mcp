@@ -12,25 +12,40 @@ Fontes no SIGAA (veja ``docs/features/materiais.md``):
 
 from __future__ import annotations
 
-import mimetypes
-import os
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from email.message import Message
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse
 
-import httpx
 from bs4 import Tag
 
-from sigaa_mcp import app
-from sigaa_mcp.app import DOWNLOAD_LOCAL, SOMENTE_LEITURA, cached, erro, get_client, mcp
+from sigaa_mcp.app import (
+    DOWNLOAD_LOCAL,
+    SOMENTE_LEITURA,
+    cached,
+    chave_turma,
+    ferramenta,
+    get_client,
+)
 from sigaa_mcp.client import SigaaClient, SigaaError
+from sigaa_mcp.downloads import (
+    eh_pagina,
+    mime_de,
+    nome_arquivo,
+    pasta_destino,
+    salvar_sem_sobrescrever,
+)
 from sigaa_mcp.jsf import parse_jsfcljs
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import (
+    cabecalho_turma_virtual,
+    clean,
+    extract_messages,
+    separar_titulo_data,
+    soup_of,
+)
 
 ARQUIVO, LINK, VIDEO = "arquivo", "link", "video"
 
@@ -46,12 +61,6 @@ _HOSTS_VIDEO = (
     "video.rnp.br",
     "dailymotion.com",
 )
-_TITULO_DATA_RE = re.compile(
-    r"^(?P<titulo>.*?)\s*\((?P<ini>\d{2}/\d{2}/\d{4})(?:\s*-\s*(?P<fim>\d{2}/\d{2}/\d{4}))?\)\s*$"
-)
-_CODIGO_RE = re.compile(r"\b([A-Z]{2,6}\d{3,6})\b")
-_EXT_RE = re.compile(r"^\.[A-Za-z0-9]{1,8}$")
-_PROIBIDOS_RE = re.compile(r'[\x00-\x1f\x7f<>:"/\\|?*]')
 
 
 @dataclass
@@ -77,24 +86,9 @@ class Materiais:
 # --------------------------------------------------------------------------- parsers
 
 
-def separar_titulo_data(titulo: str) -> tuple[str, str | None]:
-    """'Assunto (07/08/2026 - 07/08/2026)' -> ('Assunto', '07/08/2026')."""
-    titulo = clean(titulo)
-    m = _TITULO_DATA_RE.match(titulo)
-    if not m:
-        return titulo, None
-    ini, fim = m.group("ini"), m.group("fim")
-    data = ini if not fim or fim == ini else f"{ini} - {fim}"
-    return m.group("titulo").strip(), data
-
-
 def codigo_turma(html: str) -> str | None:
-    """Código da turma no cabeçalho da turma virtual (``#linkCodigoTurma``: 'DIN00059 - ')."""
-    soup = soup_of(html)
-    node = soup.select_one("#linkCodigoTurma")
-    if node and (m := _CODIGO_RE.search(node.get_text(" "))):
-        return m.group(1)
-    return None
+    """Código da turma no cabeçalho da turma virtual (``#linkCodigoTurma``)."""
+    return cabecalho_turma_virtual(html)["codigo"]
 
 
 def _icone(a: Tag) -> str:
@@ -270,72 +264,15 @@ def escolher(
     return parciais[0]
 
 
-def sanitizar_nome(nome: str, padrao: str = "arquivo") -> str:
-    """Nome de arquivo seguro: sem diretórios (``../``), caracteres de controle ou
-    reservados, e sem começar com ponto."""
-    nome = unicodedata.normalize("NFC", nome or "")
-    nome = nome.replace("\\", "/").split("/")[-1]
-    nome = _PROIBIDOS_RE.sub("_", nome)
-    nome = re.sub(r"\s+", " ", nome).strip().lstrip(". ").rstrip(". ")
-    if not nome or set(nome) <= {"_", "."}:
-        nome = padrao
-    if len(nome) > 150:
-        raiz, ext = os.path.splitext(nome)
-        nome = raiz[: 150 - len(ext)] + ext if _EXT_RE.match(ext) else nome[:150]
-    return nome
-
-
-def nome_content_disposition(valor: str | None) -> str | None:
-    """Nome em ``Content-Disposition`` (``filename*=UTF-8''...`` tem preferência)."""
-    if not valor:
-        return None
-    msg = Message()
-    msg["content-disposition"] = valor
-    nome = msg.get_filename()
-    if nome:
-        return unquote(nome) if "%" in nome else nome
-    return None
-
-
-def nome_destino(nome_link: str, resp: httpx.Response) -> str:
-    """Usa o nome mostrado no SIGAA (mantém acentos, que o ``Content-Disposition`` do SIGAA
-    perde); a extensão vem dele, do ``Content-Disposition`` ou do tipo MIME."""
-    nome_cd = nome_content_disposition(resp.headers.get("content-disposition"))
-    nome = sanitizar_nome(nome_link or nome_cd or "")
-    if not _EXT_RE.match(os.path.splitext(nome)[1]):
-        ext = os.path.splitext(nome_cd or "")[1]
-        if not _EXT_RE.match(ext):
-            mime = resp.headers.get("content-type", "").split(";")[0].strip()
-            ext = mimetypes.guess_extension(mime) or ""
-        nome = sanitizar_nome(nome + ext)
-    return nome
-
-
-def gravar_sem_sobrescrever(pasta: Path, nome: str, conteudo: bytes) -> Path:
-    """Grava ``conteudo`` em ``pasta/nome``; se existir, usa 'nome (1).ext', 'nome (2).ext'..."""
-    pasta.mkdir(parents=True, exist_ok=True)
-    pasta_real = pasta.resolve()
-    raiz, ext = os.path.splitext(nome)
-    for n in range(1000):
-        candidato = pasta / (nome if n == 0 else f"{raiz} ({n}){ext}")
-        if candidato.resolve().parent != pasta_real:  # defesa extra contra path traversal
-            raise SigaaError("Nome de arquivo inválido.")
-        try:
-            with open(candidato, "xb") as f:
-                f.write(conteudo)
-            return candidato
-        except FileExistsError:
-            continue
-    raise SigaaError(f"Não foi possível escolher um nome livre para '{nome}' em {pasta}.")
-
-
 # --------------------------------------------------------------------------- navegação
 
 
-async def coletar_materiais(client: SigaaClient, turma: str) -> Materiais:
+async def coletar_materiais(
+    client: SigaaClient, turma: str, periodo: str | None = None
+) -> Materiais:
     """Página principal da turma + menu Materiais > Arquivos."""
     async with client.navegar() as nav:
-        pagina = await nav.abrir_turma(turma)
+        pagina = await nav.abrir_turma(turma, periodo)
         res = Materiais(turma=codigo_turma(pagina.text) or turma)
         mats = [m for m, _ in materiais_topicos(pagina.text)]
         msgs = extract_messages(pagina.text)
@@ -345,24 +282,27 @@ async def coletar_materiais(client: SigaaClient, turma: str) -> Materiais:
             msgs.append(f"Menu 'Arquivos' indisponível: {e}")
         else:
             mats = mesclar(mats, [m for m, _ in arquivos_menu(lista.text)])
-            msgs += [m for m in extract_messages(lista.text) if m not in msgs]
+            vazio = {clean(p.get_text(" ")) for p in soup_of(lista.text).select("p.empty-listing")}
+            msgs += [
+                m
+                for m in extract_messages(lista.text)
+                if m not in msgs and not (mats and m in vazio)  # "Nenhum item" só se vazio
+            ]
     res.materiais = mats
     res.mensagens = msgs
     return res
 
 
-def _eh_pagina_html(resp: httpx.Response) -> bool:
-    tipo = resp.headers.get("content-type", "").casefold()
-    disp = resp.headers.get("content-disposition", "").casefold()
-    return "text/html" in tipo and "attachment" not in disp
-
-
 async def baixar_arquivo(
-    client: SigaaClient, turma: str, arquivo: str, pasta: str | None = None
+    client: SigaaClient,
+    turma: str,
+    arquivo: str,
+    pasta: str | None = None,
+    periodo: str | None = None,
 ) -> dict[str, Any]:
     """Baixa um arquivo da turma (procura nos tópicos e, se preciso, no menu Arquivos)."""
     async with client.navegar() as nav:
-        pagina = await nav.abrir_turma(turma)
+        pagina = await nav.abrir_turma(turma, periodo)
         codigo = codigo_turma(pagina.text) or turma
         escolhido = escolher(materiais_topicos(pagina.text), arquivo)
         if escolhido is None:
@@ -374,20 +314,19 @@ async def baixar_arquivo(
                 raise SigaaError(f"Arquivo '{arquivo}' não encontrado na turma. Arquivos: {nomes}")
         material, link = escolhido
         resp = await nav.clicar_link(pagina, link)
-    if _eh_pagina_html(resp):
+    if eh_pagina(resp):
         msgs = extract_messages(resp.text)
         raise SigaaError(
             "O SIGAA não devolveu o arquivo"
             + (f": {' '.join(msgs)}" if msgs else " (devolveu uma página HTML).")
         )
-    destino = Path(pasta).expanduser() if pasta else Path(app.DOWNLOAD_DIR) / sanitizar_nome(codigo)
-    caminho = gravar_sem_sobrescrever(destino, nome_destino(material.nome, resp), resp.content)
-    mime = resp.headers.get("content-type", "").split(";")[0].strip() or None
+    destino = pasta_destino(pasta, codigo)
+    caminho = salvar_sem_sobrescrever(destino, nome_arquivo(material.nome, resp), resp.content)
     return {
         "arquivo": material.nome,
         "caminho": str(caminho.resolve()),
         "tamanho": len(resp.content),
-        "mime": mime or mimetypes.guess_type(caminho.name)[0],
+        "mime": mime_de(resp),
         "turma": codigo,
         "topico": material.topico,
     }
@@ -396,8 +335,8 @@ async def baixar_arquivo(
 # --------------------------------------------------------------------------- ferramentas
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
-async def listar_materiais(turma: str, atualizar: bool = False) -> Any:
+@ferramenta(SOMENTE_LEITURA)
+async def listar_materiais(turma: str, periodo: str | None = None, atualizar: bool = False) -> Any:
     """Lista os materiais da turma virtual: arquivos anexados aos tópicos de aula, links
     externos e vídeos citados nos tópicos, e os arquivos do menu Materiais > Arquivos.
 
@@ -408,20 +347,21 @@ async def listar_materiais(turma: str, atualizar: bool = False) -> Any:
 
     Args:
         turma: código (ex.: DIN00059) ou nome da disciplina.
+        periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores. Vazio =
+            semestre atual (ou a única turma com esse código em "Ver turmas anteriores").
         atualizar: ignora o cache e busca de novo no SIGAA.
     """
-    try:
 
-        async def f():
-            return to_dict(await coletar_materiais(get_client(), turma))
+    async def f():
+        return to_dict(await coletar_materiais(get_client(), turma, periodo))
 
-        return await cached(f"materiais:{turma.casefold()}", f, atualizar)
-    except SigaaError as e:
-        return erro(e)
+    return await cached(chave_turma("materiais", turma, periodo), f, atualizar)
 
 
-@mcp.tool(annotations=DOWNLOAD_LOCAL)
-async def baixar_material(turma: str, arquivo: str, pasta: str | None = None) -> Any:
+@ferramenta(DOWNLOAD_LOCAL)
+async def baixar_material(
+    turma: str, arquivo: str, pasta: str | None = None, periodo: str | None = None
+) -> Any:
     """Baixa um arquivo da turma virtual para o computador local (não altera o SIGAA).
 
     Devolve o caminho salvo, o tamanho em bytes e o tipo MIME. Nunca sobrescreve: se já
@@ -434,10 +374,6 @@ async def baixar_material(turma: str, arquivo: str, pasta: str | None = None) ->
             e as opções são listadas.
         pasta: pasta de destino. Padrão: SIGAA_DOWNLOAD_DIR/<código da turma>
             (~/Downloads/sigaa/<código>).
+        periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores.
     """
-    try:
-        return await baixar_arquivo(get_client(), turma, arquivo, pasta)
-    except SigaaError as e:
-        return erro(e)
-    except OSError as e:
-        return {"erro": f"Não foi possível salvar o arquivo: {e.strerror or e}"}
+    return await baixar_arquivo(get_client(), turma, arquivo, pasta, periodo)

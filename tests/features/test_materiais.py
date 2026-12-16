@@ -3,6 +3,7 @@
 import httpx
 import pytest
 
+from sigaa_mcp import app, parsers
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import materiais as mt
 
@@ -108,12 +109,12 @@ ARQUIVOS_VAZIO = """
 
 
 def test_separar_titulo_data():
-    assert mt.separar_titulo_data("Aula (07/08/2026 - 07/08/2026)") == ("Aula", "07/08/2026")
-    assert mt.separar_titulo_data("Aula (07/08/2026 - 09/08/2026)") == (
+    assert parsers.separar_titulo_data("Aula (07/08/2026 - 07/08/2026)") == ("Aula", "07/08/2026")
+    assert parsers.separar_titulo_data("Aula (07/08/2026 - 09/08/2026)") == (
         "Aula",
         "07/08/2026 - 09/08/2026",
     )
-    assert mt.separar_titulo_data("Sem data") == ("Sem data", None)
+    assert parsers.separar_titulo_data("Sem data") == ("Sem data", None)
 
 
 def test_materiais_topicos():
@@ -167,54 +168,6 @@ def test_escolher():
         mt.escolher(itens, "Aula 01")
     assert mt.escolher(itens, "não existe") is None
     assert mt.escolher(itens, "Vídeo da aula") is None  # link não é baixável
-
-
-@pytest.mark.parametrize(
-    ("entrada", "saida"),
-    [
-        ("../x", "x"),
-        ("../../etc/passwd", "passwd"),
-        ("..\\..\\win.ini", "win.ini"),
-        ("..", "arquivo"),
-        ("", "arquivo"),
-        (".oculto", "oculto"),
-        ('a<b>:c"d|e?f*.pdf', "a_b__c_d_e_f_.pdf"),
-        ("nome\x00com\nnulo.txt", "nome_com_nulo.txt"),
-    ],
-)
-def test_sanitizar_nome(entrada, saida):
-    assert mt.sanitizar_nome(entrada) == saida
-
-
-def test_nome_content_disposition():
-    assert mt.nome_content_disposition('attachment; filename="Aula.pdf"') == "Aula.pdf"
-    assert (
-        mt.nome_content_disposition("attachment; filename*=UTF-8''Exerc%C3%ADcios.pdf")
-        == "Exercícios.pdf"
-    )
-    assert mt.nome_content_disposition(None) is None
-
-
-def test_nome_destino_extensao():
-    r = httpx.Response(
-        200,
-        headers={
-            "content-type": "application/pdf",
-            "content-disposition": 'attachment; filename="L.pdf"',
-        },
-    )
-    assert mt.nome_destino("Leitura complementar", r) == "Leitura complementar.pdf"
-    r2 = httpx.Response(200, headers={"content-type": "application/pdf"})
-    assert mt.nome_destino("Leitura", r2) == "Leitura.pdf"
-    assert mt.nome_destino("Aula 01.pdf", r2) == "Aula 01.pdf"
-
-
-def test_gravar_sem_sobrescrever(tmp_path):
-    p1 = mt.gravar_sem_sobrescrever(tmp_path, "a.pdf", b"1")
-    p2 = mt.gravar_sem_sobrescrever(tmp_path, "a.pdf", b"2")
-    p3 = mt.gravar_sem_sobrescrever(tmp_path, "a.pdf", b"3")
-    assert [p.name for p in (p1, p2, p3)] == ["a.pdf", "a (1).pdf", "a (2).pdf"]
-    assert p1.read_bytes() == b"1"
 
 
 # --------------------------------------------------------------------------- integração
@@ -271,7 +224,7 @@ async def test_baixar_arquivo_dos_topicos(tmp_path):
 
 
 async def test_baixar_arquivo_so_no_menu_arquivos(tmp_path, monkeypatch):
-    monkeypatch.setattr(mt.app, "DOWNLOAD_DIR", str(tmp_path / "dl"))
+    monkeypatch.setattr(app, "DOWNLOAD_DIR", str(tmp_path / "dl"))
     downloads: list[str] = []
     c = make_client(FakeSigaa(rotas=_rotas(downloads)))
     res = await mt.baixar_arquivo(c, "TST00001", "Plano de ensino")
@@ -336,7 +289,7 @@ async def test_ferramentas_mcp(tmp_path, monkeypatch):
 
 
 async def test_ferramentas_registradas():
-    tools = {t.name: t for t in await mt.mcp.list_tools()}
+    tools = {t.name: t for t in await app.mcp.list_tools()}
     assert tools["listar_materiais"].annotations.read_only_hint is True
     baixar = tools["baixar_material"].annotations
     assert baixar.read_only_hint is False and baixar.idempotent_hint is True

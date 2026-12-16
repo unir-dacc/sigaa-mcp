@@ -14,21 +14,24 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import date
 from typing import Any
 
 from bs4 import Tag
 
-from sigaa_mcp.app import SOMENTE_LEITURA, cached, erro, get_client, mcp
+from sigaa_mcp.app import SOMENTE_LEITURA, cached, erro, ferramenta, get_client
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import (
+    clean,
+    extract_messages,
+    hoje_sigaa,
+    intervalo_iso,
+    normalizar_periodo,
+    semestre_atual,
+    soup_of,
+)
 
-#: Fuso da UNIR (Porto Velho, UTC-4, sem horário de verão). Fixo para não depender de tzdata.
-FUSO_UNIR = timezone(timedelta(hours=-4))
-
-_DATA_RE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")
-_PERIODO_RE = re.compile(r"(\d{4})\s*[./-]\s*(\d)")
 _NAO_DEFINIDO_RE = re.compile(r"^n[ãa]o\s+defin", re.IGNORECASE)
 # Linhas de "dados" do calendário (não são eventos com data).
 _CAMPOS_INFO = {
@@ -77,42 +80,6 @@ class CalendarioAcademico:
 # --------------------------------------------------------------------------- utilitários puros
 
 
-def data_iso(texto: str) -> str | None:
-    """'05/08/2026' → '2026-08-05'. Devolve ``None`` se não houver data válida."""
-    m = _DATA_RE.search(texto or "")
-    if not m:
-        return None
-    dia, mes, ano = (int(g) for g in m.groups())
-    try:
-        return date(ano, mes, dia).isoformat()
-    except ValueError:
-        return None
-
-
-def intervalo_iso(texto: str) -> tuple[str | None, str | None]:
-    """'De 05/08/2026 até 16/12/2026' → ('2026-08-05', '2026-12-16').
-
-    Uma única data vira início = fim (evento de um dia); "a partir de" deixa o fim em aberto.
-    """
-    datas = [d for d in (data_iso(m.group(0)) for m in _DATA_RE.finditer(texto or "")) if d]
-    if not datas:
-        return None, None
-    if len(datas) == 1:
-        aberto = "a partir" in (texto or "").casefold()
-        return datas[0], None if aberto else datas[0]
-    return datas[0], datas[-1]
-
-
-def normalizar_periodo(texto: str) -> str | None:
-    """'2026/2', '2026-2', 'Calendário 2026.2' → '2026.2'."""
-    m = _PERIODO_RE.search(texto or "")
-    return f"{m.group(1)}.{m.group(2)}" if m else None
-
-
-def hoje_unir() -> date:
-    return datetime.now(FUSO_UNIR).date()
-
-
 def filtrar_futuros(eventos: list[EventoCalendario], hoje: date) -> list[EventoCalendario]:
     """Eventos que ainda não terminaram (fim ≥ hoje; sem fim = em aberto, mantido)."""
     ref = hoje.isoformat()
@@ -142,18 +109,6 @@ def parse_lista_calendarios(html: str) -> list[tuple[CalendarioDisponivel, Tag]]
         descricao = clean(primeira.get_text(" ")) if primeira else ""
         itens.append((CalendarioDisponivel(periodo=periodo, descricao=descricao), link))
     return itens
-
-
-def semestre_atual(html: str) -> str | None:
-    """'Semestre atual: 2026.2' do cabeçalho do portal (``.painel-usuario-identificacao``)."""
-    soup = soup_of(html)
-    node = soup.select_one(".painel-usuario-identificacao .matricula") or soup.find(
-        string=re.compile(r"Semestre atual", re.IGNORECASE)
-    )
-    if node is None:
-        return None
-    texto = node.get_text(" ") if isinstance(node, Tag) else str(node.parent.get_text(" "))
-    return normalizar_periodo(texto)
 
 
 def escolher_calendario(
@@ -307,7 +262,7 @@ async def obter_calendario(client, periodo: str | None = None) -> dict[str, Any]
 # --------------------------------------------------------------------------- ferramenta MCP
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def calendario_academico(
     periodo: str | None = None, apenas_futuros: bool = False, atualizar: bool = False
 ):
@@ -325,24 +280,21 @@ async def calendario_academico(
             Porto Velho).
         atualizar: ignora o cache.
     """
-    try:
-        alvo = None
-        if periodo:
-            alvo = normalizar_periodo(periodo)
-            if alvo is None:
-                return {"erro": f"Período inválido: '{periodo}'. Use o formato AAAA.S."}
+    alvo = None
+    if periodo:
+        alvo = normalizar_periodo(periodo)
+        if alvo is None:
+            return erro(f"Período inválido: '{periodo}'. Use o formato AAAA.S.")
 
-        async def f():
-            return await obter_calendario(get_client(), alvo)
+    async def f():
+        return await obter_calendario(get_client(), alvo)
 
-        resultado = await cached(f"calendario:{alvo or 'atual'}", f, atualizar)
-        if apenas_futuros and "eventos" in resultado:
-            eventos = [EventoCalendario(**e) for e in resultado["eventos"]]
-            resultado = {
-                **resultado,
-                "eventos": to_dict(filtrar_futuros(eventos, hoje_unir())),
-                "referencia": hoje_unir().isoformat(),
-            }
-        return resultado
-    except SigaaError as e:
-        return erro(e)
+    resultado = await cached(f"calendario:{alvo or 'atual'}", f, atualizar)
+    if apenas_futuros and "eventos" in resultado:
+        eventos = [EventoCalendario(**e) for e in resultado["eventos"]]
+        resultado = {
+            **resultado,
+            "eventos": to_dict(filtrar_futuros(eventos, hoje_sigaa())),
+            "referencia": hoje_sigaa().isoformat(),
+        }
+    return resultado
