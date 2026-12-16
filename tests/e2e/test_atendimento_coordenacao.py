@@ -43,5 +43,6 @@ async def test_perguntas_e_resposta(client):
         assert p["campos"]
     if not r["perguntas"]:
         return
+    # a resposta vem do GET tela_aluno.jsf?id=N; sem resposta: respondida=False + mensagem
     det = await at.ler(client, "1")
-    assert det["campos"]
+    assert det["campos"] or (det["respondida"] is False and det["mensagens"])
