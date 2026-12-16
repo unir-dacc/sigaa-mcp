@@ -1,6 +1,6 @@
-"""E2E de ACC contra o SIGAA REAL: lista, tipos e PRÉVIA do registro (nunca confirmar=True).
+"""E2E de AACC contra o SIGAA REAL: lista, tipos e PRÉVIA do registro (nunca confirmar=True).
 
-uv run --env-file .env pytest -m e2e tests/e2e/test_acc.py
+uv run --env-file .env pytest -m e2e tests/e2e/test_aacc.py
 """
 
 import os
@@ -11,7 +11,7 @@ import pytest_asyncio
 
 from sigaa_mcp import app
 from sigaa_mcp.client import Navegador, SigaaClient
-from sigaa_mcp.features import acc as A
+from sigaa_mcp.features import aacc as A
 
 pytestmark = [
     pytest.mark.e2e,
@@ -30,7 +30,7 @@ def sem_envio_real(monkeypatch):
     """Garantia extra: qualquer submissão de formulário (ex.: 'Próximo Passo') falha o teste."""
 
     async def proibido(self, sub, files=None):
-        raise AssertionError("e2e de ACC nunca pode submeter formulários")
+        raise AssertionError("e2e de AACC nunca pode submeter formulários")
 
     monkeypatch.setattr(Navegador, "enviar", proibido)
 
@@ -45,15 +45,15 @@ async def client():
     )
     anterior = app._client
     app._client = c
-    app.invalidar_cache("acc:")
+    app.invalidar_cache("aacc:")
     yield c
     app._client = anterior
-    app.invalidar_cache("acc:")
+    app.invalidar_cache("aacc:")
     await c.aclose()
 
 
-async def test_listar_acc(client):
-    res = await A.listar_acc()
+async def test_listar_aacc(client):
+    res = await A.listar_aacc()
     assert "erro" not in res, res.get("erro")
     assert res["total_registros"] == len(res["registros"])
     assert res["carga_horaria_total_aprovada"] is None or res["carga_horaria_total_aprovada"] >= 0
@@ -66,10 +66,10 @@ async def test_listar_acc(client):
     assert total == res["total_registros"]
 
 
-async def test_tipos_acc(client):
-    res = await A.tipos_acc()
+async def test_tipos_aacc(client):
+    res = await A.tipos_aacc()
     assert "erro" not in res, res.get("erro")
-    assert res["tipos"], "nenhum tipo de ACC no formulário"
+    assert res["tipos"], "nenhum tipo de AACC no formulário"
     assert res["max_observacao"] > 0
     assert any(t["carga_horaria"] and t["carga_horaria"] > 0 for t in res["tipos"])
     for t in res["tipos"]:
@@ -78,10 +78,10 @@ async def test_tipos_acc(client):
 
 
 async def test_previa_registro_sem_confirmar(client, tmp_path):
-    tipos = (await A.tipos_acc())["tipos"]
+    tipos = (await A.tipos_aacc())["tipos"]
     arq = tmp_path / "previa_teste.txt"
     arq.write_text("arquivo de teste (não enviado)\n")
-    out = await A.registrar_acc(tipos[0]["id"], str(arq), "Teste de prévia")  # confirmar=False
+    out = await A.registrar_aacc(tipos[0]["id"], str(arq), "Teste de prévia")  # confirmar=False
     assert "erro" not in out, out.get("erro")
     assert out["enviado"] is False
     p = out["previa"]
@@ -91,11 +91,11 @@ async def test_previa_registro_sem_confirmar(client, tmp_path):
     assert "confirmar=true" in out["aviso"]
 
 
-async def test_detalhar_acc(client):
-    lista = await A.listar_acc()
+async def test_detalhar_aacc(client):
+    lista = await A.listar_aacc()
     if not lista["registros"]:
-        pytest.skip("conta sem registros de ACC")
-    d = await A.detalhar_acc("1")
+        pytest.skip("conta sem registros de AACC")
+    d = await A.detalhar_aacc("1")
     assert "erro" not in d, d.get("erro")
     assert d["status"] and d["categoria"]
     assert d["carga_horaria"] is None or d["carga_horaria"] >= 0

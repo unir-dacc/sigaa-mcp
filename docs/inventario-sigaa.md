@@ -110,8 +110,8 @@ HTML, mesmo recolhido). Todas as páginas abaixo são POST JSF no `formMenu`.
 | Calendário Acadêmico | Ensino > Calendário Acadêmico / atalho | "Lista de Calendários": uma linha `tr.secao` por período ("Calendário 2027.1"...) seguida de "CALENDÁRIO GERAL" (link) | consulta | 🔄 `calendario_academico` | 1 | `table.listagem` (~185 linhas); o calendário em si abre em outra página/PDF |
 | Ver turmas anteriores | Portal > Ver turmas anteriores | "Todas as Turmas Virtuais (n)": linha de período seguida de Disciplina (código - nome), Turma, CH Total, Horário + "Acessar Turma Virtual" | consulta | 🔄 `turmas_anteriores` | 1 | GET `/sigaa/portais/discente/turmas.jsf`; `table.listagem` |
 | Resumo de integralização | Cabeçalho do portal beta | CH obrigatória pendente, CH optativa pendente, CH total do currículo, % integralizado, IEPL, IEA | consulta | ⬜ | 1 | Já vem no HTML do portal (zero navegação extra) |
-| **ACC – consultar registros** | Ensino > Registro de Atividades Curriculares Complementares | Lista de registros agrupada por grupo de atividade; Data, Tipo, Observação/Descrição, CH, Status; "Carga Horária Total Aprovada" | consulta | ⬜ | 1 | Ver seção **ACC** abaixo |
-| **ACC – registrar nova** | idem > "Cadastrar Novo Registro" | Upload de comprovante + tipo + observação | escrita | ⬜ (ESCRITA com prévia + `confirmar`) | 1 | Ver seção **ACC** abaixo |
+| **AACC – consultar registros** | Ensino > Registro de Atividades Curriculares Complementares | Lista de registros agrupada por grupo de atividade; Data, Tipo, Observação/Descrição, CH, Status; "Carga Horária Total Aprovada" | consulta | ⬜ | 1 | Ver seção **AACC** abaixo |
+| **AACC – registrar nova** | idem > "Cadastrar Novo Registro" | Upload de comprovante + tipo + observação | escrita | ⬜ (ESCRITA com prévia + `confirmar`) | 1 | Ver seção **AACC** abaixo |
 | Ver Comprovante de Matrícula | Ensino > Matrícula On-Line > Ver Comprovante de Matrícula | Documento: nº do comprovante, período, dados do discente (Matrícula, Discente, Curso, Status, Tipo), "Turmas selecionadas" (Componente, Turma, Local, Situação) + horários | documento | ⬜ | 2 | Página de impressão; `table.visualizacao`, `table.listagem`, `table.formulario` (grade de horários). "Ver Resultado do Processamento" devolve a mesma página |
 | Ver Orientações de Matrícula | Ensino > Matrícula On-Line > Ver Orientações de Matrícula | "Solicitações de matrícula analisadas": Componente, Situação, Submetida em, Analisada em, Analisada por + "Orientação geral de matrícula" | consulta | ⬜ | 2 | `table.listagem` |
 | Meu Plano de Matrículas (ver) | Ensino > Matrícula On-Line > Meu Plano de Matrículas | Dados do discente + Turma, Componente, Cadastrada em, Situação, Analisada em, Analisada por | consulta | ⬜ | 2 | `table.listagem`; editar o plano é ⛔ |
@@ -143,7 +143,7 @@ HTML, mesmo recolhido). Todas as páginas abaixo são POST JSF no `formMenu`.
 | Solicitar Validação de Documentos para Registro de Diploma | Ensino > Solicitar Validação... | Solicitação | escrita | ⛔ | — | |
 | Regulamento da graduação | Atalho do portal | Link externo (PDF genérico em sistemas.ufrn.br) | link externo | ⬜ | 4 | Só devolver a URL |
 
-### ACC (Atividades Curriculares Complementares)
+### AACC (Atividades Curriculares Complementares)
 
 Menu: **Ensino > Registro de Atividades Curriculares Complementares** (`jsfcljs` no portal beta).
 
@@ -356,7 +356,7 @@ alguns itens de Ensino/Turma virtual).
 
 | Prioridade das linhas ⬜ | Linhas |
 |---|---:|
-| 1 | 4 (Plano de Curso, resumo de integralização, ACC consultar, ACC registrar) |
+| 1 | 4 (Plano de Curso, resumo de integralização, AACC consultar, AACC registrar) |
 | 2 | 16 |
 | 3 | 36 |
 | 4 | 44 |
@@ -370,7 +370,7 @@ arquivos), `documentos` (índices, histórico, atestado, declaração de víncul
 
 ### Prioridade 1
 
-1. **`acc`** — (a) consultar ACCs registradas: lista agrupada (data, tipo, categoria,
+1. **`aacc`** — (a) consultar ACCs registradas: lista agrupada (data, tipo, categoria,
    observação, CH, status), detalhe de cada registro e "Carga Horária Total Aprovada"; somar
    horas por grupo/categoria e por status. (b) `registrar_acc(arquivo, tipo, observacao,
    confirmar=False)`: ESCRITA em duas etapas ("Próximo Passo >>" + confirmação), com prévia

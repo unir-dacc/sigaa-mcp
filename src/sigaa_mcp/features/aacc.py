@@ -1,10 +1,10 @@
-"""Atividades Curriculares Complementares (ACC): consultar, baixar comprovante e registrar.
+"""AACC (Atividades Acadêmico-Científico-Culturais): consultar, baixar comprovante e registrar.
 
 Origem: portal do discente, menu *Ensino > Registro de Atividades Curriculares
 Complementares* (``/sigaa/graduacao/registro_atividade_autonoma/lista.jsf``). Mapeamento em
-``docs/features/acc.md``.
+``docs/features/aacc.md``.
 
-Registrar uma ACC é uma ação de **escrita** (a solicitação vai para análise da coordenação):
+Registrar uma AACC é uma ação de **escrita** (a solicitação vai para análise da coordenação):
 sem ``confirmar=True`` a ferramenta só devolve uma prévia.
 """
 
@@ -63,7 +63,7 @@ _EXT_RE = re.compile(r"^\.[A-Za-z0-9]{1,8}$")
 
 @dataclass
 class RegistroAcc:
-    """Linha da lista de registros de ACC."""
+    """Linha da lista de registros de AACC."""
 
     indice: int  # posição na lista (1, 2, ...), usada para detalhar/baixar
     data: str | None  # ISO (aaaa-mm-dd)
@@ -197,7 +197,7 @@ def _colunas(tabela: Tag) -> dict[str, int]:
     return cols
 
 
-def _eh_pagina_acc(soup: BeautifulSoup) -> bool:
+def _eh_pagina_aacc(soup: BeautifulSoup) -> bool:
     texto = soup.get_text(" ")
     return (
         "Atividade Curricular Complementar" in texto
@@ -211,7 +211,7 @@ def _iter_registros(soup: BeautifulSoup) -> list[tuple[RegistroAcc, Tag]]:
         return []
     cols = _colunas(tabela)
     if not {"data", "tipo", "status"} <= set(cols):
-        raise SigaaError("Lista de ACC em formato inesperado (o SIGAA mudou?).")
+        raise SigaaError("Lista de AACC em formato inesperado (o SIGAA mudou?).")
     grupo: str | None = None
     itens: list[tuple[RegistroAcc, Tag]] = []
     for tr in (tabela.find("tbody") or tabela).find_all("tr", recursive=False):
@@ -272,11 +272,11 @@ def _somar(registros: Iterable[RegistroAcc], chave: str) -> dict[str, dict[str, 
 
 
 def parse_lista(html: str) -> ListaAcc:
-    """Lista de registros de ACC, total aprovado e somas por status/categoria."""
+    """Lista de registros de AACC, total aprovado e somas por status/categoria."""
     soup = soup_of(html)
     itens = _iter_registros(soup)
-    if not itens and _tabela_lista(soup) is None and not _eh_pagina_acc(soup):
-        raise SigaaError("Página de ACC não reconhecida (o layout do SIGAA mudou?).")
+    if not itens and _tabela_lista(soup) is None and not _eh_pagina_aacc(soup):
+        raise SigaaError("Página de AACC não reconhecida (o layout do SIGAA mudou?).")
     regs = [r for r, _ in itens]
     return ListaAcc(
         registros=regs,
@@ -295,7 +295,7 @@ def parse_detalhe(html: str) -> DetalheAcc:
     if tabela is None:
         msgs = extract_messages(soup)
         raise SigaaError(
-            "Detalhe da ACC não encontrado"
+            "Detalhe da AACC não encontrado"
             + (f": {' '.join(msgs)}" if msgs else " (o layout do SIGAA mudou?).")
         )
     d = DetalheAcc()
@@ -341,7 +341,7 @@ def link_comprovante(html: str) -> Tag | None:
 
 
 def parse_formulario(html: str) -> FormularioAcc:
-    """Formulário multipart "Cadastrar Novo Registro" e as opções de tipo de ACC."""
+    """Formulário multipart "Cadastrar Novo Registro" e as opções de tipo de AACC."""
     soup = soup_of(html)
     for inp in soup.find_all("input", attrs={"type": "file"}):
         form = inp.find_parent("form")
@@ -382,7 +382,7 @@ def parse_formulario(html: str) -> FormularioAcc:
         )
     msgs = extract_messages(soup)
     raise SigaaError(
-        "Formulário de novo registro de ACC não encontrado"
+        "Formulário de novo registro de AACC não encontrado"
         + (f": {' '.join(msgs)}" if msgs else " (o layout do SIGAA mudou?).")
     )
 
@@ -493,21 +493,21 @@ def _mesmo_tipo(registro: RegistroAcc, tipo: TipoAcc) -> bool:
 def escolher_registro(
     itens: list[tuple[RegistroAcc, Tag]], registro: str | int
 ) -> tuple[RegistroAcc, Tag]:
-    """Registro pelo índice (1, 2, ... de ``listar_acc``) ou por trecho único de
+    """Registro pelo índice (1, 2, ... de ``listar_aacc``) ou por trecho único de
     data/tipo/observação/status."""
     if not itens:
-        raise SigaaError("Não há registros de ACC.")
+        raise SigaaError("Não há registros de AACC.")
     alvo = str(registro).strip()
     if alvo.isdigit():
         n = int(alvo)
         if 1 <= n <= len(itens):
             return itens[n - 1]
         raise SigaaError(
-            f"Índice {n} inválido: há {len(itens)} registro(s) de ACC (1 a {len(itens)})."
+            f"Índice {n} inválido: há {len(itens)} registro(s) de AACC (1 a {len(itens)})."
         )
     a = _norm(alvo)
     if not a:
-        raise SigaaError("Informe o índice ou um trecho do registro de ACC.")
+        raise SigaaError("Informe o índice ou um trecho do registro de AACC.")
 
     def texto(r: RegistroAcc) -> str:
         return _norm(
@@ -536,7 +536,7 @@ def escolher_tipo(tipos: list[TipoAcc], tipo: str) -> TipoAcc:
     """Tipo pelo id interno, pela descrição/rótulo exato ou por trecho único."""
     alvo = (tipo or "").strip()
     if not alvo:
-        raise SigaaError("Informe o tipo da ACC (descrição ou trecho; veja tipos_acc).")
+        raise SigaaError("Informe o tipo da AACC (descrição ou trecho; veja tipos_aacc).")
     if alvo.isdigit():
         for t in tipos:
             if t.id == alvo:
@@ -559,10 +559,10 @@ def escolher_tipo(tipos: list[TipoAcc], tipo: str) -> TipoAcc:
 
     if not candidatos:
         opcoes = "; ".join(resumo(t) for t in tipos) or "(nenhum)"
-        raise SigaaError(f"Tipo de ACC '{tipo}' não encontrado. Tipos disponíveis: {opcoes}")
+        raise SigaaError(f"Tipo de AACC '{tipo}' não encontrado. Tipos disponíveis: {opcoes}")
     opcoes = "; ".join(resumo(t) for t in candidatos)
     raise SigaaError(
-        f"Tipo de ACC '{tipo}' é ambíguo; especifique um trecho maior ou o id. Opções: {opcoes}"
+        f"Tipo de AACC '{tipo}' é ambíguo; especifique um trecho maior ou o id. Opções: {opcoes}"
     )
 
 
@@ -679,8 +679,8 @@ def _submissao_botao(
 
 
 @mcp.tool(annotations=SOMENTE_LEITURA)
-async def listar_acc(atualizar: bool = False) -> Any:
-    """Registros de Atividades Curriculares Complementares (ACC) do estudante.
+async def listar_aacc(atualizar: bool = False) -> Any:
+    """Registros de AACC (Atividades Acadêmico-Científico-Culturais; no SIGAA: "Registro de Atividades Curriculares Complementares") do estudante.
 
     Origem: SIGAA, menu Ensino > Registro de Atividades Curriculares Complementares.
     Devolve cada registro (indice, data ISO e original, grupo, categoria, descrição do
@@ -692,18 +692,18 @@ async def listar_acc(atualizar: bool = False) -> Any:
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
     try:
-        return await cached("acc:lista", lambda: dados_lista(get_client()), atualizar)
+        return await cached("aacc:lista", lambda: dados_lista(get_client()), atualizar)
     except SigaaError as e:
         return erro(e)
 
 
 @mcp.tool(annotations=SOMENTE_LEITURA)
-async def detalhar_acc(registro: str) -> Any:
-    """Detalhe de um registro de ACC: tipo completo (grupo/categoria/descrição e teto de
+async def detalhar_aacc(registro: str) -> Any:
+    """Detalhe de um registro de AACC: tipo completo (grupo/categoria/descrição e teto de
     horas), nome do comprovante enviado, carga horária desenvolvida, observação e status.
 
     Args:
-        registro: índice do registro em listar_acc (1, 2, ...) ou trecho único da
+        registro: índice do registro em listar_aacc (1, 2, ...) ou trecho único da
             data, tipo, observação ou status.
     """
     try:
@@ -713,21 +713,21 @@ async def detalhar_acc(registro: str) -> Any:
                 reg, det = await _abrir_detalhe(nav, registro)
             return {"indice": reg.indice, "data": reg.data, **to_dict(parse_detalhe(det.text))}
 
-        return await cached(f"acc:detalhe:{_norm(str(registro))}", f)
+        return await cached(f"aacc:detalhe:{_norm(str(registro))}", f)
     except SigaaError as e:
         return erro(e)
 
 
 @mcp.tool(annotations=DOWNLOAD_LOCAL)
-async def baixar_comprovante_acc(registro: str, pasta: str | None = None) -> Any:
-    """Baixa o comprovante (arquivo) enviado num registro de ACC e salva no disco local.
+async def baixar_comprovante_aacc(registro: str, pasta: str | None = None) -> Any:
+    """Baixa o comprovante (arquivo) enviado num registro de AACC e salva no disco local.
 
-    Salva em ``pasta`` ou, se omitida, em SIGAA_DOWNLOAD_DIR/acc (padrão
-    ~/Downloads/sigaa/acc); nunca sobrescreve: acrescenta " (1)", " (2)"... ao nome.
+    Salva em ``pasta`` ou, se omitida, em SIGAA_DOWNLOAD_DIR/aacc (padrão
+    ~/Downloads/sigaa/aacc); nunca sobrescreve: acrescenta " (1)", " (2)"... ao nome.
     Devolve caminho, tamanho em bytes e tipo MIME.
 
     Args:
-        registro: índice do registro em listar_acc (1, 2, ...) ou trecho único.
+        registro: índice do registro em listar_aacc (1, 2, ...) ou trecho único.
         pasta: pasta de destino (opcional).
     """
     try:
@@ -752,7 +752,7 @@ async def baixar_comprovante_acc(registro: str, pasta: str | None = None) -> Any
                 mime = resp.headers.get("content-type", "").split(";")[0].strip()
                 ext = mimetypes.guess_extension(mime) or ""
             nome = _sanitizar_nome(nome + ext)
-        destino = Path(pasta).expanduser() if pasta else Path(app.DOWNLOAD_DIR) / "acc"
+        destino = Path(pasta).expanduser() if pasta else Path(app.DOWNLOAD_DIR) / "aacc"
         caminho = _gravar_sem_sobrescrever(destino, nome, resp.content)
         mime = resp.headers.get("content-type", "").split(";")[0].strip() or None
         return {
@@ -769,8 +769,8 @@ async def baixar_comprovante_acc(registro: str, pasta: str | None = None) -> Any
 
 
 @mcp.tool(annotations=SOMENTE_LEITURA)
-async def tipos_acc(atualizar: bool = False) -> Any:
-    """Tipos de ACC aceitos pelo currículo do estudante (para registrar_acc).
+async def tipos_aacc(atualizar: bool = False) -> Any:
+    """Tipos de AACC aceitos pelo currículo do estudante (para registrar_aacc).
 
     Abre o formulário "Cadastrar Novo Registro" do SIGAA SEM enviar nada e devolve cada
     opção: id interno (varia por currículo), grupo, categoria (ex.: ACADÊMICA, CIENTÍFICA,
@@ -780,7 +780,7 @@ async def tipos_acc(atualizar: bool = False) -> Any:
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
     try:
-        return await cached("acc:tipos", lambda: dados_tipos(get_client()), atualizar)
+        return await cached("aacc:tipos", lambda: dados_tipos(get_client()), atualizar)
     except SigaaError as e:
         return erro(e)
 
@@ -812,8 +812,8 @@ def _problemas(
 
 
 @mcp.tool(annotations=ESCRITA)
-async def registrar_acc(tipo: str, arquivo: str, observacao: str, confirmar: bool = False) -> Any:
-    """Registra uma nova ACC com comprovante (AÇÃO DE ESCRITA: solicita validação à
+async def registrar_aacc(tipo: str, arquivo: str, observacao: str, confirmar: bool = False) -> Any:
+    """Registra uma nova AACC com comprovante (AÇÃO DE ESCRITA: solicita validação à
     coordenação do curso).
 
     Sem confirmar=true NADA é enviado: devolve uma prévia (tipo escolhido com teto de horas,
@@ -825,7 +825,7 @@ async def registrar_acc(tipo: str, arquivo: str, observacao: str, confirmar: boo
     registro novo aparece na lista.
 
     Args:
-        tipo: tipo da ACC: id, descrição ou trecho único dela (veja tipos_acc).
+        tipo: tipo da AACC: id, descrição ou trecho único dela (veja tipos_aacc).
         arquivo: caminho do arquivo local do comprovante (certificado, declaração...).
         observacao: observação/descrição da atividade (obrigatória, até 80 caracteres).
         confirmar: true somente após confirmação explícita do usuário.
@@ -863,7 +863,7 @@ async def registrar_acc(tipo: str, arquivo: str, observacao: str, confirmar: boo
                     "avisos": avisos,
                     "aviso": (
                         "NADA foi enviado. Mostre esta prévia ao usuário e peça confirmação "
-                        "explícita; só então chame registrar_acc de novo com confirmar=true. "
+                        "explícita; só então chame registrar_aacc de novo com confirmar=true. "
                         "Depois de enviada, a solicitação vai para análise da coordenação do "
                         "curso e não pode ser desfeita por esta ferramenta."
                     ),
@@ -879,7 +879,7 @@ async def registrar_acc(tipo: str, arquivo: str, observacao: str, confirmar: boo
             mime = mimetypes.guess_type(caminho.name)[0] or "application/octet-stream"
             files = {form.campo_arquivo: (caminho.name, caminho.read_bytes(), mime)}
             etapa2 = await nav.enviar(sub, files=files)
-            invalidar_cache("acc:")
+            invalidar_cache("aacc:")
             res = interpretar_etapa2(etapa2.text)
             if res["situacao"] == "erro":
                 return {
@@ -938,7 +938,7 @@ async def registrar_acc(tipo: str, arquivo: str, observacao: str, confirmar: boo
         if not verificado:
             out["aviso"] = (
                 "O registro novo não foi identificado na lista; confira com "
-                "listar_acc(atualizar=true)."
+                "listar_aacc(atualizar=true)."
             )
         return out
     except SigaaError as e:

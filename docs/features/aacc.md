@@ -1,16 +1,16 @@
-# ACC: Atividades Curriculares Complementares
+# AACC: Atividades Curriculares Complementares
 
-Módulo: `src/sigaa_mcp/features/acc.py`. Ferramentas:
+Módulo: `src/sigaa_mcp/features/aacc.py`. Ferramentas:
 
 | Ferramenta | Anotação | O que faz |
 |---|---|---|
-| `listar_acc(atualizar=False)` | somente leitura | registros (data ISO + original, grupo, categoria, descrição, observação, CH, status, `pode_alterar`), total aprovado, somas por status e por categoria |
-| `detalhar_acc(registro)` | somente leitura | tipo completo (grupo/categoria/descrição/teto de horas), nome do comprovante, CH desenvolvida, observação, status. **Não** devolve Matrícula/Nome |
-| `baixar_comprovante_acc(registro, pasta=None)` | download local | salva o comprovante em `pasta` ou `SIGAA_DOWNLOAD_DIR/acc`, sem sobrescrever |
-| `tipos_acc(atualizar=False)` | somente leitura | opções do formulário (id interno, grupo, categoria, descrição, CH teto), abrindo o formulário **sem enviar nada** |
-| `registrar_acc(tipo, arquivo, observacao, confirmar=False)` | **escrita** | sem `confirmar=True`: prévia; com: envia as duas etapas e verifica na lista |
+| `listar_aacc(atualizar=False)` | somente leitura | registros (data ISO + original, grupo, categoria, descrição, observação, CH, status, `pode_alterar`), total aprovado, somas por status e por categoria |
+| `detalhar_aacc(registro)` | somente leitura | tipo completo (grupo/categoria/descrição/teto de horas), nome do comprovante, CH desenvolvida, observação, status. **Não** devolve Matrícula/Nome |
+| `baixar_comprovante_aacc(registro, pasta=None)` | download local | salva o comprovante em `pasta` ou `SIGAA_DOWNLOAD_DIR/aacc`, sem sobrescrever |
+| `tipos_aacc(atualizar=False)` | somente leitura | opções do formulário (id interno, grupo, categoria, descrição, CH teto), abrindo o formulário **sem enviar nada** |
+| `registrar_aacc(tipo, arquivo, observacao, confirmar=False)` | **escrita** | sem `confirmar=True`: prévia; com: envia as duas etapas e verifica na lista |
 
-`registro` = índice de `listar_acc` (1, 2, ...) ou trecho único de data/tipo/observação/status.
+`registro` = índice de `listar_aacc` (1, 2, ...) ou trecho único de data/tipo/observação/status.
 `tipo` = id interno, descrição exata ou trecho único (sem diferenciar acentos/caixa); se
 ambíguo ou inexistente, o erro lista as opções.
 
@@ -95,7 +95,7 @@ um registro oficial à coordenação). A resposta é interpretada de forma toler
 | `confirmacao` | **exatamente um** botão/link cujo texto contém Confirmar/Cadastrar/Submeter/Enviar (excluindo Cancelar/Voltar/`<<`/Alterar/Excluir) e nenhum campo a preencher além de ocultos/botões | envia só esse botão (+ campos ocultos e ViewState; multipart se o form for multipart); re-lista e verifica |
 | `inesperada` | qualquer outra coisa (nenhum ou vários botões finais, campos extras como senha/declaração, outro "Próximo Passo") | **não prossegue**; devolve `erro` com mensagens, rótulos (sem Matrícula/Nome), botões e campos extras |
 
-Após o envio: `invalidar_cache("acc:")`, nova abertura da lista e
+Após o envio: `invalidar_cache("aacc:")`, nova abertura da lista e
 `verificado_na_lista=true` se o total aumentou e há mais registros com o mesmo tipo
 (comparação por prefixo da descrição) e a mesma observação do que antes.
 
@@ -116,12 +116,12 @@ solicitação vai para análise da coordenação sem poder ser desfeita pelo MCP
 
 ## Testes
 
-- `tests/features/test_acc.py`: parsers com HTML sintético (`th` em `tr.linhaPar/Impar`,
+- `tests/features/test_aacc.py`: parsers com HTML sintético (`th` em `tr.linhaPar/Impar`,
   `td.subFormulario`, `tr.caixaCinza`, select no formato real) e fluxos no `FakeSigaa`:
   listar, detalhar, baixar (sem sobrescrever), tipos e prévia sem POST para `form.jsf`,
   envio confirmado (multipart com arquivo/tipo/observação/ViewState, etapa 2 só com
   "Confirmar", re-lista), confirmação multipart, cadastro sem etapa 2, erro de validação,
   etapa 2 inesperada (senha, outro passo, só Voltar/Cancelar), observação > 80 e vazia,
   arquivo inexistente, tipo ambíguo.
-- `tests/e2e/test_acc.py`: lista, tipos (≥ 1 com CH > 0), detalhe e prévia com arquivo
+- `tests/e2e/test_aacc.py`: lista, tipos (≥ 1 com CH > 0), detalhe e prévia com arquivo
   temporário; `Navegador.enviar` falha o teste se chamado.

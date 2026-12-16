@@ -33,6 +33,12 @@ prévia e da confirmação explícita (`confirmar=true`).
 | `baixar_historico` | Histórico escolar (PDF) |
 | `baixar_declaracao_vinculo` | Declaração de vínculo (PDF) |
 | `baixar_atestado_matricula` | Atestado de matrícula (HTML imprimível, com código de verificação) |
+| `listar_aacc`, `detalhar_aacc`, `baixar_comprovante_aacc` | AACC registradas, horas por categoria/status e comprovantes |
+| `tipos_aacc`, `registrar_aacc` | Tipos de AACC do currículo e registro de nova AACC (**escrita**: prévia + `confirmar=true`) |
+| `plano_de_curso`, `programa_componente`, `avaliacoes_turma` | Plano de curso (cronograma, avaliação, atendimento), ementa/programa e datas de avaliações |
+| `integralizacao`, `componentes_pendentes` | Progresso no curso e disciplinas obrigatórias que faltam |
+| `emprestimos_ativos`, `historico_emprestimos`, `pesquisar_acervo` | Biblioteca: empréstimos, histórico e busca no acervo com disponibilidade |
+| `renovar_emprestimos` | Renova empréstimos (**escrita**: prévia + `confirmar=true`) |
 | `listar_noticias` | Notícias de uma turma, com texto completo |
 | `noticias_recentes` | Notícias mais recentes de todas as turmas do semestre |
 
@@ -60,12 +66,14 @@ Lista tirada do portal do discente do SIGAA da UNIR (v4.19.16, dez/2026).
 - [x] Materiais da turma: listar e baixar arquivos
 - [x] Índices acadêmicos (MC, IRA, IECH, IEPL...)
 - [x] Baixar histórico (PDF), declaração de vínculo (PDF) e atestado de matrícula
+- [x] AACC (atividades complementares): consultar, detalhar, baixar comprovante, tipos e **registrar** com confirmação
+- [x] Plano de curso, programa do componente e datas de avaliações
+- [x] Integralização (CH pendente, % integralizado) e componentes obrigatórios pendentes
+- [x] Biblioteca: empréstimos ativos, histórico, pesquisa no acervo e **renovação** com confirmação
 - [x] Notícias da turma e notícias recentes de todas as turmas (texto completo ainda não validado no real: a conta de teste não tem notícias)
 
 **O que o MCP ainda não faz**
 - [ ] Fóruns
-- [ ] ACC: consultar atividades complementares e horas por categoria
-- [ ] ACC: **registrar** nova atividade complementar com comprovante (com confirmação)
 - [ ] Biblioteca (empréstimos, renovação)
 - [ ] Pesquisa, extensão, monitoria, bolsas, estágio
 
@@ -96,11 +104,11 @@ dados pessoais e senha, ouvidoria, compra de créditos e assinaturas de document
 | Questionários: ver | ⬜ | |
 | Questionários: responder | ⬜ ✍️ | planejado |
 | Enquetes: votar | ⬜ ✍️ | planejado |
-| Plano de Curso, Visualizar Programa, Referências | ⬜ | |
+| Plano de Curso, Visualizar Programa, Referências | ✅ | `plano_de_curso`, `programa_componente` |
 | Participantes, Ver Grupo | ⬜ | |
 | Alterar nome do grupo | ⬜ ✍️ | planejado |
 | Conteúdo/Página web, Vídeos | ⬜ | |
-| Avaliações (lista completa) | ⬜ | |
+| Avaliações (lista completa) | ✅ | `avaliacoes_turma` |
 | Situação dos Discentes, Linha do Tempo | ⬜ | |
 | Gerenciar Perfil (perfil na turma) | ⬜ ✍️ | planejado |
 
@@ -119,8 +127,8 @@ dados pessoais e senha, ouvidoria, compra de créditos e assinaturas de document
 | Consultar Turmas do Próx. Semestre | ⬜ | |
 | Consultas Gerais: Curso, Componente Curricular, Estrutura Curricular, Turma, Unidades | ⬜ | |
 | Ver Comprovante de Matrícula / Orientações / Resultado do Processamento | ⬜ | |
-| ACC: consultar atividades complementares registradas e horas por categoria | ⬜ | prioridade 1 |
-| ACC: **registrar** nova atividade complementar com comprovante | ⬜ | prioridade 1, com prévia + confirmação |
+| AACC: consultar registros, detalhar e baixar comprovante | ✅ | `listar_aacc`, `detalhar_aacc`, `baixar_comprovante_aacc` |
+| AACC: **registrar** nova atividade com comprovante | ✅ ✍️ | `tipos_aacc`, `registrar_aacc` (etapa final ainda não validada no real) |
 | Acompanhar Procedimentos após Defesa de TCC | ⬜ | |
 | Impressão de Diploma Digital, Alunos Aptos a Colar Grau | ⬜ | |
 | Matrícula On-Line (regular, férias, suplementar, extraordinária, flexibilização) | ⛔ | |
@@ -138,9 +146,9 @@ dados pessoais e senha, ouvidoria, compra de créditos e assinaturas de document
 
 | Funcionalidade | Status |
 |---|:---:|
-| Visualizar Empréstimos Ativos / Histórico | ⬜ |
-| Renovar Meus Empréstimos | ⬜ (escrita leve, com confirmação) |
-| Pesquisar Material / Artigo no Acervo | ⬜ |
+| Visualizar Empréstimos Ativos / Histórico | ✅ `emprestimos_ativos`, `historico_emprestimos` |
+| Renovar Meus Empréstimos | ✅ ✍️ `renovar_emprestimos` |
+| Pesquisar Material no Acervo | ✅ `pesquisar_acervo` |
 | Reservas: visualizar | ⬜ |
 | Reservas: solicitar, Agendamento de Empréstimo | ⬜ ✍️ |
 | Situação na biblioteca | ⬜ |

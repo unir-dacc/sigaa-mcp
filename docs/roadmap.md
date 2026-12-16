@@ -12,8 +12,8 @@
 
 ## v0.2
 
-- [ ] `acc`: consultar ACCs (atividades curriculares complementares) e horas por categoria
-- [ ] `acc`: registrar nova ACC com upload do comprovante (escrita: prévia + `confirmar=true`)
+- [x] `aacc`: consultar AACC e horas por categoria
+- [x] `aacc`: registrar nova AACC com upload do comprovante (escrita: prévia + `confirmar=true`; etapa final pendente de validação real)
 
 - [ ] `listar_tarefas(turma)`: página Tarefas, com prazos e status de envio
 - [ ] `enviar_tarefa(turma, tarefa, arquivo, confirmar)`: escrita com confirmação explícita
