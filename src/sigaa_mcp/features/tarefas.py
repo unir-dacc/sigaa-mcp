@@ -378,6 +378,75 @@ async def baixar_arquivo_enviado(
     }
 
 
+async def baixar_anexos_tarefa(
+    client: Any,
+    turma: str,
+    tarefa: str,
+    indice_anexo: int | None = 0,
+    pasta: str | None = None,
+    periodo: str | None = None,
+) -> dict[str, Any]:
+    """Lista de Tarefas -> anexo(s) do professor na descrição da tarefa (GET
+    ``/sigaa/verProducao?idArquivo=...&key=...``, que só funciona na sessão autenticada).
+    ``indice_anexo=None`` baixa todos. Salva sem sobrescrever."""
+    async with client.navegar() as nav:
+        pagina = await nav.abrir_turma(turma, periodo)
+        codigo = cabecalho_turma_virtual(pagina.text)["codigo"] or turma
+        lista = await nav.clicar(pagina, "Tarefas")
+        itens = _iter_tarefas(soup_of(lista.text))
+        if not itens:
+            parse_tarefas(lista.text)  # layout desconhecido => SigaaError
+            raise SigaaError(f"A turma {codigo} não tem tarefas.")
+        t, _ = escolher_tarefa(itens, tarefa)
+        if not t.anexos:
+            com = "; ".join(f"'{x.titulo}'" for x, _ in itens if x.anexos) or "nenhuma"
+            raise SigaaError(
+                f"A tarefa '{t.titulo}' não tem anexo do professor. Tarefas com anexo: {com}."
+            )
+        if indice_anexo is None:
+            escolhidos = list(enumerate(t.anexos))
+        else:
+            if not 0 <= indice_anexo < len(t.anexos):
+                raise SigaaError(
+                    f"A tarefa '{t.titulo}' tem {len(t.anexos)} anexo(s); use indice_anexo "
+                    f"de 0 a {len(t.anexos) - 1} (ou vazio para baixar todos)."
+                )
+            escolhidos = [(indice_anexo, t.anexos[indice_anexo])]
+        baixados = []
+        for i, anexo in escolhidos:
+            if not anexo.url:
+                raise SigaaError(f"O anexo {i} da tarefa '{t.titulo}' não tem link.")
+            baixados.append((i, anexo, await nav.get(anexo.url, timeout=120)))
+    destino = pasta_destino(pasta, codigo, "tarefas")
+    arquivos = []
+    for i, anexo, arq in baixados:
+        if eh_pagina(arq):
+            msgs = extract_messages(arq.text)
+            raise SigaaError(
+                f"O SIGAA não devolveu o anexo {i} da tarefa '{t.titulo}'"
+                + (f": {' '.join(msgs)}" if msgs else " (devolveu uma página HTML).")
+            )
+        # o texto do link costuma ser genérico ("Baixar arquivo"): o nome vem do
+        # Content-Disposition quando houver
+        texto = anexo.texto if anexo.texto and "baixar" not in anexo.texto.casefold() else None
+        caminho = salvar_sem_sobrescrever(destino, nome_arquivo(texto, arq), arq.content)
+        arquivos.append(
+            {
+                "indice": i,
+                "arquivo": caminho.name,
+                "caminho": str(caminho.resolve()),
+                "tamanho": len(arq.content),
+                "mime": mime_de(arq),
+            }
+        )
+    return {
+        "turma": codigo,
+        "tarefa": t.titulo,
+        "total_anexos": len(t.anexos),
+        "arquivos": arquivos,
+    }
+
+
 def _montar_envio(
     pagina: httpx.Response, form: FormularioEnvio, comentario: str | None
 ) -> jsf.FormSubmission:
@@ -432,7 +501,8 @@ async def listar_tarefas(
     Para cada tarefa: título, tipo (individual/grupo), descrição/enunciado, anexos do
     professor, período de entrega (inicio/fim, horário de Rondônia), se está aberta agora,
     se o estudante já enviou resposta, se foi corrigida e, quando corrigida, nota e
-    comentário do professor. Para baixar o arquivo enviado, use baixar_envio.
+    comentário do professor. Para baixar os anexos do professor (enunciado), use
+    baixar_anexo_tarefa; para baixar o arquivo enviado, use baixar_envio.
 
     Args:
         turma: código (ex.: DIN00059) ou nome da turma.
@@ -472,6 +542,33 @@ async def baixar_envio(
         periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores.
     """
     return await baixar_arquivo_enviado(get_client(), turma, tarefa, pasta, periodo)
+
+
+@ferramenta(DOWNLOAD_LOCAL)
+async def baixar_anexo_tarefa(
+    turma: str,
+    tarefa: str,
+    indice_anexo: int | None = 0,
+    pasta: str | None = None,
+    periodo: str | None = None,
+) -> Any:
+    """Baixa para o computador local o(s) arquivo(s) que o PROFESSOR anexou a uma tarefa
+    (enunciado, lista de exercícios, modelo), os mesmos que listar_tarefas mostra em
+    anexos. O link do SIGAA só funciona na sessão autenticada; esta ferramenta usa a sessão
+    do servidor. Não altera o SIGAA.
+
+    Devolve turma, tarefa, total_anexos e arquivos (indice, arquivo, caminho, tamanho em
+    bytes, mime). Nunca sobrescreve: se já existir, salva como 'nome (1).ext'.
+
+    Args:
+        turma: código (ex.: DIN00059) ou nome da turma.
+        tarefa: título da tarefa (exato ou trecho único; veja listar_tarefas).
+        indice_anexo: posição do anexo em anexos (0 = primeiro). Vazio (null) baixa todos.
+        pasta: pasta de destino. Padrão: SIGAA_DOWNLOAD_DIR/<código da turma>/tarefas
+            (~/Downloads/sigaa/<código>/tarefas).
+        periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores.
+    """
+    return await baixar_anexos_tarefa(get_client(), turma, tarefa, indice_anexo, pasta, periodo)
 
 
 @ferramenta(ESCRITA)

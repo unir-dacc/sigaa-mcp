@@ -345,6 +345,16 @@ class Rotas:
         }
 
     def _arquivo(self, req: httpx.Request) -> httpx.Response:
+        if (anexo := req.url.params.get("idArquivo")) is not None:  # anexo do professor
+            self.baixados.append(f"anexo:{anexo}")
+            return httpx.Response(
+                200,
+                content=PDF,
+                headers={
+                    "content-type": "application/pdf",
+                    "content-disposition": 'attachment; filename="enunciado.pdf"',
+                },
+            )
         id_ = req.url.params.get("idProducao")
         self.baixados.append(id_)
         if id_ == "1003":
@@ -646,3 +656,33 @@ async def test_ferramentas_registradas():
     assert env.annotations.read_only_hint is False
     assert "confirmar" in env.input_schema["properties"]
     assert "confirmar=true" in env.description
+
+
+async def test_baixar_anexo_tarefa(ambiente, tmp_path, monkeypatch):
+    """Regressão (relato de uso real): anexos do professor só baixam na sessão autenticada."""
+    rotas, _ = ambiente()
+    monkeypatch.setattr(app, "DOWNLOAD_DIR", str(tmp_path))
+    res = await T.baixar_anexo_tarefa("TST00001", "Relatório Parcial")
+    destino = tmp_path / "TST00001" / "tarefas" / "enunciado.pdf"
+    assert res["tarefa"] == "Relatório Parcial" and res["total_anexos"] == 1
+    assert res["arquivos"] == [
+        {
+            "indice": 0,
+            "arquivo": "enunciado.pdf",
+            "caminho": str(destino.resolve()),
+            "tamanho": len(PDF),
+            "mime": "application/pdf",
+        }
+    ]
+    assert destino.read_bytes() == PDF and rotas.baixados == ["anexo:1"]
+    # todos (indice_anexo=None) e sem sobrescrever
+    res = await T.baixar_anexo_tarefa("TST00001", "Relatório Parcial", indice_anexo=None)
+    assert res["arquivos"][0]["arquivo"] == "enunciado (1).pdf"
+
+
+async def test_baixar_anexo_tarefa_erros(ambiente, tmp_path):
+    ambiente()
+    res = await T.baixar_anexo_tarefa("TST00001", "Relatório Parcial", 5, pasta=str(tmp_path))
+    assert "use indice_anexo de 0 a 0" in res["erro"]
+    res = await T.baixar_anexo_tarefa("TST00001", "Lista", pasta=str(tmp_path))
+    assert "ambígua" in res["erro"]

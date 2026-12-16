@@ -55,6 +55,18 @@ visualizados nesta tela". Não havia tarefa corrigida na conta usada; o parser l
 rótulo/valor e procura rótulos com "Nota" e "Professor/Correção/Parecer". `listar_tarefas` só
 abre essa tela para tarefas corrigidas (poucas requisições).
 
+### Baixar os anexos do professor (`baixar_anexo_tarefa`)
+
+`baixar_anexo_tarefa(turma, tarefa, indice_anexo=0, pasta=None, periodo=None)` (`DOWNLOAD_LOCAL`).
+Os anexos da descrição da tarefa (os mesmos de `listar_tarefas` → `anexos`) são links GET
+`/sigaa/verProducao?idArquivo=...&key=...` que **só funcionam na sessão autenticada** (fora
+dela o SIGAA responde 302 para a tela de login, mesmo com `key`). A ferramenta reabre a
+lista de Tarefas na sessão do servidor e baixa o anexo pedido (`indice_anexo=null` baixa
+todos) para `SIGAA_DOWNLOAD_DIR/<código>/tarefas/`, sem sobrescrever; o nome vem do
+`Content-Disposition` (o texto do link costuma ser só "Baixar arquivo"). Validado no SIGAA real
+em 16/12/2026 (enunciados em PDF das atividades de uma turma). Origem: relato de uso real em
+que o enunciado ("As questões estão descritas no arquivo em anexo") não podia ser lido.
+
 ### Baixar o arquivo enviado (`baixar_envio`)
 
 Mapeado em 15/12/2026 (tarefa individual enviada). O campo `Arquivo` tem um link GET (não

@@ -51,6 +51,7 @@ Convenções:
 | `notas_da_turma` | Notas detalhadas da turma (avaliações, pesos, média) |
 | `listar_turmas_anteriores`, `turma_virtual_anterior` | Turmas já cursadas, por período, e a turma virtual de cada uma |
 | `listar_tarefas` | Tarefas: prazos, se está aberta, se foi enviada, nota e comentário |
+| `baixar_anexo_tarefa` ⬇️ | Baixa o(s) anexo(s) do professor de uma tarefa (enunciado, lista, modelo) |
 | `baixar_envio` ⬇️ | Baixa o arquivo que você enviou numa tarefa |
 | `enviar_tarefa` ✍️ | Envia um arquivo como resposta de tarefa (reenvio no prazo substitui o anterior) |
 | `listar_materiais`, `baixar_material` ⬇️ | Arquivos, links e vídeos da turma; baixa um arquivo |

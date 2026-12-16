@@ -135,3 +135,22 @@ async def test_baixar_envio(tarefa_enviada, tmp_path):
         assert nomes[titulo] == res["arquivo"]
     finally:
         caminho.unlink(missing_ok=True)
+
+
+async def test_baixar_anexo_tarefa(client, tmp_path):
+    """Baixa o anexo do professor da primeira tarefa que tiver anexo (turmas atuais)."""
+    for t in parsers.parse_turmas_portal(await client.html_portal()):
+        res = await T.listar_tarefas(t.codigo)
+        alvo = next((x for x in res.get("tarefas", []) if x["anexos"]), None)
+        if alvo is None:
+            continue
+        out = await T.baixar_anexo_tarefa(t.codigo, alvo["titulo"], pasta=str(tmp_path))
+        assert "erro" not in out, out.get("erro")
+        arq = out["arquivos"][0]
+        caminho = Path(arq["caminho"])
+        assert caminho.parent == tmp_path.resolve() and caminho.stat().st_size == arq["tamanho"]
+        assert arq["tamanho"] > 0 and "html" not in (arq["mime"] or "")
+        if arq["mime"] == "application/pdf":
+            assert caminho.read_bytes()[:4] == b"%PDF"
+        return
+    pytest.skip("nenhuma tarefa com anexo nas turmas atuais")
