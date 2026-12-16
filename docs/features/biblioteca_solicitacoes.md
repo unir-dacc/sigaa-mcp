@@ -9,23 +9,35 @@ registrado aqui. Reaproveita de `features/biblioteca.py` a busca no acervo
 | Ferramenta | Anotação | Origem |
 |---|---|---|
 | `interesses_dsi(atualizar=False)` | `SOMENTE_LEITURA` | Biblioteca > Disseminação Seletiva da Informação > Cadastrar Interesse |
-| `cadastrar_interesse_dsi(assuntos=None, autores=None, bibliotecas=None, informativo_novas_aquisicoes=None, area_conhecimento=None, confirmar=False)` | `ESCRITA` | idem, botão "Atualizar Perfil de Interesse" |
+| `cadastrar_interesse_dsi(assuntos=None, autores=None, bibliotecas=None, informativo_novas_aquisicoes=None, area_conhecimento=None, confirmar=False, token_confirmacao=None)` | `ESCRITA` | idem, botão "Atualizar Perfil de Interesse" |
 | `minhas_fichas_catalograficas(atualizar=False)` | `SOMENTE_LEITURA` | Biblioteca > Serviços ao Usuário > Serviços Diretos > Ficha Catalográfica |
-| `solicitar_ficha_catalografica(biblioteca, tipo_obra, titulo, ano, local_publicacao, paginas, orientadores, palavras_chave, arquivo, autor, isbn, tipo_trabalho, coordenacao, instituicao, tipo_outro, confirmar=False)` (todos opcionais; os obrigatórios que faltarem viram `problemas`) | `ESCRITA` | idem > "Solicitar Ficha Catalográfica" |
+| `solicitar_ficha_catalografica(biblioteca, tipo_obra, titulo, ano, local_publicacao, paginas, orientadores, palavras_chave, arquivo, autor, isbn, tipo_trabalho, coordenacao, instituicao, tipo_outro, confirmar=False, token_confirmacao=None)` (todos opcionais; os obrigatórios que faltarem viram `problemas`) | `ESCRITA` | idem > "Solicitar Ficha Catalográfica" |
 | `emprestimos_entre_bibliotecas(situacao="todos", atualizar=False)` | `SOMENTE_LEITURA` | Biblioteca > Serviços ao Usuário > Serviços Diretos > Solicitar Empréstimo entre Bibliotecas |
-| `solicitar_emprestimo_entre_bibliotecas(material, campo="titulo", id_titulo=None, biblioteca_origem=None, biblioteca_destino=None, observacao=None, confirmar=False)` | `ESCRITA` | idem > "Solicitar Empréstimo entre Bibliotecas" > busca > "Selecionar" |
+| `solicitar_emprestimo_entre_bibliotecas(material, campo="titulo", id_titulo=None, biblioteca_origem=None, biblioteca_destino=None, observacao=None, confirmar=False, token_confirmacao=None)` | `ESCRITA` | idem > "Solicitar Empréstimo entre Bibliotecas" > busca > "Selecionar" |
 | `solicitacoes_compra_livros(atualizar=False)` | `SOMENTE_LEITURA` | Biblioteca > Compras de Livro (SIPAC): lista de requisições + "Acompanhar" |
-| `solicitar_compra_livro(titulo, autor, editora=None, edicao=None, ano=None, isbn=None, quantidade=1, justificativa=None, biblioteca=None, importado=False, confirmar=False)` | `ESCRITA` | Compras de Livro > Solicitar > "Cadastrar Nova Requisição" (SIPAC) |
+| `solicitar_compra_livro(titulo, autor, editora=None, edicao=None, ano=None, isbn=None, quantidade=1, justificativa=None, biblioteca=None, importado=False, confirmar=False, token_confirmacao=None)` | `ESCRITA` | Compras de Livro > Solicitar > "Cadastrar Nova Requisição" (SIPAC) |
 
 Cache: prefixo `biblioteca_solic:` (`dsi`, `fichas`, `eeb:<situacao>`, `compras`); toda
 escrita executada chama `invalidar_cache("biblioteca_solic:")`.
 
 ## Segurança das escritas
 
-- Padrão `app.acao_escrita` (prévia + `confirmar`), com um invólucro local
-  (`_escrita_segura`) que devolve `{"erro", "enviado"/"executado": False, "previa"}` quando
-  a execução para por falta de campo obrigatório num passo do formulário, e um aviso para
-  conferir a consulta se a rede falhar no meio da execução.
+- Padrão `app.acao_escrita`: a prévia devolve `token_confirmacao` (uso único, 10 min) e a
+  execução exige `confirmar=true` **e** esse token, amarrado aos valores já resolvidos:
+  DSI = assuntos/autores como no catálogo, ids das bibliotecas, informativo e id da área;
+  ficha = campos exibidos na prévia + caminho real e SHA-256 do arquivo; empréstimo entre
+  bibliotecas = `id_titulo`, bibliotecas e observação; compra = dados do livro. Consultas
+  indicadas para conferir: `interesses_dsi`, `minhas_fichas_catalograficas`,
+  `emprestimos_entre_bibliotecas` e `solicitacoes_compra_livros` (com `atualizar=true`).
+- Fluxos de várias etapas (inclusões AJAX do DSI, "+" da ficha, "Selecionar" do empréstimo
+  entre bibliotecas, assistente do SIPAC): uma etapa que para por falta de campo
+  obrigatório (`SigaaError`, antes do botão final) vira `{"erro", "enviado"/"executado":
+  False, "previa"}` (`_parar_sem_gravar`). Timeout/falha de rede/HTTP durante a execução
+  vira `resultado_incerto: true` (não repetir; conferir com a consulta indicada).
+- O arquivo da ficha passa por `uploads.preparar_upload` (nada de arquivos ocultos, chaves
+  ou senhas, pastas do sistema ou a pasta do sigaa-mcp; `SIGAA_UPLOAD_DIRS` restringe as
+  pastas); arquivo inexistente ou recusado vira `problemas`. A prévia mostra nome, tamanho
+  e `sha256`.
 - Toda prévia traz `aviso_irreversivel` ("a solicitação fica registrada no SIGAA/SIPAC e NÃO
   pode ser desfeita por esta ferramenta").
 - **Único ponto de POST de escrita**: `_escrever(nav, sub, files=None)`. A prévia só usa

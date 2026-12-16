@@ -18,6 +18,7 @@ from sigaa_mcp import app
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import biblioteca_solicitacoes as S
 
+from ..escrita import confirmar
 from ..fake_sigaa import FakeSigaa, make_client
 from .test_biblioteca import ACERVO_FORM, ACERVO_PATH, ACERVO_RESULTADO, DETALHE
 
@@ -694,13 +695,6 @@ def test_formulario_generico():
     assert S.escolher_botao(form, r"cancelar") is None  # nunca escolhe cancelar
 
 
-def test_nome_repetido_no_post():
-    from sigaa_mcp.client import corpo_urlencoded
-
-    dados = {"a": "1", S._NomeRepetido("b"): "x", S._NomeRepetido("b"): "y"}
-    assert corpo_urlencoded(dados) == b"a=1&b=x&b=y"
-
-
 # ============================================================================= integração
 
 
@@ -869,7 +863,7 @@ async def test_cadastrar_interesse_dsi_previa_nao_altera(ambiente):
         bibliotecas=["Ficticia B", "Ficticia C"],
     )
     assert res["executado"] is False and res["problemas"] == []
-    assert "confirmar=true" in res["aviso"]
+    assert "confirmar=true" in res["aviso"] and res["token_confirmacao"]
     p = res["previa"]
     assert p["incluir_assuntos"] == [{"pedido": "computacao", "no_catalogo": "Computação"}]
     assert p["incluir_autores"][0]["no_catalogo"] == "Fulano, Ficticio 1900-1980"
@@ -898,12 +892,12 @@ async def test_cadastrar_interesse_dsi_ambiguo_e_inexistente(ambiente):
 
 async def test_cadastrar_interesse_dsi_confirmado(ambiente):
     rotas, _ = ambiente()
-    res = await S.cadastrar_interesse_dsi(
+    res = await confirmar(
+        S.cadastrar_interesse_dsi,
         assuntos=["Computação móvel"],
         bibliotecas=["Ficticia A", "Ficticia C"],
         informativo_novas_aquisicoes=True,
         area_conhecimento="Engenharias",
-        confirmar=True,
     )
     assert res["executado"] is True and res["confirmado_pelo_sigaa"] is True
     chaves = [set(d) for _, d in rotas.escritas]
@@ -927,7 +921,7 @@ async def test_cadastrar_interesse_dsi_confirmado(ambiente):
 async def test_cadastrar_interesse_dsi_recusado(ambiente):
     rotas, _ = ambiente()
     rotas.resposta_final = RECUSA
-    res = await S.cadastrar_interesse_dsi(bibliotecas=["todas"], confirmar=True)
+    res = await confirmar(S.cadastrar_interesse_dsi, bibliotecas=["todas"])
     assert res["executado"] is False and "Erro fictício" in res["erro"]
     corpo = dict(parse_qsl(rotas.brutos[-1].decode("ascii")))
     assert corpo[f"{F}:checkBoxTodasBibliotecas"] == "on"
@@ -978,7 +972,9 @@ async def test_ficha_previa_completa(ambiente, tmp_path):
     assert campos["Biblioteca de Envio da Solicitação"] == "Biblioteca Ficticia B"
     assert campos["Nº de Páginas"] == "85f"
     assert campos["Autor"] == "Ficticio, Fulano"  # mantido o valor do SIGAA
-    assert campos["Arquivo do Trabalho"] == {"nome": "tcc.pdf", "tamanho_bytes": 17}
+    arquivo = campos["Arquivo do Trabalho"]
+    assert arquivo["nome"] == "tcc.pdf" and arquivo["tamanho_bytes"] == 17
+    assert len(arquivo["sha256"]) == 64 and res["token_confirmacao"]
     assert "Especifique o Tipo do Trabalho" not in campos
     _sem_escrita(rotas)
 
@@ -987,8 +983,8 @@ async def test_ficha_confirmada_envia_multipart(ambiente, tmp_path):
     rotas, _ = ambiente()
     arq = tmp_path / "tcc.pdf"
     arq.write_bytes(b"%PDF-1.4 ficticio")
-    res = await S.solicitar_ficha_catalografica(
-        **DADOS_FICHA, arquivo=str(arq), tipo_outro="ignorado", confirmar=True
+    res = await confirmar(
+        S.solicitar_ficha_catalografica, **DADOS_FICHA, arquivo=str(arq), tipo_outro="ignorado"
     )
     assert res["enviado"] is True and res["confirmado_pelo_sigaa"] is True
     # 1 "+" de orientador, 1 "+" de palavra-chave e o envio final
@@ -1080,12 +1076,12 @@ async def test_eeb_previa_com_titulo(ambiente):
 
 async def test_eeb_confirmado(ambiente):
     rotas, _ = ambiente()
-    res = await S.solicitar_emprestimo_entre_bibliotecas(
+    res = await confirmar(
+        S.solicitar_emprestimo_entre_bibliotecas,
         "algoritmos",
         id_titulo="1002",
         biblioteca_origem="Setorial",
         observacao="Para estudo",
-        confirmar=True,
     )
     assert res["enviado"] is True and res["confirmado_pelo_sigaa"] is True
     (p1, d1), (p2, d2) = rotas.escritas
@@ -1100,8 +1096,11 @@ async def test_eeb_confirmado_campo_desconhecido_nao_envia(ambiente):
     rotas.eeb_form = form_eeb(
         '<tr><th class="obrigatorio">Telefone:</th><td><input name="x:fone" /></td></tr>'
     )
-    res = await S.solicitar_emprestimo_entre_bibliotecas(
-        "algoritmos", id_titulo="1001", biblioteca_origem="Central", confirmar=True
+    res = await confirmar(
+        S.solicitar_emprestimo_entre_bibliotecas,
+        "algoritmos",
+        id_titulo="1001",
+        biblioteca_origem="Central",
     )
     assert res["enviado"] is False and "Telefone" in res["erro"]
     assert [p for p, _ in rotas.escritas] == [ACERVO_PATH]  # só o "Selecionar"
@@ -1141,12 +1140,12 @@ async def test_compra_previa(ambiente):
 
 async def test_compra_confirmada_percorre_assistente(ambiente):
     rotas, _ = ambiente()
-    res = await S.solicitar_compra_livro(
+    res = await confirmar(
+        S.solicitar_compra_livro,
         "Livro fictício",
         "Autor Ficticio",
         editora="Editora X",
         justificativa="Bibliografia básica",
-        confirmar=True,
     )
     assert res["enviado"] is True and res["confirmado_pelo_sigaa"] is True
     acoes = [d.get("acao") for _, d in rotas.escritas]
@@ -1159,8 +1158,8 @@ async def test_compra_confirmada_percorre_assistente(ambiente):
 
 async def test_compra_confirmada_falta_obrigatorio(ambiente):
     rotas, _ = ambiente()
-    res = await S.solicitar_compra_livro(
-        "Livro fictício", "Autor Ficticio", importado=True, confirmar=True
+    res = await confirmar(
+        S.solicitar_compra_livro, "Livro fictício", "Autor Ficticio", importado=True
     )
     assert res["enviado"] is False and "Justificativa" in res["erro"]
     assert [d.get("acao") for _, d in rotas.escritas] == ["400"]  # parou no passo 2
@@ -1206,7 +1205,8 @@ async def test_previas_nunca_chamam_escrever(ambiente, monkeypatch, tmp_path):
         assert res["problemas"] == []
 
 
-async def test_falha_http_na_escrita_avisa_para_conferir(ambiente, tmp_path):
+async def test_falha_http_na_escrita_e_resultado_incerto(ambiente, tmp_path):
+    """Timeout DURANTE o envio: a solicitação pode ter sido registrada; não repetir."""
     rotas, _ = ambiente()
 
     def cai(req: httpx.Request, dados: dict):
@@ -1217,6 +1217,70 @@ async def test_falha_http_na_escrita_avisa_para_conferir(ambiente, tmp_path):
     arq = tmp_path / "tcc.pdf"
     arq.write_bytes(b"%PDF")
     dados = {**DADOS_FICHA, "orientadores": ["Prof. Ficticio"], "palavras_chave": ["a", "b", "c"]}
-    res = await S.solicitar_ficha_catalografica(**dados, arquivo=str(arq), confirmar=True)
-    assert "demorou demais" in res["erro"]
-    assert "minhas_fichas_catalograficas(atualizar=true)" in res["aviso"]
+    res = await confirmar(S.solicitar_ficha_catalografica, **dados, arquivo=str(arq))
+    assert res["enviado"] is None and res["resultado_incerto"] is True
+    assert "NÃO repita" in res["erro"]
+    assert "minhas_fichas_catalograficas(atualizar=true)" in res["erro"]
+
+
+def _pedidos(arq: str) -> list[tuple]:
+    return [
+        (S.cadastrar_interesse_dsi, (), {"assuntos": ["Computação móvel"]}, "executado"),
+        (S.solicitar_ficha_catalografica, (), {**DADOS_FICHA, "arquivo": arq}, "enviado"),
+        (
+            S.solicitar_emprestimo_entre_bibliotecas,
+            ("algoritmos",),
+            {"id_titulo": "1001", "biblioteca_origem": "Central"},
+            "enviado",
+        ),
+        (S.solicitar_compra_livro, ("Livro fictício", "Autor Ficticio"), {}, "enviado"),
+    ]
+
+
+async def test_confirmar_sem_token_ou_com_token_alheio_nao_envia(ambiente, tmp_path):
+    """confirmar=true sem token (ou com token de outros parâmetros) NUNCA escreve: devolve a
+    prévia de novo, com um token novo."""
+    rotas, _ = ambiente()
+    arq = tmp_path / "tcc.pdf"
+    arq.write_bytes(b"%PDF-1.4 ficticio")
+    alheio = "1.ab.cd"  # formato válido, assinatura errada; depois, o token de outra ferramenta
+    for ferramenta, args, kw, chave in _pedidos(str(arq)):
+        res = await ferramenta(*args, **kw, confirmar=True)
+        assert res[chave] is False and "falta o token_confirmacao" in res["erro"], res
+        assert res["token_confirmacao"] and "previa" in res
+        novo = res["token_confirmacao"]
+        res = await ferramenta(*args, **kw, confirmar=True, token_confirmacao=alheio)
+        assert res[chave] is False and "não corresponde" in res["erro"]
+        alheio = novo
+    _sem_escrita(rotas)
+
+
+async def test_token_amarrado_ao_conteudo_do_arquivo(ambiente, tmp_path):
+    rotas, _ = ambiente()
+    arq = tmp_path / "tcc.pdf"
+    arq.write_bytes(b"%PDF-1.4 ficticio")
+    previa = await S.solicitar_ficha_catalografica(**DADOS_FICHA, arquivo=str(arq))
+    arq.write_bytes(b"%PDF-1.4 outro conteudo")  # trocado depois da prévia
+    res = await S.solicitar_ficha_catalografica(
+        **DADOS_FICHA,
+        arquivo=str(arq),
+        confirmar=True,
+        token_confirmacao=previa["token_confirmacao"],
+    )
+    assert res["enviado"] is False and "parâmetros mudaram" in res["erro"]
+    _sem_escrita(rotas)
+
+
+async def test_ficha_recusa_arquivo_sensivel(ambiente, tmp_path):
+    """Upload passa por ``uploads.preparar_upload``: arquivos ocultos/segredos viram problema."""
+    rotas, _ = ambiente()
+    segredo = tmp_path / ".env"
+    segredo.write_text("SENHA=x")
+    res = await S.solicitar_ficha_catalografica(**DADOS_FICHA, arquivo=str(segredo))
+    assert res["token_confirmacao"] is None
+    assert any("Por segurança" in p for p in res["problemas"])
+    res = await S.solicitar_ficha_catalografica(
+        **DADOS_FICHA, arquivo=str(tmp_path / "nao_existe.pdf")
+    )
+    assert any("não encontrado" in p for p in res["problemas"])
+    _sem_escrita(rotas)

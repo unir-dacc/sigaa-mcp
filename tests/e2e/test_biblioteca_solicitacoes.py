@@ -85,6 +85,8 @@ def _previa_sem_execucao(res: dict, chave: str = "enviado") -> None:
     assert res.get(chave) is False, res.get("erro")
     assert "confirmar=true" in res["aviso"]
     assert isinstance(res["problemas"], list)
+    # token só quando não há problemas (a confirmação exige o token da prévia)
+    assert bool(res["token_confirmacao"]) == (not res["problemas"])
 
 
 async def test_interesses_dsi(client):

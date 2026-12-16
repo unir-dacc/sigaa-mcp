@@ -2,19 +2,18 @@
 bibliotecas e compra de livros (SIPAC).
 
 Mapeamento em ``docs/features/biblioteca_solicitacoes.md``. Cada serviço tem uma consulta
-(``SOMENTE_LEITURA``) e uma escrita (``ESCRITA``, prévia + ``confirmar``). Todo POST que
+(``SOMENTE_LEITURA``) e uma escrita (``ESCRITA``, ``app.acao_escrita``: prévia com
+``token_confirmacao`` + ``confirmar``). Todo POST que
 registra algo passa por ``_escrever`` (único ponto de escrita do módulo; o e2e o bloqueia).
 A prévia só abre telas de consulta/formulários e faz buscas (acervo, autocomplete).
 """
 
 from __future__ import annotations
 
-import mimetypes
 import re
-import unicodedata
 import warnings
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
 
@@ -29,7 +28,6 @@ from sigaa_mcp.app import (
     cached,
     ferramenta,
     get_client,
-    mensagem_erro,
 )
 from sigaa_mcp.client import Navegador, SigaaError
 from sigaa_mcp.features.biblioteca import (
@@ -43,9 +41,11 @@ from sigaa_mcp.models import to_dict
 from sigaa_mcp.parsers import (
     clean,
     extract_messages,
+    normalizar,
     resultado_operacao,
     soup_of,
 )
+from sigaa_mcp.uploads import ArquivoUpload, preparar_upload
 
 # --------------------------------------------------------------------------- constantes
 
@@ -113,11 +113,7 @@ SITUACOES_EEB = (
 # --------------------------------------------------------------------------- utilitários
 
 
-def _norm(s: str | None) -> str:
-    """Minúsculas, sem acentos e espaços normalizados (comparação tolerante)."""
-    s = unicodedata.normalize("NFKD", s or "")
-    s = "".join(c for c in s if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", s).strip().casefold()
+_norm = normalizar  # minúsculas, sem acentos e espaços normalizados (comparação tolerante)
 
 
 def _chave(rotulo: str) -> str:
@@ -139,23 +135,6 @@ def _soup_ajax(texto: str) -> BeautifulSoup:
 def mensagens(html: str | BeautifulSoup) -> list[str]:
     """Mensagens do SIGAA/SIPAC (``ul.erros``, "Ops! ..."; avisos globais ignorados)."""
     return extract_messages(html)
-
-
-class _NomeRepetido(str):
-    """Nome de campo que se repete no POST (checkboxes com o mesmo ``name``).
-
-    ``FormSubmission.data`` é um ``dict``; instâncias distintas desta classe são chaves
-    distintas e o ``urlencode`` do cliente emite ``nome=v1&nome=v2`` como o navegador.
-    Sugestão ao núcleo: aceitar lista de pares em ``FormSubmission``.
-    """
-
-    __hash__ = object.__hash__
-
-    def __eq__(self, outro: object) -> bool:
-        return self is outro
-
-    def __ne__(self, outro: object) -> bool:
-        return self is not outro
 
 
 _A4J_RE = re.compile(r"A4J\.AJAX\.Submit\(\s*'(?P<form>[^']+)'")
@@ -195,20 +174,21 @@ async def _escrever(
         return await nav.enviar(sub, files=files, timeout=timeout)
 
 
-async def _escrita_segura(**kw: Any) -> dict[str, Any]:
-    """``acao_escrita`` que, se a execução parar por ``SigaaError`` (ex.: campo obrigatório
-    não informado num passo do formulário), devolve o erro com ``<chave>: False``."""
-    try:
-        return await acao_escrita(**kw)
-    except SigaaError as e:
-        return {"erro": str(e), kw.get("chave", "executado"): False, "previa": kw["previa"]}
-    except httpx.HTTPError as e:
-        return {
-            "erro": mensagem_erro(e),
-            "previa": kw["previa"],
-            "aviso": "Não foi possível confirmar se a solicitação foi registrada. "
-            + kw.get("sem_confirmacao", ""),
-        }
+def _parar_sem_gravar(
+    executar: Callable[[], Awaitable[dict[str, Any]]],
+) -> Callable[[], Awaitable[dict[str, Any]]]:
+    """Execução de várias etapas: uma etapa que para por ``SigaaError`` (ex.: campo
+    obrigatório não informado num passo do formulário, antes do botão final) vira
+    ``{"erro": ...}``, que ``acao_escrita`` devolve com ``<chave>: False``. Falhas de rede ou
+    timeout não são tratadas aqui: ``acao_escrita`` as devolve como ``resultado_incerto``."""
+
+    async def envolto() -> dict[str, Any]:
+        try:
+            return await executar()
+        except SigaaError as e:
+            return {"erro": str(e)}
+
+    return envolto
 
 
 async def _consultar(
@@ -692,7 +672,7 @@ def parse_sugestoes(xml: str) -> list[str]:
     return out
 
 
-def _campos_perfil(fp: _FormPerfil) -> dict[str, str]:
+def _campos_perfil(fp: _FormPerfil) -> dict[str, Any]:
     """Estado atual dos checkboxes (o AJAX do SIGAA envia o formulário inteiro)."""
     dados = dict(fp.base)
     p = fp.perfil
@@ -700,9 +680,9 @@ def _campos_perfil(fp: _FormPerfil) -> dict[str, str]:
         dados[fp.cb_todas] = "on"
     elif fp.cb_bibliotecas:
         nomes = {_norm(n) for n in p["bibliotecas"]}
-        for valor, nome in fp.bibliotecas:
-            if _norm(nome) in nomes:
-                dados[_NomeRepetido(fp.cb_bibliotecas)] = valor
+        marcadas = [valor for valor, nome in fp.bibliotecas if _norm(nome) in nomes]
+        if marcadas:
+            dados[fp.cb_bibliotecas] = marcadas
     if fp.cb_informativo and p["informativo_novas_aquisicoes"]:
         dados[fp.cb_informativo] = "on"
     return dados
@@ -789,14 +769,16 @@ async def cadastrar_interesse_dsi(
     informativo_novas_aquisicoes: bool | None = None,
     area_conhecimento: str | None = None,
     confirmar: bool = False,
+    token_confirmacao: str | None = None,
 ) -> Any:
     """Atualiza o perfil de interesse da DSI da biblioteca (Biblioteca > Disseminação
     Seletiva da Informação > Cadastrar Interesse). AÇÃO DE ESCRITA.
 
     Sem confirmar=true NADA é alterado: devolve uma prévia com o perfil atual, os assuntos e
     autores que serão incluídos (já conferidos no catálogo de autoridades da biblioteca),
-    as bibliotecas e o informativo resultantes. Mostre a prévia ao usuário e só chame de
-    novo com confirmar=true depois de confirmação explícita. Itens já cadastrados são
+    as bibliotecas e o informativo resultantes, e um token_confirmacao. Mostre a prévia ao
+    usuário e só chame de novo com os mesmos parâmetros, confirmar=true e o
+    token_confirmacao depois de confirmação explícita. Itens já cadastrados são
     mantidos (esta ferramenta não remove itens). Termos que não existirem no catálogo, ou que
     forem ambíguos, aparecem em "problemas" com as opções exatas.
 
@@ -896,6 +878,16 @@ async def cadastrar_interesse_dsi(
             "aviso_irreversivel": AVISO_DSI,
         }
 
+        parametros = {
+            "assuntos": [v for _, v in incluir["assunto"]],
+            "autores": [v for _, v in incluir["autor"]],
+            "todas_as_bibliotecas": todas,
+            "bibliotecas": [] if todas else [v for v, _ in escolhidas],
+            "informativo_novas_aquisicoes": recebe,
+            "area_conhecimento": area[0] if area else None,
+        }
+
+        @_parar_sem_gravar
         async def executar() -> dict[str, Any]:
             for tipo in ("assunto", "autor"):
                 for termo, valor in incluir[tipo]:
@@ -909,9 +901,8 @@ async def cadastrar_interesse_dsi(
                 )
             if todas and fp.cb_todas:
                 dados[fp.cb_todas] = "on"
-            elif fp.cb_bibliotecas:
-                for valor, _ in escolhidas:
-                    dados[_NomeRepetido(fp.cb_bibliotecas)] = valor
+            elif fp.cb_bibliotecas and escolhidas:
+                dados[fp.cb_bibliotecas] = [valor for valor, _ in escolhidas]
             if recebe and fp.cb_informativo:
                 dados[fp.cb_informativo] = "on"
                 if fp.combo_area and area:
@@ -920,18 +911,18 @@ async def cadastrar_interesse_dsi(
             resp = await _escrever(nav, jsf.FormSubmission(url=fp.url, data=dados))
             return resultado_operacao(resp.text)
 
-        return await _escrita_segura(
+        return await acao_escrita(
             previa=previa,
             problemas=problemas,
             confirmar=confirmar,
+            token=token_confirmacao,
+            parametros=parametros,
             executar=executar,
             aviso="NADA foi alterado. Mostre esta prévia ao usuário e peça confirmação "
-            "explícita; só então chame cadastrar_interesse_dsi de novo com confirmar=true. "
-            + AVISO_DSI,
+            "explícita. " + AVISO_DSI,
+            consulta="interesses_dsi(atualizar=true)",
             cache_prefixo=CACHE,
             recusa="O SIGAA recusou a atualização do perfil",
-            sem_confirmacao="O SIGAA não exibiu mensagem de sucesso; confira com "
-            "interesses_dsi(atualizar=true).",
         )
 
 
@@ -1126,6 +1117,7 @@ async def solicitar_ficha_catalografica(
     instituicao: str | None = None,
     tipo_outro: str | None = None,
     confirmar: bool = False,
+    token_confirmacao: str | None = None,
 ) -> Any:
     """Solicita à biblioteca a ficha catalográfica de um trabalho (Biblioteca > Serviços ao
     Usuário > Serviços Diretos > Ficha Catalográfica > Solicitar Ficha Catalográfica).
@@ -1134,8 +1126,11 @@ async def solicitar_ficha_catalografica(
     Sem confirmar=true NADA é enviado: devolve uma prévia com cada campo exatamente como
     será preenchido no formulário do SIGAA (campos já preenchidos pelo SIGAA, como autor,
     ano, local e instituição, são mantidos se não forem informados) e a lista de campos
-    obrigatórios que faltam. Mostre a prévia ao usuário e só chame de novo com
-    confirmar=true depois de confirmação explícita. A biblioteca atende em até 3 dias úteis
+    obrigatórios que faltam, com um token_confirmacao. Mostre a prévia ao usuário e só
+    chame de novo com os mesmos parâmetros, confirmar=true e o token_confirmacao depois de
+    confirmação explícita. O arquivo passa pelas restrições de upload do servidor (nada de
+    arquivos ocultos, de chaves/senhas ou da pasta do sigaa-mcp) e o token fica amarrado ao
+    conteúdo dele (SHA-256). A biblioteca atende em até 3 dias úteis
     e a ficha aparece em minhas_fichas_catalograficas.
 
     Args:
@@ -1229,19 +1224,24 @@ async def solicitar_ficha_catalografica(
         exibir[ff.rotulos.get("orientadores", "Orientadores")] = orient
         exibir[ff.rotulos.get("palavras_chave", "Palavras-chave")] = palavras
 
-        caminho: Path | None = None
+        upload: ArquivoUpload | None = None
         rot_arq = ff.rotulos.get("arquivo", "Arquivo do Trabalho")
         if not arquivo:
             faltando.append(rot_arq)
         else:
-            caminho = Path(arquivo).expanduser()
-            if not caminho.is_file():
-                problemas.append(f"Arquivo não encontrado: {arquivo}")
-                caminho = None
-            elif caminho.suffix.casefold() not in EXTENSOES_FICHA:
+            try:
+                upload = preparar_upload(arquivo)
+            except SigaaError as e:  # não existe ou recusado por segurança: vira problema
+                problemas.append(str(e))
+            if upload is not None and upload.caminho.suffix.casefold() not in EXTENSOES_FICHA:
                 problemas.append(f"O arquivo deve ser {', '.join(EXTENSOES_FICHA)}.")
-            else:
-                exibir[rot_arq] = {"nome": caminho.name, "tamanho_bytes": caminho.stat().st_size}
+                upload = None
+            if upload is not None:
+                exibir[rot_arq] = {
+                    "nome": upload.nome,
+                    "tamanho_bytes": upload.tamanho,
+                    "sha256": upload.sha256,
+                }
         if faltando:
             problemas.insert(0, "Campos obrigatórios não informados: " + ", ".join(faltando) + ".")
         previa = {
@@ -1250,8 +1250,15 @@ async def solicitar_ficha_catalografica(
             "aviso_irreversivel": AVISO_IRREVERSIVEL,
         }
 
+        parametros = {
+            "campos": exibir,
+            "arquivo": str(upload.caminho) if upload else None,
+            "arquivo_sha256": upload.sha256 if upload else None,
+        }
+
+        @_parar_sem_gravar
         async def executar() -> dict[str, Any]:
-            assert caminho is not None
+            assert upload is not None
             linhas = {"orientadores": list(ff.orientadores), "palavras": list(ff.palavras)}
             for chave, pedido, onclick in (
                 ("orientadores", orient, ff.add_orientador),
@@ -1271,24 +1278,23 @@ async def solicitar_ficha_catalografica(
                 for i, nome in enumerate(nomes):
                     dados[nome] = itens[i] if i < len(itens) else ""
             dados[ff.botao[0]] = ff.botao[1]
-            mime = mimetypes.guess_type(caminho.name)[0] or "application/octet-stream"
-            files = {ff.campos["arquivo"]: (caminho.name, caminho.read_bytes(), mime)}
+            files = {ff.campos["arquivo"]: (upload.nome, upload.conteudo, upload.mime)}
             resp = await _escrever(nav, jsf.FormSubmission(url=ff.url, data=dados), files)
             return resultado_operacao(resp.text)
 
-        return await _escrita_segura(
+        return await acao_escrita(
             previa=previa,
             problemas=problemas,
             confirmar=confirmar,
+            token=token_confirmacao,
+            parametros=parametros,
             executar=executar,
             aviso="NADA foi enviado. Mostre esta prévia ao usuário e peça confirmação "
-            "explícita; só então chame solicitar_ficha_catalografica de novo com "
-            "confirmar=true. " + AVISO_IRREVERSIVEL,
+            "explícita. " + AVISO_IRREVERSIVEL,
+            consulta="minhas_fichas_catalograficas(atualizar=true)",
             cache_prefixo=CACHE,
             chave="enviado",
             recusa="O SIGAA recusou a solicitação",
-            sem_confirmacao="O SIGAA não exibiu mensagem de sucesso; confira com "
-            "minhas_fichas_catalograficas(atualizar=true) antes de tentar de novo.",
         )
 
 
@@ -1419,6 +1425,7 @@ async def solicitar_emprestimo_entre_bibliotecas(
     biblioteca_destino: str | None = None,
     observacao: str | None = None,
     confirmar: bool = False,
+    token_confirmacao: str | None = None,
 ) -> Any:
     """Solicita o empréstimo de um material de outra biblioteca da UNIR (Biblioteca >
     Serviços ao Usuário > Serviços Diretos > Solicitar Empréstimo entre Bibliotecas).
@@ -1427,8 +1434,9 @@ async def solicitar_emprestimo_entre_bibliotecas(
     Sem confirmar=true NADA é solicitado: busca o material no acervo (como o SIGAA faz nesta
     operação) e devolve uma prévia com o título escolhido, os exemplares por biblioteca e o
     que será informado. Se a busca achar vários títulos, devolve as opções com id_titulo em
-    "problemas". Mostre a prévia ao usuário e só chame de novo com confirmar=true depois de
-    confirmação explícita. Com confirmar=true seleciona o título e preenche o formulário do
+    "problemas". Mostre a prévia ao usuário e só chame de novo com os mesmos parâmetros,
+    confirmar=true e o token_confirmacao da prévia depois de confirmação explícita. Com
+    confirmar=true seleciona o título e preenche o formulário do
     SIGAA; se ele pedir algum campo obrigatório que não foi informado, nada é enviado e o
     erro lista os campos.
 
@@ -1484,6 +1492,14 @@ async def solicitar_emprestimo_entre_bibliotecas(
             "informados impedem o envio.",
         }
 
+        parametros = {
+            "id_titulo": titulo.id_titulo if titulo else None,
+            "biblioteca_origem": biblioteca_origem,
+            "biblioteca_destino": biblioteca_destino,
+            "observacao": observacao,
+        }
+
+        @_parar_sem_gravar
         async def executar() -> dict[str, Any]:
             assert titulo is not None and titulo.id_titulo
             link = _link_selecionar(soup, titulo.id_titulo)
@@ -1499,19 +1515,20 @@ async def solicitar_emprestimo_entre_bibliotecas(
                 r"solicitar|confirmar|cadastrar|enviar|salvar",
             )
 
-        return await _escrita_segura(
+        return await acao_escrita(
             previa=previa,
             problemas=problemas,
             confirmar=confirmar,
+            token=token_confirmacao,
+            parametros=parametros,
             executar=executar,
             aviso="NADA foi solicitado. Mostre esta prévia ao usuário e peça confirmação "
-            "explícita; só então chame solicitar_emprestimo_entre_bibliotecas de novo com "
-            "confirmar=true (e id_titulo, se houver várias opções). " + AVISO_IRREVERSIVEL,
+            "explícita (se houver várias opções, gere antes uma nova prévia com id_titulo). "
+            + AVISO_IRREVERSIVEL,
+            consulta="emprestimos_entre_bibliotecas(atualizar=true)",
             cache_prefixo=CACHE,
             chave="enviado",
             recusa="O SIGAA recusou a solicitação",
-            sem_confirmacao="O SIGAA não exibiu mensagem de sucesso; confira com "
-            "emprestimos_entre_bibliotecas(atualizar=true) antes de tentar de novo.",
         )
 
 
@@ -1720,13 +1737,15 @@ async def solicitar_compra_livro(
     biblioteca: str | None = None,
     importado: bool = False,
     confirmar: bool = False,
+    token_confirmacao: str | None = None,
 ) -> Any:
     """Requisita à biblioteca a compra de um livro (Biblioteca > Compras de Livro > Solicitar
     Compra de Livros; a requisição é feita no SIPAC). AÇÃO DE ESCRITA.
 
     Sem confirmar=true NADA é enviado: confere o acesso à tela de requisições e devolve uma
-    prévia com os dados do livro exatamente como serão informados. Mostre a prévia ao
-    usuário e só chame de novo com confirmar=true depois de confirmação explícita. Com
+    prévia com os dados do livro exatamente como serão informados e um token_confirmacao.
+    Mostre a prévia ao usuário e só chame de novo com os mesmos parâmetros, confirmar=true
+    e o token_confirmacao depois de confirmação explícita. Com
     confirmar=true percorre o assistente do SIPAC preenchendo os campos pelos rótulos; se
     algum passo pedir um campo obrigatório não informado, para sem enviar e lista os campos.
 
@@ -1782,19 +1801,24 @@ async def solicitar_compra_livro(
             "obrigatórios não informados impedem o envio.",
         }
 
+        parametros = dados_livro
+
+        @_parar_sem_gravar
         async def executar() -> dict[str, Any]:
             assert link is not None
             pagina = await nav.get(link, timeout=TIMEOUT_SIPAC)
             return await _assistente_sipac(nav, pagina, dados_livro)
 
-        return await _escrita_segura(
+        return await acao_escrita(
             previa=previa,
             problemas=problemas,
             confirmar=confirmar,
+            token=token_confirmacao,
+            parametros=parametros,
             executar=executar,
             aviso="NADA foi enviado. Mostre esta prévia ao usuário e peça confirmação "
-            "explícita; só então chame solicitar_compra_livro de novo com confirmar=true. "
-            + AVISO_IRREVERSIVEL,
+            "explícita. " + AVISO_IRREVERSIVEL,
+            consulta="solicitacoes_compra_livros(atualizar=true)",
             cache_prefixo=CACHE,
             chave="enviado",
             recusa="O SIPAC recusou a requisição",

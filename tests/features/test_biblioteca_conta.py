@@ -13,6 +13,7 @@ from sigaa_mcp import app
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import biblioteca_conta as C
 
+from ..escrita import confirmar
 from ..fake_sigaa import FakeSigaa, make_client
 from .test_biblioteca import ACERVO_FORM, ACERVO_PATH, ACERVO_RESULTADO, DETALHE
 
@@ -745,9 +746,13 @@ async def test_sem_cadastro_na_biblioteca(ambiente):
 
 async def test_quitacao_previa_tem_aviso_e_nao_envia(ambiente):
     rotas, _ = ambiente()
-    res = await C.emitir_quitacao()
+    sem = await C.emitir_quitacao()  # sem o 2º confirmador: problema e nenhum token
+    assert sem["executado"] is False and sem["token_confirmacao"] is None
+    assert "confirmar_encerramento_vinculo=true" in sem["problemas"][0]
+    res = await C.emitir_quitacao(confirmar_encerramento_vinculo=True)
     assert next(iter(res)) == "ATENCAO" and "ENCERRA O VÍNCULO" in res["ATENCAO"]
     assert res["executado"] is False and res["problemas"] == []
+    assert res["token_confirmacao"]
     assert res["previa"]["vinculo_a_quitar"] == "ALUNO DE GRADUAÇÃO"
     assert res["previa"]["sem_pendencias"] is True and res["previa"]["emprestimos_ativos"] == []
     assert "confirmar_encerramento_vinculo=true" in res["aviso"]
@@ -758,15 +763,18 @@ async def test_quitacao_exige_os_dois_confirmadores(ambiente):
     rotas, _ = ambiente()
     res = await C.emitir_quitacao(confirmar=True)
     assert res["executado"] is False and "confirmar_encerramento_vinculo" in res["erro"]
-    res = await C.emitir_quitacao(confirmar_encerramento_vinculo=True)  # sem confirmar
-    assert res["executado"] is False and "previa" in res
+    previa = await C.emitir_quitacao(confirmar_encerramento_vinculo=True)  # sem confirmar
+    assert previa["executado"] is False and "previa" in previa
+    # o token da prévia com os dois confirmadores não vale sem confirmar_encerramento_vinculo
+    res = await C.emitir_quitacao(confirmar=True, token_confirmacao=previa["token_confirmacao"])
+    assert res["executado"] is False and "confirmar_encerramento_vinculo" in res["erro"]
     assert rotas.escritas == []
 
 
 async def test_quitacao_confirmada(ambiente):
     rotas, _ = ambiente()
     await C.situacao_biblioteca()  # popula o cache, que deve ser invalidado
-    res = await C.emitir_quitacao(confirmar=True, confirmar_encerramento_vinculo=True)
+    res = await confirmar(C.emitir_quitacao, confirmar_encerramento_vinculo=True)
     assert res["executado"] is True and res["confirmado_pelo_sigaa"] is True
     assert "Código de verificação: ab12cd34ef" in res["mensagens"]
     ((tipo, dados),) = rotas.escritas
@@ -784,8 +792,8 @@ async def test_quitacao_com_emprestimo_e_ambiguidade(ambiente):
     res = await C.emitir_quitacao(confirmar=True, confirmar_encerramento_vinculo=True)
     assert res["executado"] is False and "Informe vínculo" in res["erro"]
     assert rotas.escritas == []
-    res = await C.emitir_quitacao(
-        vinculo="especial", confirmar=True, confirmar_encerramento_vinculo=True
+    res = await confirmar(
+        C.emitir_quitacao, vinculo="especial", confirmar_encerramento_vinculo=True
     )
     assert res["executado"] is True
     ((_, dados),) = rotas.escritas
@@ -817,7 +825,7 @@ async def test_cadastro_ja_cadastrado_recusa(ambiente):
 
 async def test_cadastro_exige_aceitar_termo(ambiente):
     rotas, _ = ambiente(**{C.MENU_POLITICAS: politicas(cadastrado=False)})
-    res = await C.cadastrar_biblioteca("123456", confirmar=True)
+    res = await confirmar(C.cadastrar_biblioteca, "123456")
     assert res["executado"] is False and "aceitar_termo=true" in res["erro"]
     assert "texto fictício" in res["erro"]
     assert rotas.cadastro_aberto == 1 and rotas.escritas == []
@@ -825,8 +833,8 @@ async def test_cadastro_exige_aceitar_termo(ambiente):
 
 async def test_cadastro_confirmado(ambiente):
     rotas, _ = ambiente(**{C.MENU_POLITICAS: politicas(cadastrado=False)})
-    res = await C.cadastrar_biblioteca(
-        "12345678", vinculo="especial", aceitar_termo=True, confirmar=True
+    res = await confirmar(
+        C.cadastrar_biblioteca, "12345678", vinculo="especial", aceitar_termo=True
     )
     assert res["executado"] is True and res["confirmado_pelo_sigaa"] is True
     assert "Vínculo usado: ALUNO ESPECIAL - 000001" in res["mensagens"]
@@ -841,7 +849,7 @@ async def test_cadastro_so_alterar_nao_envia(ambiente):
     rotas, _ = ambiente(
         **{C.MENU_POLITICAS: politicas(cadastrado=False), C.MENU_CADASTRO: form_cadastro("Alterar")}
     )
-    res = await C.cadastrar_biblioteca("123456", confirmar=True)
+    res = await confirmar(C.cadastrar_biblioteca, "123456")
     assert res["executado"] is False and "já possui cadastro" in res["erro"]
     assert rotas.escritas == []
 
@@ -858,7 +866,7 @@ async def test_reserva_previa_e_confirmada(ambiente):
     assert rotas.escritas == []
     ambiguo = await C.solicitar_reserva("algoritmos", confirmar=True)
     assert ambiguo["executado"] is False and "id_titulo" in ambiguo["erro"]
-    res = await C.solicitar_reserva("algoritmos", id_titulo="1001", confirmar=True)
+    res = await confirmar(C.solicitar_reserva, "algoritmos", id_titulo="1001")
     assert res["executado"] is True and res["confirmado_pelo_sigaa"] is True
     assert "Previsão para retirada: 2027-01-20T10:00" in res["mensagens"]
     ((tipo, dados),) = rotas.escritas
@@ -880,7 +888,14 @@ async def test_cancelar_reserva(ambiente):
     erro = await C.cancelar_reserva("inexistente", confirmar=True)
     assert erro["executado"] is False and "não foi encontrada" in erro["erro"]
     assert rotas.escritas == []
-    res = await C.cancelar_reserva("2", confirmar=True)
+    # token amarrado à reserva escolhida: o da reserva 1 não cancela a 2
+    outra = await C.cancelar_reserva("1")
+    res = await C.cancelar_reserva(
+        "2", confirmar=True, token_confirmacao=outra["token_confirmacao"]
+    )
+    assert res["executado"] is False and "não corresponde" in res["erro"]
+    assert rotas.escritas == []
+    res = await confirmar(C.cancelar_reserva, "2")
     assert res["executado"] is True and res["confirmado_pelo_sigaa"] is True
     ((_, dados),) = rotas.escritas
     assert dados["idReservaCancelamento"] == "902"
@@ -919,13 +934,13 @@ async def test_agendamento_previa_e_validacoes(ambiente):
 
 async def test_agendamento_confirmado(ambiente):
     rotas, _ = ambiente()
-    res = await C.agendar_emprestimo(
+    res = await confirmar(
+        C.agendar_emprestimo,
         "Algoritmos teoria fictícia",
         "central",
         "20/01/2027",
         horario="15:00",
         comentarios="Obrigado",
-        confirmar=True,
     )
     assert res["executado"] is True and res["confirmado_pelo_sigaa"] is True, res
     bib, data = rotas.a4j
@@ -941,6 +956,50 @@ async def test_agendamento_confirmado(ambiente):
 
 async def test_agendamento_horario_ambiguo_nao_cadastra(ambiente):
     rotas, _ = ambiente()
-    res = await C.agendar_emprestimo("Algoritmos", "central", "20/01/2027", confirmar=True)
+    res = await confirmar(C.agendar_emprestimo, "Algoritmos", "central", "20/01/2027")
     assert res["executado"] is False and "Informe horário" in res["erro"]
     assert "agendamento" not in _tipos(rotas)
+
+
+# ---------------------------------------------------------------- token de confirmação
+
+
+@pytest.mark.parametrize(
+    ("ferramenta", "args", "kwargs", "paginas"),
+    [
+        (
+            C.cadastrar_biblioteca,
+            ("12345678",),
+            {"aceitar_termo": True},
+            {C.MENU_POLITICAS: politicas(cadastrado=False)},
+        ),
+        (C.solicitar_reserva, ("algoritmos",), {"id_titulo": "1001"}, {}),
+        (C.cancelar_reserva, ("2",), {}, {}),
+        (
+            C.agendar_emprestimo,
+            ("Algoritmos teoria fictícia", "central", "20/01/2027"),
+            {"horario": "15:00"},
+            {},
+        ),
+        (C.emitir_quitacao, (), {"confirmar_encerramento_vinculo": True}, {}),
+    ],
+)
+@pytest.mark.parametrize("token", [None, "", "1.ab.cd"])
+async def test_escrita_sem_token_valido_nao_executa(
+    ambiente, ferramenta, args, kwargs, paginas, token
+):
+    rotas, _ = ambiente(**paginas)
+    res = await ferramenta(*args, confirmar=True, token_confirmacao=token, **kwargs)
+    assert res["executado"] is False and res["erro"].startswith("NADA foi feito")
+    assert res["token_confirmacao"]  # devolve a prévia com um token novo
+    assert rotas.escritas == [] and rotas.cadastro_aberto == 0 and rotas.a4j == []
+
+
+async def test_token_de_uso_unico(ambiente):
+    rotas, _ = ambiente()
+    previa = await C.cancelar_reserva("2")
+    tok = previa["token_confirmacao"]
+    assert (await C.cancelar_reserva("2", confirmar=True, token_confirmacao=tok))["executado"]
+    de_novo = await C.cancelar_reserva("2", confirmar=True, token_confirmacao=tok)
+    assert de_novo["executado"] is False and "já foi usado" in de_novo["erro"]
+    assert len(rotas.escritas) == 1

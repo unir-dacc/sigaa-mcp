@@ -4,12 +4,14 @@ políticas de empréstimo e vínculos (menu Biblioteca do portal do discente).
 Mapeamento em ``docs/features/biblioteca_conta.md``. Consultas abrem só telas de leitura.
 Escritas (``cadastrar_biblioteca``, ``solicitar_reserva``, ``cancelar_reserva``,
 ``agendar_emprestimo``, ``emitir_quitacao``) seguem ``app.acao_escrita``: sem
-``confirmar=True`` devolvem apenas uma prévia. ``emitir_quitacao`` **encerra o vínculo do
-estudante com a biblioteca** e exige um segundo confirmador explícito.
+``confirmar=True`` devolvem apenas uma prévia com ``token_confirmacao``, exigido na
+confirmação. ``emitir_quitacao`` **encerra o vínculo do estudante com a biblioteca** e exige
+um segundo confirmador explícito (sem ele a prévia não traz token).
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
 import warnings
 from dataclasses import dataclass, field
@@ -26,14 +28,24 @@ from sigaa_mcp.client import Navegador, SigaaError
 from sigaa_mcp.features.biblioteca import (
     MENU_ACERVO,
     TituloAcervo,
-    data_iso,
-    mensagens_pagina,
     montar_busca_acervo,
     parse_exemplares,
     parse_resultados_acervo,
 )
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, hoje_sigaa, mensagens_por_tipo, soup_of
+from sigaa_mcp.parsers import (
+    clean,
+    data_hora_iso,
+    extract_messages,
+    hoje_sigaa,
+    mensagens_por_tipo,
+    soup_of,
+)
+
+#: Mensagens do SIGAA (núcleo: ``ul.erros/info``, "Ops!" do portal beta, sem avisos globais).
+mensagens_pagina = extract_messages
+#: '21/11/2023 23:59' -> '2023-11-21T23:59'; '21/11/2023' -> '2023-11-21' (núcleo).
+data_iso = data_hora_iso
 
 MENU_SITUACAO = "Verificar minha Situação / Emitir Documento de Quitação"
 MENU_RESERVAS = "Visualizar Minhas Reservas"
@@ -880,14 +892,15 @@ async def cadastrar_biblioteca(
     vinculo: str | None = None,
     aceitar_termo: bool = False,
     confirmar: bool = False,
+    token_confirmacao: str | None = None,
 ) -> Any:
     """Cadastra o estudante para usar os serviços da biblioteca (Biblioteca > Cadastrar para
     Utilizar os Serviços da Biblioteca). AÇÃO DE ESCRITA.
 
     Sem confirmar=true NADA é feito (nem a tela de cadastro é aberta): devolve uma prévia com
     a situação atual (se já há cadastro, vínculos que permitem empréstimo) e os problemas.
-    Mostre a prévia ao usuário e só chame com confirmar=true após confirmação explícita. O
-    cadastro cria a senha numérica usada nos empréstimos; a senha do SIGAA, exigida pelo
+    Mostre a prévia ao usuário e só chame com confirmar=true e o token_confirmacao da prévia
+    após confirmação explícita. O cadastro cria a senha numérica usada nos empréstimos; a senha do SIGAA, exigida pelo
     formulário, é preenchida pelo servidor. Se o SIGAA exigir o Termo de Responsabilidade,
     nada é cadastrado até o usuário ler o termo e aceitar (aceitar_termo=true).
 
@@ -896,6 +909,7 @@ async def cadastrar_biblioteca(
         vinculo: vínculo a usar (texto da opção); padrão: o primeiro, recomendado pelo SIGAA.
         aceitar_termo: true somente se o usuário leu e aceitou o Termo de Responsabilidade.
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: token devolvido na prévia (obrigatório para confirmar).
     """
     client = get_client()
     async with client.navegar() as nav:
@@ -985,9 +999,20 @@ async def cadastrar_biblioteca(
             previa=previa,
             problemas=problemas,
             confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={
+                "vinculo": vinculo,
+                "vinculos_permitidos": previa["vinculos_que_permitem_emprestimo"],
+                # a senha não vai para a prévia; o token fica amarrado ao hash dela
+                "senha_biblioteca_sha256": hashlib.sha256(
+                    (senha_biblioteca or "").encode()
+                ).hexdigest(),
+                "aceitar_termo": aceitar_termo,
+            },
             executar=executar,
             aviso="NADA foi feito. Mostre esta prévia ao usuário e peça confirmação explícita; "
             "só então chame cadastrar_biblioteca de novo com confirmar=true.",
+            consulta="politicas_emprestimo(atualizar=true) (campo vinculo_em_uso)",
             cache_prefixo=CACHE,
             recusa="Cadastro na biblioteca não realizado",
         )
@@ -1019,13 +1044,15 @@ async def solicitar_reserva(
     biblioteca: str | None = None,
     id_titulo: str | None = None,
     confirmar: bool = False,
+    token_confirmacao: str | None = None,
 ) -> Any:
     """Solicita a reserva de um título do acervo (ícone "Solicitar Reserva" na ficha do
     título, Biblioteca > Pesquisar Material no Acervo). AÇÃO DE ESCRITA.
 
     Sem confirmar=true NADA é reservado: devolve uma prévia com o título encontrado, as
     bibliotecas que aceitam reserva e a disponibilidade dos exemplares. Mostre a prévia ao
-    usuário e só chame com confirmar=true após confirmação explícita. O SIGAA só aceita
+    usuário e só chame com confirmar=true e o token_confirmacao da prévia após confirmação
+    explícita. O SIGAA só aceita
     reserva de títulos sem exemplar disponível e avisa por e-mail quando o material chegar.
 
     Args:
@@ -1033,6 +1060,7 @@ async def solicitar_reserva(
         biblioteca: nome (ou trecho) da biblioteca; obrigatório se mais de uma aceitar reserva.
         id_titulo: id do título (campo id_titulo de pesquisar_acervo) para desambiguar.
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: token devolvido na prévia (obrigatório para confirmar).
     """
     material = clean(material)
     if len(material) < 2:
@@ -1095,9 +1123,16 @@ async def solicitar_reserva(
             previa=previa,
             problemas=problemas,
             confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={
+                "material": material,
+                "id_titulo": previa.get("id_titulo"),
+                "biblioteca": previa.get("biblioteca"),
+            },
             executar=executar,
             aviso="NADA foi reservado. Mostre esta prévia ao usuário e peça confirmação "
             "explícita; só então chame solicitar_reserva de novo com confirmar=true.",
+            consulta="minhas_reservas(atualizar=true)",
             cache_prefixo=CACHE,
             recusa="O SIGAA recusou a reserva",
         )
@@ -1116,16 +1151,20 @@ def _escolher_reserva(reservas: list[Reserva], alvo: str) -> tuple[int | None, s
 
 
 @ferramenta(ESCRITA)
-async def cancelar_reserva(reserva: str, confirmar: bool = False) -> Any:
+async def cancelar_reserva(
+    reserva: str, confirmar: bool = False, token_confirmacao: str | None = None
+) -> Any:
     """Cancela uma reserva ativa (Biblioteca > Reservas de Materiais > Visualizar Minhas
     Reservas, ícone "Cancelar Reserva"). AÇÃO DE ESCRITA.
 
     Sem confirmar=true NADA é cancelado: devolve uma prévia com a reserva escolhida. Mostre
-    a prévia ao usuário e só chame com confirmar=true após confirmação explícita.
+    a prévia ao usuário e só chame com confirmar=true e o token_confirmacao da prévia após
+    confirmação explícita.
 
     Args:
         reserva: trecho do título reservado ou a posição na lista de minhas_reservas (1, 2...).
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: token devolvido na prévia (obrigatório para confirmar).
     """
     async with get_client().navegar() as nav:
         pagina = await _abrir(nav, MENU_RESERVAS)
@@ -1156,9 +1195,16 @@ async def cancelar_reserva(reserva: str, confirmar: bool = False) -> Any:
             previa=previa,
             problemas=problemas,
             confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={
+                "titulo": alvo.titulo if alvo else None,
+                "biblioteca": alvo.biblioteca if alvo else None,
+                "data_solicitacao": alvo.data_solicitacao if alvo else None,
+            },
             executar=executar,
             aviso="NADA foi cancelado. Mostre esta prévia ao usuário e peça confirmação "
             "explícita; só então chame cancelar_reserva de novo com confirmar=true.",
+            consulta="minhas_reservas(atualizar=true)",
             cache_prefixo=CACHE,
             recusa="O SIGAA recusou o cancelamento",
         )
@@ -1235,6 +1281,7 @@ async def agendar_emprestimo(
     comentarios: str | None = None,
     id_titulo: str | None = None,
     confirmar: bool = False,
+    token_confirmacao: str | None = None,
 ) -> Any:
     """Solicita o agendamento de um empréstimo (Biblioteca > Empréstimos > Agendamento de
     Empréstimo > Novo Agendamento): a biblioteca separa o livro para retirada no dia e horário
@@ -1242,7 +1289,7 @@ async def agendar_emprestimo(
 
     Sem confirmar=true NADA é solicitado: devolve uma prévia com as bibliotecas e tipos de
     agendamento oferecidos e os problemas encontrados. Mostre a prévia ao usuário e só chame
-    com confirmar=true após confirmação explícita. Só livros com exemplar disponível.
+    com confirmar=true e o token_confirmacao da prévia após confirmação explícita. Só livros com exemplar disponível.
 
     Args:
         material: título do livro (como em pesquisar_acervo).
@@ -1253,6 +1300,7 @@ async def agendar_emprestimo(
         comentarios: observações para o bibliotecário (até 100 caracteres).
         id_titulo: id do título (campo id_titulo de pesquisar_acervo) para desambiguar.
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: token devolvido na prévia (obrigatório para confirmar).
     """
     material = clean(material)
     async with get_client().navegar() as nav:
@@ -1315,9 +1363,20 @@ async def agendar_emprestimo(
             previa=previa,
             problemas=problemas,
             confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={
+                "material": material,
+                "id_titulo": id_titulo,
+                "biblioteca": tela.get("bib") or biblioteca,
+                "tipo": tela.get("tp") or tipo,
+                "data": data,
+                "horario": horario,
+                "comentarios": comentarios,
+            },
             executar=executar,
             aviso="NADA foi solicitado. Mostre esta prévia ao usuário e peça confirmação "
             "explícita; só então chame agendar_emprestimo de novo com confirmar=true.",
+            consulta="meus_agendamentos(atualizar=true)",
             cache_prefixo=CACHE,
             recusa="Agendamento não realizado",
         )
@@ -1433,6 +1492,7 @@ async def emitir_quitacao(
     vinculo: str | None = None,
     confirmar: bool = False,
     confirmar_encerramento_vinculo: bool = False,
+    token_confirmacao: str | None = None,
 ) -> Any:
     """Emite o documento de quitação da biblioteca (Biblioteca > Verificar minha Situação /
     Emitir Documento de Quitação). AÇÃO DE ESCRITA IRREVERSÍVEL: ENCERRA O VÍNCULO do
@@ -1441,14 +1501,16 @@ async def emitir_quitacao(
 
     Sem confirmar=true NADA é feito: devolve um AVISO e a situação atual (vínculos,
     empréstimos ativos, pendências). Mostre o aviso ao usuário. Para executar são necessários
-    DOIS confirmadores explícitos: confirmar=true E confirmar_encerramento_vinculo=true, só
-    depois de o usuário declarar que entende que o vínculo com a biblioteca será encerrado.
+    DOIS confirmadores explícitos: confirmar_encerramento_vinculo=true (só depois de o usuário
+    declarar que entende que o vínculo com a biblioteca será encerrado; só com ele a prévia
+    traz token_confirmacao) e confirmar=true com o token_confirmacao dessa prévia.
 
     Args:
         vinculo: vínculo a quitar (trecho do nome), se houver mais de um com quitação.
         confirmar: true somente após confirmação explícita do usuário.
         confirmar_encerramento_vinculo: true somente se o usuário confirmou que quer
             ENCERRAR o vínculo com a biblioteca.
+        token_confirmacao: token devolvido na prévia (obrigatório para confirmar).
     """
     async with get_client().navegar() as nav:
         pagina = await _abrir(nav, MENU_SITUACAO)
@@ -1483,15 +1545,12 @@ async def emitir_quitacao(
             "emprestimos_ativos": pendentes,
             "vinculos": to_dict(res["vinculos"]),
         }
-        if confirmar and not confirmar_encerramento_vinculo:
-            return {
-                "ATENCAO": AVISO_QUITACAO,
-                "erro": "Quitação NÃO emitida: além de confirmar=true é obrigatório "
-                "confirmar_encerramento_vinculo=true, só depois de o usuário confirmar "
-                "explicitamente que quer ENCERRAR o vínculo com a biblioteca.",
-                "executado": False,
-                "previa": previa,
-            }
+        if not confirmar_encerramento_vinculo:
+            problemas.append(
+                "Quitação NÃO emitida: é obrigatório confirmar_encerramento_vinculo=true, só "
+                "depois de o usuário confirmar explicitamente que quer ENCERRAR o vínculo com a "
+                "biblioteca (só com ele a prévia traz token_confirmacao)."
+            )
 
         async def executar() -> dict[str, Any]:
             assert idx is not None
@@ -1513,10 +1572,17 @@ async def emitir_quitacao(
             previa=previa,
             problemas=problemas,
             confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={
+                "vinculo": escolhido,
+                "vinculo_detalhe": alvo.detalhe if alvo else None,
+                "confirmar_encerramento_vinculo": confirmar_encerramento_vinculo,
+            },
             executar=executar,
             aviso="NADA foi feito. " + AVISO_QUITACAO + " Mostre este aviso ao usuário; só "
             "execute se ele pedir explicitamente para ENCERRAR o vínculo, chamando "
             "emitir_quitacao com confirmar=true E confirmar_encerramento_vinculo=true.",
+            consulta="situacao_biblioteca(atualizar=true)",
             cache_prefixo=CACHE,
             recusa="O SIGAA recusou a quitação",
         )

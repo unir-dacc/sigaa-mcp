@@ -13,11 +13,11 @@ pessoal registrado aqui.
 | `meus_agendamentos(atualizar=False)` | `SOMENTE_LEITURA` | Biblioteca > Empréstimos > Agendamento de Empréstimo |
 | `politicas_emprestimo(biblioteca=None, vinculo=None, atualizar=False)` | `SOMENTE_LEITURA` | Biblioteca > Informações ao Usuário > Visualizar as Políticas de Empréstimo |
 | `vinculos_biblioteca(atualizar=False)` | `SOMENTE_LEITURA` | Biblioteca > Informações ao Usuário > Visualizar meus Vínculos no Sistema |
-| `cadastrar_biblioteca(senha_biblioteca=None, vinculo=None, aceitar_termo=False, confirmar=False)` | `ESCRITA` | Biblioteca > Cadastrar para Utilizar os Serviços da Biblioteca |
-| `solicitar_reserva(material, biblioteca=None, id_titulo=None, confirmar=False)` | `ESCRITA` | ficha do título no acervo > ícone "Solicitar Reserva" |
-| `cancelar_reserva(reserva, confirmar=False)` | `ESCRITA` | Visualizar Minhas Reservas > ícone "Cancelar Reserva" |
-| `agendar_emprestimo(material, biblioteca, data, horario=None, tipo=None, comentarios=None, id_titulo=None, confirmar=False)` | `ESCRITA` | Agendamento de Empréstimo > Novo Agendamento |
-| `emitir_quitacao(vinculo=None, confirmar=False, confirmar_encerramento_vinculo=False)` | `ESCRITA` | Verificar minha Situação > botão "Emitir Quitação" |
+| `cadastrar_biblioteca(senha_biblioteca=None, vinculo=None, aceitar_termo=False, confirmar=False, token_confirmacao=None)` | `ESCRITA` | Biblioteca > Cadastrar para Utilizar os Serviços da Biblioteca |
+| `solicitar_reserva(material, biblioteca=None, id_titulo=None, confirmar=False, token_confirmacao=None)` | `ESCRITA` | ficha do título no acervo > ícone "Solicitar Reserva" |
+| `cancelar_reserva(reserva, confirmar=False, token_confirmacao=None)` | `ESCRITA` | Visualizar Minhas Reservas > ícone "Cancelar Reserva" |
+| `agendar_emprestimo(material, biblioteca, data, horario=None, tipo=None, comentarios=None, id_titulo=None, confirmar=False, token_confirmacao=None)` | `ESCRITA` | Agendamento de Empréstimo > Novo Agendamento |
+| `emitir_quitacao(vinculo=None, confirmar=False, confirmar_encerramento_vinculo=False, token_confirmacao=None)` | `ESCRITA` | Verificar minha Situação > botão "Emitir Quitação" |
 
 Cache: `biblioteca:situacao`, `biblioteca:reservas`, `biblioteca:agendamentos`,
 `biblioteca:vinculos`, `biblioteca:politicas:<biblioteca>:<vinculo>`. Toda escrita executada
@@ -51,11 +51,19 @@ chama `invalidar_cache("biblioteca:")` (também limpa o cache da feature `biblio
   no item "Cadastrar para Utilizar os Serviços da Biblioteca".
 - `cadastrar_biblioteca` com `confirmar=false` **não faz nenhuma requisição ao item de
   cadastro**: a prévia usa só "Políticas de Empréstimo" (mostra se há vínculo em uso = já
-  cadastrado) e "Vínculos no Sistema". A senha da biblioteca nunca aparece na prévia (`******`).
+  cadastrado) e "Vínculos no Sistema". A senha da biblioteca nunca aparece na prévia (`******`);
+  o `token_confirmacao` fica amarrado ao SHA-256 dela.
+- Toda escrita exige `confirmar=true` **e** o `token_confirmacao` da prévia (uso único,
+  amarrado aos parâmetros resolvidos: id do título e biblioteca escolhida na reserva; título,
+  biblioteca e data da reserva cancelada; biblioteca/tipo resolvidos, data, horário e
+  comentários do agendamento; vínculo quitado). Conferência depois de `resultado_incerto`:
+  `politicas_emprestimo` (cadastro), `minhas_reservas` (reserva e cancelamento),
+  `meus_agendamentos` (agendamento) e `situacao_biblioteca` (quitação), com `atualizar=true`.
 - `emitir_quitacao`: prévia com `ATENCAO` (encerra o vínculo) como primeira chave, situação,
-  empréstimos ativos e pendências. Com `confirmar=true` sem
-  `confirmar_encerramento_vinculo=true` devolve erro **antes** de qualquer POST. Empréstimos
-  ativos, pendências ("color:red"), ausência do botão ou vínculo ambíguo viram `problemas`.
+  empréstimos ativos e pendências. Sem `confirmar_encerramento_vinculo=true` a prévia traz o
+  problema correspondente e **nenhum** token, e `confirmar=true` é recusado **antes** de
+  qualquer POST; o token só vem na prévia com os dois confirmadores. Empréstimos ativos,
+  pendências ("color:red"), ausência do botão ou vínculo ambíguo também viram `problemas`.
 
 ## Situação ("Verificar a Situação do Usuário") — real
 

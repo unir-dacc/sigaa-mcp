@@ -146,6 +146,7 @@ async def test_emitir_quitacao_so_previa(client):
     assert "ENCERRA O VÍNCULO" in res["ATENCAO"]
     assert "confirmar_encerramento_vinculo=true" in res["aviso"]
     assert isinstance(res["previa"]["emprestimos_ativos"], list)
+    assert res["token_confirmacao"] is None  # sem o 2º confirmador não há token
 
 
 async def test_cadastrar_biblioteca_so_previa(client):
