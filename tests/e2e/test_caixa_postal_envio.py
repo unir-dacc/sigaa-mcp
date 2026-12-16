@@ -75,6 +75,25 @@ async def test_buscar_por_sobrenome(client):
     _sem_login(r)
 
 
+async def test_buscar_com_curinga(client):
+    # % funciona como no SQL LIKE: "%silva" = Silva em qualquer parte do nome
+    r = await cp.buscar(client, "%Silva", 5)
+    assert r["consultas_sigaa"] == ["%silva"]
+    assert r["total"] >= 1 and 1 <= len(r["destinatarios"]) <= 5
+    for d in r["destinatarios"]:
+        assert REF_RE.match(d["ref"])
+        assert "silva" in cp._norm(d["nome"])
+    _sem_login(r)
+    # sem %, texto que não é o início do nome: repete com % entre as palavras
+    r = await cp.buscar(client, "silva santos", 5)
+    assert r["consultas_sigaa"][0] == "silva santos"
+    if r["consultas_sigaa"][1:]:
+        assert r["consultas_sigaa"][1:] == ["%silva%santos"]
+    for d in r["destinatarios"]:
+        assert all(t in cp._norm(d["nome"]) for t in ("silva", "santos"))
+    _sem_login(r)
+
+
 async def test_perfil_e_previa_de_um_docente(client):
     # um docente das turmas atuais: perfil por nome, depois busca e prévia por ref
     turmas = await _participantes(client)

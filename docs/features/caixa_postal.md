@@ -8,7 +8,7 @@ Módulo: `src/sigaa_mcp/features/caixa_postal.py`. Testes: `tests/features/test_
 |---|---|---|
 | `listar_mensagens(pasta="entrada", nao_lidas=False, atualizar=False)` | somente leitura | `{pasta, total, exibidas, nao_lidas_exibidas, mensagens: [...], avisos: [...]}` |
 | `ler_mensagem(mensagem, pasta="entrada")` | `readOnly=False, destructive=False, idempotent=True` (**marca como lida**) | `{id, assunto, texto, data, data_original, remetente, unidade, destinatario, aviso, anexos, pasta, estava_nao_lida}` |
-| `buscar_destinatarios(nome, limite=10)` | somente leitura | `{consulta, total, destinatarios: [{ref, nome, vinculo}], avisos}` |
+| `buscar_destinatarios(nome, limite=10)` | somente leitura | `{consulta, consultas_sigaa, total, destinatarios: [{ref, nome, vinculo}], avisos}` |
 | `perfil_usuario(ref_ou_nome, atualizar=False)` | somente leitura | `{nome, vinculo, departamento, formacao, curso, tem_foto, pagina_publica, ref, encontrado, turmas_em_comum, tipo?, descricao?, lattes?}` |
 | `enviar_mensagem(destinatarios, assunto, texto, enviar_copia_email=True, confirmar=False)` | `ESCRITA` | sem `confirmar`: `{enviado: false, previa, aviso}`; com: `{enviado, confirmado_pelo_sigaa, conferido_na_caixa_de_saida, mensagens, previa}` |
 
@@ -123,20 +123,38 @@ visível, ambos `NOME COMPLETO (login)`. O login é numérico de 11 dígitos (CP
 textual antigo; **nunca é devolvido**: o módulo gera `ref` = HMAC-SHA256 (chave aleatória por
 processo) do login, 10 hex, guardada só em memória por 1 hora.
 
-Comportamento observado: a busca casa com o início do nome **e** com trechos do meio
-("silva" → 45 pessoas; "jose" → 336, todas devolvidas de uma vez). Há homônimos (mesmo nome,
-logins diferentes). Segundo teste do orquestrador no navegador, nomes compostos às vezes
-trazem só uma pessoa, e respostas sobrepostas podem trazer a lista da consulta anterior. Por
-isso o módulo: (1) com nome composto e ≤ 1 resultado, consulta também o último termo e filtra
-por todos os termos; (2) confere que as sugestões contêm o texto buscado e repete uma vez se
-não contiverem; (3) avisa para refinar quando vem 1 resultado ou há homônimos. Acentos são
-indiferentes.
+Comportamento medido em 15/12/2026: o autocomplete faz **`LIKE '<texto>%'` sobre o nome sem
+acento**, ou seja, casa com o **início** do nome: "<nome> <2º nome>" acha; o mesmo texto com
+acento não acha ninguém; "<sobrenomes do fim>" não acha (não é o início). O `%` digitado
+funciona como no SQL: "%<sobrenomes do fim>" → 2 pessoas, "<nome>%<último sobrenome>" → 2,
+"%<2º nome> <sobrenome>" → 4, "%<sobrenome>" → 119, "%<sobrenome comum>%" → 443 (todas
+devolvidas de uma vez). Há homônimos (mesmo nome,
+logins diferentes) e respostas sobrepostas podem trazer a lista da consulta anterior.
+
+Por isso o módulo (`_buscar`/`_sugestoes`):
+
+1. envia a consulta **sem acentos e em minúsculas**, espaços simples, **preservando `%`**
+   (`texto_consulta`); exige ao menos 3 letras/dígitos além dos `%`;
+2. com `%`, envia como está (uma consulta);
+3. sem `%`, consulta pelo início do nome; se vier **≤ 1** pessoa e houver **2+ palavras**,
+   consulta também `%palavra1%palavra2...` (`consulta_curinga`: "souza lima" →
+   "%souza%lima"), une os resultados sem duplicar (por login) e mantém só quem tem todos os
+   termos; `consultas_sigaa` mostra o que foi enviado;
+4. valida a resposta: alguma sugestão precisa casar com a consulta como padrão `LIKE` sem
+   acento (`casa_like`: `%` = qualquer trecho, `_` = um caractere, pontuação/espaços
+   ignorados); senão repete uma vez e depois desiste com erro;
+5. avisa: nada encontrado → explica a busca pelo início e a dica do `%` (ou, com `%`, sugere
+   conferir a grafia/usar menos termos); 1 resultado → sugere o `%`; mais que o `limite` →
+   pede para refinar; homônimos → sugere `perfil_usuario`.
 
 ### Seleção, adição e envio
 
 1. Seleção (como o clique na sugestão): POST A4J com `form:usuarioAuto=<NOME (login)>`,
    `form:suggestion_selection=<índice na última lista>` e o parâmetro do `onselect`. Resposta
-   vazia (`Ajax-Update-Ids` vazio).
+   vazia (`Ajax-Update-Ids` vazio). Como o índice é o da **última** lista sugerida, antes de
+   selecionar o módulo consulta de novo até a pessoa aparecer (pelo login): o nome completo
+   sem acento (é o início do próprio nome), as palavras com curinga ("%maria%da%silva", caso a
+   pontuação do nome difira do nome sem acento do SIGAA) e a consulta que a achou.
 2. Adição: POST A4J com `form:addDestinatario=form:addDestinatario` (+ os mesmos campos).
    Resposta atualiza `form:usuarioAuto` (limpo), `form:suggestion` e `span#form:tabDestinatarios`
    com uma linha por destinatário (`<td>NOME (login)</td>` + link "Remover Destinatário"

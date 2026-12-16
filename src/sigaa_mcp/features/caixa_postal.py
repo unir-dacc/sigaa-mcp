@@ -554,6 +554,13 @@ async def ler_mensagem(mensagem: str, pasta: str = "entrada") -> dict[str, Any]:
 
 #: Sugestões devolvidas por padrão em ``buscar_destinatarios``.
 LIMITE_SUGESTOES = 10
+#: Dica devolvida quando a busca sem ``%`` acha pouca gente.
+DICA_CURINGA = (
+    "O SIGAA procura pelo INÍCIO do nome, sem acento ('maria sou' acha 'Maria Souza...'; "
+    "'souza' não acha 'Maria Souza'). Use % como curinga para qualquer trecho do nome: "
+    "'%souza' acha quem tem Souza em qualquer parte do nome; 'maria%souza' acha nomes que "
+    "começam com Maria e têm Souza depois."
+)
 #: Tempo (s) em que uma ``ref`` de destinatário continua válida na memória do servidor.
 TTL_REFS = 3600.0
 _CHAVE_REFS = secrets.token_bytes(16)
@@ -571,6 +578,8 @@ class Destinatario:
     valor: str = field(repr=False)
     login: str = field(repr=False)
     criado: float = field(default_factory=time.monotonic, repr=False)
+    #: consulta (como enviada ao SIGAA) que trouxe a pessoa; reaproveitada na seleção
+    consulta: str = field(default="", repr=False)
 
 
 @dataclass
@@ -604,6 +613,8 @@ def _guardar(d: Destinatario) -> None:
     anterior = _REFS.get(d.ref)
     if anterior is not None and anterior.valor and not d.valor:
         d.valor = anterior.valor
+    if anterior is not None and anterior.consulta and not d.consulta:
+        d.consulta = anterior.consulta
     _REFS[d.ref] = d
 
 
@@ -746,6 +757,41 @@ def _contem_todos(nome: str, consulta: str) -> bool:
     return all(p in alvo for p in _norm(consulta).split())
 
 
+def texto_consulta(texto: str) -> str:
+    """Consulta como o autocomplete do SIGAA a compara: sem acento, minúsculas e espaços
+    simples. Preserva ``%`` (curinga do ``LIKE``) e o resto do que foi digitado."""
+    sem = unicodedata.normalize("NFKD", texto)
+    sem = "".join(c for c in sem if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", sem).strip().casefold()
+
+
+def _so_letras(texto: str) -> str:
+    return re.sub(r"[^0-9a-z]", "", texto_consulta(texto))
+
+
+def consulta_curinga(texto: str) -> str:
+    """'souza lima' -> '%souza%lima': as palavras em qualquer parte do nome, nessa ordem."""
+    return "%" + "%".join(_norm(texto).split())
+
+
+def casa_like(nome: str, padrao: str) -> bool:
+    """``nome`` casa com a consulta como no SIGAA, ``LIKE '<padrao>%'`` sobre o nome sem
+    acento? (medido em 15/12/2026: sem ``%`` a busca é pelo INÍCIO do nome).
+
+    ``%`` = qualquer trecho, ``_`` = um caractere. Espaços e pontuação são ignorados na
+    comparação, pois o nome sem acento do SIGAA pode diferir nesses detalhes.
+    """
+    partes = []
+    for c in texto_consulta(padrao):
+        if c == "%":
+            partes.append(".*")
+        elif c == "_":
+            partes.append(".?")
+        elif c.isascii() and c.isalnum():
+            partes.append(re.escape(c))
+    return re.match("".join(partes), _so_letras(nome)) is not None
+
+
 def texto_para_html(texto: str) -> str:
     """Corpo da mensagem: o editor do SIGAA (TinyMCE) envia HTML. Escapa e mantém parágrafos."""
     paragrafos = [p for p in re.split(r"\n\s*\n", texto.strip()) if p.strip()]
@@ -837,10 +883,12 @@ async def _ajax(nav: Navegador, comp: _Composicao, extra: dict[str, str]) -> htt
 async def _sugestoes(nav: Navegador, comp: _Composicao, consulta: str) -> list[Destinatario]:
     """Uma consulta ao suggestionbox; repete uma vez se a resposta for de outra consulta.
 
-    A consulta vai SEM acentos e em minúsculas: no SIGAA real, "joão henrique" não acha
-    ninguém e "joao henrique" acha (medido em 15/12/2026).
+    O SIGAA faz ``LIKE '<consulta>%'`` sobre o nome sem acento (medido em 15/12/2026):
+    "<nome> <2º nome>" acha; com acento, ou com sobrenomes do fim (não é o início), não acha
+    nada; com ``%`` funciona como no SQL ("%<sobrenomes>", "<nome>%<sobrenome>").
+    Por isso a consulta vai SEM acentos e em minúsculas, preservando ``%``.
     """
-    consulta = _norm(consulta)
+    consulta = texto_consulta(consulta)
     extra = {
         "form:usuarioAuto": consulta,
         "form:suggestion": "form:suggestion",
@@ -849,27 +897,39 @@ async def _sugestoes(nav: Navegador, comp: _Composicao, consulta: str) -> list[D
     }
     for _ in range(2):
         itens = parse_sugestoes((await _ajax(nav, comp, extra)).text)
-        # validação: alguma sugestão contém a consulta (senão é resposta de outra consulta)
-        if not itens or any(_norm(consulta) in _norm(d.nome) for d in itens):
+        # validação: alguma sugestão casa com o padrão (senão é resposta de outra consulta)
+        if not itens or any(casa_like(d.nome, consulta) for d in itens):
+            for d in itens:
+                d.consulta = consulta
             return itens
     raise SigaaError("O SIGAA devolveu sugestões que não correspondem à busca; tente de novo.")
 
 
-async def _buscar(nav: Navegador, comp: _Composicao, nome: str) -> list[Destinatario]:
-    consulta = clean(nome)
-    if len(_norm(consulta).replace(" ", "")) < 3:
+async def _buscar(
+    nav: Navegador, comp: _Composicao, nome: str
+) -> tuple[list[Destinatario], list[str]]:
+    """Sugestões para ``nome`` e as consultas enviadas ao SIGAA.
+
+    Com ``%``, a consulta vai como está (sem acento). Sem ``%``, busca pelo início do nome;
+    se vier no máximo 1 pessoa e houver 2+ palavras, consulta também ``%palavra1%palavra2``
+    (palavras em qualquer parte do nome) e junta os resultados que têm todos os termos.
+    """
+    consulta = texto_consulta(clean(nome))
+    if len(_so_letras(consulta)) < 3:
         raise SigaaError("Digite ao menos 3 letras do nome para buscar destinatários.")
+    consultas = [consulta]
     itens = await _sugestoes(nav, comp, consulta)
-    partes = _norm(consulta).split()
-    if len(partes) > 2 and not itens:
-        # o SIGAA casa a consulta com o INÍCIO do nome; se o texto não for um prefixo exato
-        # (ex.: "joao henrique carmo"), amplia com as duas primeiras palavras e filtra
-        # pelos termos digitados
-        extras = await _sugestoes(nav, comp, " ".join(partes[:2]))
-        itens = [d for d in extras if _contem_todos(d.nome, consulta)]
+    if "%" not in consulta and len(itens) <= 1 and len(_norm(consulta).split()) >= 2:
+        curinga = consulta_curinga(consulta)
+        consultas.append(curinga)
+        vistos = {d.login for d in itens}
+        for d in await _sugestoes(nav, comp, curinga):
+            if d.login not in vistos and _contem_todos(d.nome, consulta):
+                vistos.add(d.login)
+                itens.append(d)
     for d in itens:
         _guardar(d)
-    return itens
+    return itens, consultas
 
 
 def _resumo_destinatario(d: Destinatario, vinculos: dict[str, Participante]) -> dict[str, Any]:
@@ -881,22 +941,30 @@ async def buscar(client: SigaaClient, nome: str, limite: int = LIMITE_SUGESTOES)
     """Sugestões do campo "Para:" (somente consulta: nada é enviado)."""
     async with client.navegar() as nav:
         comp = await _abrir_composicao(nav)
-        itens = await _buscar(nav, comp, nome)
+        itens, consultas = await _buscar(nav, comp, nome)
     limite = max(1, min(int(limite), 50))
     vinculos = _participantes_em_cache()
     nomes = [_norm(d.nome) for d in itens]
     homonimos = len(nomes) != len(set(nomes))
+    curinga = "%" in consultas[0]
     avisos: list[str] = []
     if not itens:
-        avisos.append("Nenhuma pessoa encontrada com esse nome.")
+        if curinga:
+            avisos.append(
+                f"Nenhuma pessoa encontrada com o padrão '{consultas[0]}'. Confira a grafia "
+                "ou use menos termos (ex.: '%lima')."
+            )
+        else:
+            avisos.append("Nenhuma pessoa encontrada com esse nome. " + DICA_CURINGA)
     if len(itens) > limite:
         avisos.append(
-            f"Mostrando {limite} de {len(itens)} pessoas; refine a busca (ex.: nome e sobrenome)."
+            f"Mostrando {limite} de {len(itens)} pessoas; refine a busca (ex.: nome e "
+            "sobrenome, ou 'nome%sobrenome')."
         )
-    if len(itens) <= 1:
+    if len(itens) == 1 and not curinga:
         avisos.append(
-            "O SIGAA pode não sugerir todas as pessoas com esse nome; se não encontrou quem "
-            "procurava, digite o nome a partir do início (ex.: nome e primeiro sobrenome)."
+            "Só 1 pessoa encontrada; se não for quem você procurava, tente com curinga. "
+            + DICA_CURINGA
         )
     if homonimos:
         avisos.append(
@@ -905,6 +973,7 @@ async def buscar(client: SigaaClient, nome: str, limite: int = LIMITE_SUGESTOES)
         )
     return {
         "consulta": nome,
+        "consultas_sigaa": consultas,
         "total": len(itens),
         "destinatarios": [_resumo_destinatario(d, vinculos) for d in itens[:limite]],
         "avisos": avisos,
@@ -927,7 +996,7 @@ async def _resolver(nav: Navegador, comp: _Composicao | None, alvo: str) -> Dest
     if comp is None:
         raise SigaaError(f"Destinatário '{alvo}' não resolvido.")
     nome = _REFS[alvo].nome if alvo in _REFS else alvo
-    itens = await _buscar(nav, comp, nome)
+    itens, _ = await _buscar(nav, comp, nome)
     if alvo in _REFS:  # ref vinda de perfil_usuario: casa pelo login
         alvo_login = _REFS[alvo].login
         achado = next((d for d in itens if d.login == alvo_login), None)
@@ -949,12 +1018,12 @@ async def _resolver(nav: Navegador, comp: _Composicao | None, alvo: str) -> Dest
 async def _adicionar(nav: Navegador, comp: _Composicao, d: Destinatario) -> None:
     """Seleciona a sugestão (como o clique no autocomplete) e clica em "Adicionar
     Destinatário"; confere que a pessoa entrou na lista do formulário."""
-    # a seleção usa o índice na ÚLTIMA lista sugerida; nomes compostos podem não trazer a
-    # pessoa (o SIGAA corta a lista), então tenta também o último e o primeiro termo
-    partes = d.nome.split()
-    consultas = [d.nome] + [p for p in (partes[-1:] + partes[:1]) if len(_norm(p)) >= 3]
+    # a seleção usa o índice na ÚLTIMA lista sugerida, então a última consulta precisa
+    # trazer a pessoa: o nome completo (é o início do próprio nome), as palavras com curinga
+    # ("%maria%da%silva", caso a pontuação do nome difira) e a consulta que a achou
+    consultas = [texto_consulta(d.nome), consulta_curinga(d.nome), d.consulta]
     indice = None
-    for consulta in dict.fromkeys(consultas):
+    for consulta in dict.fromkeys(c for c in consultas if c):
         itens = await _sugestoes(nav, comp, consulta)
         indice = next((i for i, x in enumerate(itens) if x.login == d.login), None)
         if indice is not None:
@@ -1212,13 +1281,21 @@ async def buscar_destinatarios(nome: str, limite: int = LIMITE_SUGESTOES) -> dic
     do SIGAA, com a mesma sugestão automática do campo "Para:" do formulário de envio.
 
     Retorna nome e ref (identificador opaco para enviar_mensagem e perfil_usuario; vale por
-    1 hora nesta execução do servidor). O SIGAA busca pelo início do nome ou por trechos
-    dele; nomes compostos podem trazer só parte das pessoas, então tente também o
-    sobrenome. vinculo (docente/discente) só aparece se a pessoa já foi vista nos
+    1 hora nesta execução do servidor), o total encontrado e as consultas enviadas ao SIGAA
+    (consultas_sigaa). vinculo (docente/discente) só aparece se a pessoa já foi vista nos
     participantes das suas turmas (veja perfil_usuario). Nada é enviado.
 
+    Como o SIGAA busca: pelo INÍCIO do nome, sem diferenciar acentos/maiúsculas ("maria
+    sou" acha "Maria Souza Lima"; "souza lima" sozinho não acha). Use % como curinga
+    (qualquer trecho), como no SQL LIKE: "%silva" acha quem tem Silva em qualquer parte do
+    nome; "maria%lima" acha nomes que começam com Maria e têm Lima depois; "%souza lima"
+    acha quem tem "Souza Lima" no meio ou no fim. Sem %, se vier no máximo 1 pessoa e houver
+    2+ palavras, a busca é repetida automaticamente com curinga entre as palavras
+    ("souza lima" -> "%souza%lima").
+
     Args:
-        nome: ao menos 3 letras do nome (ex.: "maria", "silva", "joão henrique").
+        nome: ao menos 3 letras do nome, com ou sem % (ex.: "maria", "joão pedro",
+            "%silva", "maria%lima").
         limite: máximo de pessoas devolvidas (padrão 10, máximo 50).
     """
     try:
