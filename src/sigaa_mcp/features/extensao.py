@@ -33,7 +33,14 @@ from sigaa_mcp.app import DOWNLOAD_LOCAL, SOMENTE_LEITURA, cached, ferramenta, g
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.downloads import eh_html, eh_pdf, pasta_destino, salvar_sem_sobrescrever
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
+from sigaa_mcp.parsers import (
+    cabecalho_tabela,
+    clean,
+    extract_messages,
+    ler_tabela,
+    normalizar,
+    soup_of,
+)
 
 # --------------------------------------------------------------------------- modelos
 
@@ -179,37 +186,23 @@ def eh_portal(html: str | BeautifulSoup) -> bool:
     return parsers.eh_portal(html) or link_menu_extensao(html, "Consultar Ações") is not None
 
 
-def _cabecalho(tabela: Tag) -> list[str]:
-    tr = tabela.select_one("thead tr")
-    if tr is None:
-        tr = next((t for t in tabela.find_all("tr") if t.find("th", recursive=False)), None)
-    cab: list[str] = []
-    for c in tr.find_all(["th", "td"], recursive=False) if tr is not None else []:
-        cab += [clean(c.get_text(" "))] * int(c.get("colspan") or 1)
-    return cab
+#: Rótulos das colunas, ``colspan`` expandido (``parsers.cabecalho_tabela``).
+_cabecalho = cabecalho_tabela
 
 
 def linhas_listagem(tabela: Tag) -> list[tuple[dict[str, str], list[Tag]]]:
-    """Linhas de uma ``table.listagem`` simples: ``({rótulo: texto}, células)``.
+    """Linhas de uma ``table.listagem`` simples: ``({rótulo: texto}, células td)``
+    (``parsers.ler_tabela``).
 
-    Colunas sem rótulo (ícones) e colunas pessoais ficam de fora do dicionário; linhas com
-    uma única célula (aviso de lista vazia) são ignoradas (``mensagens`` as lê).
+    Colunas sem rótulo (ícones), vazias e pessoais ficam de fora do dicionário; linhas com
+    uma única célula (aviso de lista vazia) não são itens (``mensagens`` as lê).
     """
-    cab = _cabecalho(tabela)
-    out: list[tuple[dict[str, str], list[Tag]]] = []
-    for tr in tabela.find_all("tr"):
-        if tr.find_parent("table") is not tabela or tr.find_parent("thead") is not None:
-            continue
-        tds = tr.find_all("td", recursive=False)
-        if len(tds) < 2:
-            continue
-        campos: dict[str, str] = {}
-        for rotulo, td in zip(cab, tds, strict=False):
-            if rotulo and not _COLUNA_PESSOAL.match(_norm(rotulo)):
-                campos.setdefault(rotulo, clean(td.get_text(" ")))
-        if any(campos.values()):  # linha vazia (só ícones) não é item
-            out.append((campos, tds))
-    return out
+    linhas, _ = ler_tabela(tabela, excluir=_COLUNA_PESSOAL)
+    return [
+        (linha.campos, tds)
+        for linha in linhas
+        if len(tds := linha.tr.find_all("td", recursive=False)) >= 2
+    ]
 
 
 def _campo(campos: dict[str, str], *prefixos: str) -> str | None:

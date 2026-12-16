@@ -28,7 +28,7 @@ from sigaa_mcp import jsf, parsers
 from sigaa_mcp.app import SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
+from sigaa_mcp.parsers import clean, extract_messages, ler_tabela, normalizar, soup_of
 
 
 @dataclass(frozen=True)
@@ -129,14 +129,6 @@ def eh_portal(html: str | BeautifulSoup) -> bool:
     return parsers.eh_portal(html, [t.link for t in TIPOS[:3]])
 
 
-def _cabecalho(tabela: Tag) -> list[str]:
-    tr = tabela.select_one("thead tr") or tabela.find("tr")
-    cab: list[str] = []
-    for c in tr.find_all(["th", "td"], recursive=False) if tr is not None else []:
-        cab += [clean(c.get_text(" "))] * int(c.get("colspan") or 1)
-    return cab
-
-
 def _atalhos(s: Solicitacao) -> None:
     for rotulo, valor in s.campos.items():
         r = _norm(rotulo)
@@ -149,7 +141,8 @@ def _atalhos(s: Solicitacao) -> None:
 
 
 def parse_solicitacoes(html: str) -> tuple[list[Solicitacao], list[str]]:
-    """Linhas das ``table.listagem`` da página (cabeçalho lido dinamicamente) e mensagens.
+    """Linhas das ``table.listagem`` da página (``parsers.ler_tabela``: cabeçalho lido
+    dinamicamente) e mensagens.
 
     Linha única com ``colspan`` ("Nenhum Solicitação Cadastrada.") vira mensagem; colunas
     pessoais (Discente, Matrícula...) e de ícones ficam de fora.
@@ -160,27 +153,12 @@ def parse_solicitacoes(html: str) -> tuple[list[Solicitacao], list[str]]:
         return [], msgs
     out: list[Solicitacao] = []
     for tabela in soup.select("table.listagem"):
-        cab = _cabecalho(tabela)
-        for tr in tabela.find_all("tr"):
-            if tr.find_parent("thead") is not None or tr.find_parent("table") is not tabela:
-                continue
-            tds = tr.find_all("td", recursive=False)
-            if not tds:
-                continue
-            if len(tds) == 1:
-                t = clean(tds[0].get_text(" "))
-                if t and t not in msgs and int(tds[0].get("colspan") or 1) > 1:
-                    msgs.append(t)
-                continue
-            s = Solicitacao()
-            for rotulo, td in zip(cab, tds, strict=False):
-                valor = clean(td.get_text(" "))
-                if not rotulo or not valor or _COLUNAS_PESSOAIS.match(_norm(rotulo)):
-                    continue
-                s.campos.setdefault(rotulo, valor)
-            if s.campos:
-                _atalhos(s)
-                out.append(s)
+        linhas, vazias = ler_tabela(tabela, excluir=_COLUNAS_PESSOAIS)
+        msgs += [m for m in vazias if m not in msgs]
+        for linha in linhas:
+            s = Solicitacao(campos=dict(linha.campos))
+            _atalhos(s)
+            out.append(s)
     return out, msgs
 
 

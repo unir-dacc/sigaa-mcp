@@ -11,6 +11,7 @@ import re
 import unicodedata
 import warnings
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -312,6 +313,160 @@ def login_error(html: str) -> str | None:
     if "Usuário e/ou senha inválidos" in html:
         return "Usuário e/ou senha inválidos"
     return None
+
+
+# --------------------------------------------------------------------------- tabelas e privacidade
+
+#: Rótulos (normalizados: sem acento, minúsculos) de colunas/campos com dados pessoais do
+#: estudante ou de terceiros, que nunca são devolvidos. "Nome" só sozinho ou "Nome do
+#: discente/aluno/usuário/interessado" (não "Nome do Projeto"). Features com outra política
+#: passam o próprio padrão em ``excluir=``.
+COLUNAS_PESSOAIS = re.compile(
+    r"^(?:(?:discente|aluno|estudante|interessado|manifestante|requerente|matricula|cpf|rg|"
+    r"identidade|e-?mail|telefone|celular|fone|endereco|cep|data de nascimento|criad[oa] por|"
+    r"criador|autor|siape)\b|nome(?: completo| do (?:discente|aluno|usuario|interessado))?\s*$)"
+)
+#: Textos de célula que significam "sem valor".
+VAZIOS = frozenset({"", "-", "--", "---"})
+
+_MATRICULA_RE = re.compile(r"\s*\bMatr[íi]cula\s*:?\s*\d{6,}\.?", re.IGNORECASE)
+_CPF_RE = re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b")
+_EMAIL_RE = re.compile(r"\b[\w.+-]+@([\w-]+\.)+[\w-]+\b")
+_TELEFONE_RE = re.compile(r"(?<!\d)(?:\(?\d{2}\)?\s?)?9?\d{4}[-\s]\d{4}(?!\d)")
+
+
+def anonimizar(texto: str) -> str:
+    """Remove de um texto livre a "Matrícula: 2023..." (que o SIGAA põe em algumas mensagens
+    "Ops!"), CPF, telefones e e-mails não institucionais (``...unir.br`` ficam)."""
+    texto = _MATRICULA_RE.sub("", texto)
+    texto = _CPF_RE.sub("[CPF omitido]", texto)
+    texto = _EMAIL_RE.sub(
+        lambda m: m.group(0) if m.group(0).casefold().endswith("unir.br") else "[e-mail omitido]",
+        texto,
+    )
+    return _TELEFONE_RE.sub("[telefone omitido]", texto).strip()
+
+
+@dataclass
+class LinhaTabela:
+    """Linha de dados de uma tabela: ``campos`` (rótulo da coluna -> texto; só colunas com
+    rótulo e valor, sem as pessoais), o ``tr`` e as ``celulas`` originais (para achar
+    ícones/links) e o ``grupo`` (linha de agrupamento anterior, com ``grupos=True``)."""
+
+    campos: dict[str, str]
+    tr: Tag
+    celulas: list[Tag]
+    grupo: str | None = None
+
+
+def _celulas(tr: Tag) -> list[Tag]:
+    return tr.find_all(["td", "th"], recursive=False)
+
+
+def _rotulos(tr: Tag) -> list[str]:
+    cab: list[str] = []
+    for c in _celulas(tr):
+        cab += [clean(c.get_text(" ")).rstrip("*").strip()] * int(c.get("colspan") or 1)
+    return cab
+
+
+def linhas_proprias(tabela: Tag) -> list[Tag]:
+    """``<tr>`` da própria tabela: sem os de tabelas aninhadas, do ``thead`` e do ``tfoot``."""
+    return [
+        tr
+        for tr in tabela.find_all("tr")
+        if tr.find_parent("table") is tabela and tr.find_parent(["thead", "tfoot"]) is None
+    ]
+
+
+def cabecalho_tabela(tabela: Tag) -> list[str]:
+    """Rótulos das colunas (texto original, sem "*" de obrigatório), expandindo ``colspan``:
+    última linha do ``thead`` ou, sem ele, a 1ª linha da tabela com ``th``."""
+    linhas = [tr for tr in tabela.select("thead tr") if tr.find_parent("table") is tabela]
+    tr = (
+        linhas[-1]
+        if linhas
+        else next((t for t in linhas_proprias(tabela) if t.find("th", recursive=False)), None)
+    )
+    return _rotulos(tr) if tr is not None else []
+
+
+def indice_coluna(cabecalho: list[str], *prefixos: str, padrao: int | None = None) -> int | None:
+    """Índice da 1ª coluna cujo rótulo começa com um dos ``prefixos`` (sem acento/maiúsculas),
+    tentados em ordem de prioridade; ``padrao`` se nenhum casar. Ex.:
+    ``indice_coluna(cab, "situação", "status")``."""
+    cab = [normalizar(c) for c in cabecalho]
+    for p in prefixos:
+        alvo = normalizar(p)
+        for i, c in enumerate(cab):
+            if c.startswith(alvo):
+                return i
+    return padrao
+
+
+def _eh_grupo(tr: Tag, celula: Tag) -> bool:
+    """Linha de agrupamento (``td.subFormulario`` ou texto em negrito), não mensagem."""
+    if "vazio" in (tr.get("class") or []):
+        return False
+    return (
+        "subFormulario" in (celula.get("class") or [])
+        or "bold" in (celula.get("style") or "")
+        or celula.find(["b", "strong"]) is not None
+    )
+
+
+def ler_tabela(
+    tabela: Tag,
+    *,
+    excluir: re.Pattern[str] | None = COLUNAS_PESSOAIS,
+    grupos: bool = False,
+    anonimizar_textos: bool = False,
+) -> tuple[list[LinhaTabela], list[str]]:
+    """Linhas de dados de uma tabela de listagem (``table.listagem``...) com o cabeçalho lido
+    dinamicamente (``cabecalho_tabela``) e as mensagens de "lista vazia".
+
+    * linha só de ``th`` com 2+ colunas no meio da tabela = novo cabeçalho (tabelas em seções);
+    * linha de uma célula (``colspan``, ``tr.vazio`` ou tabela de várias colunas) = mensagem
+      ("Nenhum item foi encontrado") ou, com ``grupos=True``, agrupamento (``td.subFormulario``
+      ou negrito: vale para as linhas seguintes);
+    * colunas sem rótulo (ícones), valores vazios (``VAZIOS``: "", "-", "--") e rótulos que
+      casam com ``excluir`` (aplicado ao rótulo normalizado; padrão ``COLUNAS_PESSOAIS``)
+      ficam de fora; linha sem nenhum campo não entra;
+    * ``anonimizar_textos=True`` passa valores e mensagens por ``anonimizar``.
+    """
+    cab = cabecalho_tabela(tabela)
+    linhas: list[LinhaTabela] = []
+    msgs: list[str] = []
+    grupo: str | None = None
+    for tr in linhas_proprias(tabela):
+        cels = _celulas(tr)
+        if not cels:
+            continue
+        so_th = tr.find("td", recursive=False) is None
+        if so_th and len(cels) > 1:  # cabeçalho (de novo, em tabelas divididas em seções)
+            cab = _rotulos(tr)
+            continue
+        if len(cels) == 1:
+            c = cels[0]
+            t = clean(c.get_text(" "))
+            if grupos and not so_th and _eh_grupo(tr, c):
+                grupo = t or grupo
+                continue
+            colspan = int(c.get("colspan") or 1) > 1
+            if so_th or colspan or "vazio" in (tr.get("class") or []) or len(cab) != 1:
+                t = anonimizar(t) if anonimizar_textos else t
+                if (colspan or not so_th) and t not in VAZIOS and t not in msgs and t not in cab:
+                    msgs.append(t)
+                continue
+        campos: dict[str, str] = {}
+        for rotulo, c in zip(cab, cels, strict=False):
+            v = clean(c.get_text(" "))
+            if not rotulo or v in VAZIOS or (excluir and excluir.match(normalizar(rotulo))):
+                continue
+            campos.setdefault(rotulo, anonimizar(v) if anonimizar_textos else v)
+        if campos:
+            linhas.append(LinhaTabela(campos=campos, tr=tr, celulas=cels, grupo=grupo))
+    return linhas, msgs
 
 
 # --------------------------------------------------------------------------- portal do discente

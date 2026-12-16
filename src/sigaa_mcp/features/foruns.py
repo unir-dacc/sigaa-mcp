@@ -44,6 +44,7 @@ from sigaa_mcp.parsers import (
     clean,
     clean_multiline,
     extract_messages,
+    indice_coluna,
     normalizar,
     resultado_operacao,
     sem_acento,
@@ -231,12 +232,9 @@ def _cabecalho(tabela: Tag) -> list[str]:
     return [_norm(th.get_text(" ")) for th in ths]
 
 
-def _coluna(cab: list[str], *prefixos: str) -> int | None:
-    for p in prefixos:
-        for i, c in enumerate(cab):
-            if c.startswith(p):
-                return i
-    return None
+#: Índice da 1ª coluna que começa com um dos prefixos, em ordem de prioridade
+#: (``parsers.indice_coluna``).
+_coluna = indice_coluna
 
 
 def _celula(tds: list[Tag], i: int | None) -> Tag | None:

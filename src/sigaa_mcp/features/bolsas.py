@@ -35,7 +35,14 @@ from sigaa_mcp.app import DOWNLOAD_LOCAL, SOMENTE_LEITURA, cached, ferramenta, g
 from sigaa_mcp.client import Navegador, SigaaClient, SigaaError
 from sigaa_mcp.downloads import eh_pdf, mime_de, pasta_destino, salvar_sem_sobrescrever
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
+from sigaa_mcp.parsers import (
+    cabecalho_tabela,
+    clean,
+    extract_messages,
+    ler_tabela,
+    normalizar,
+    soup_of,
+)
 
 # --------------------------------------------------------------------------- menu
 
@@ -147,15 +154,8 @@ def eh_portal(html: str | BeautifulSoup) -> bool:
     return parsers.eh_portal(html, (CONSULTAR_ADESOES,))
 
 
-def _cabecalho(tabela: Tag) -> list[str]:
-    tr = tabela.select_one("thead tr")
-    if tr is None:
-        tr = next((t for t in tabela.find_all("tr") if t.find("th", recursive=False)), None)
-    cab: list[str] = []
-    for c in tr.find_all(["th", "td"], recursive=False) if tr is not None else []:
-        rotulo = clean(c.get_text(" ")).rstrip("*").strip()
-        cab += [rotulo] * int(c.get("colspan") or 1)
-    return cab
+#: Rótulos das colunas sem o "*" de obrigatório (``parsers.cabecalho_tabela``).
+_cabecalho = cabecalho_tabela
 
 
 def _linhas_dados(tabela: Tag) -> list[Tag]:
@@ -177,23 +177,10 @@ def _titulo(tabela: Tag) -> str | None:
 
 def parse_tabela(tabela: Tag) -> Tabela:
     """Linhas pelo cabeçalho (colunas sem rótulo, vazias e pessoais ficam de fora); linha
-    única com ``colspan`` ("Não foi encontrada nenhuma...") vira mensagem."""
-    cab = _cabecalho(tabela)
-    res = Tabela(titulo=_titulo(tabela))
-    for tr in _linhas_dados(tabela):
-        tds = tr.find_all("td", recursive=False)
-        if len(tds) == 1 and int(tds[0].get("colspan") or 1) > 1:
-            if (t := clean(tds[0].get_text(" "))) and t not in res.mensagens:
-                res.mensagens.append(t)
-            continue
-        linha: dict[str, str] = {}
-        for rotulo, td in zip(cab, tds, strict=False):
-            valor = clean(td.get_text(" "))
-            if rotulo and valor and not _COLUNAS_PESSOAIS.match(_norm(rotulo)):
-                linha.setdefault(rotulo, valor)
-        if linha:
-            res.linhas.append(linha)
-    return res
+    única com ``colspan`` ("Não foi encontrada nenhuma...") vira mensagem
+    (``parsers.ler_tabela``)."""
+    linhas, msgs = ler_tabela(tabela, excluir=_COLUNAS_PESSOAIS)
+    return Tabela(titulo=_titulo(tabela), linhas=[li.campos for li in linhas], mensagens=msgs)
 
 
 def parse_tabelas(html: str | BeautifulSoup) -> list[Tabela]:

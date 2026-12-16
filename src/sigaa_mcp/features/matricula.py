@@ -51,6 +51,7 @@ from sigaa_mcp.parsers import (
     clean,
     clean_multiline,
     extract_messages,
+    indice_coluna,
     normalizar_periodo,
     sem_acento,
     soup_of,
@@ -300,15 +301,9 @@ def _cabecalho(tabela: Tag) -> list[str]:
     return [clean(c.get_text(" ")) for c in tr.find_all(["th", "td"], recursive=False)]
 
 
-def _coluna(cabecalho: list[str], *nomes: str) -> int | None:
-    """Índice da primeira coluna cujo cabeçalho começa com um dos ``nomes`` (sem acento)."""
-    cab = [_sem_acento(c) for c in cabecalho]
-    for nome in nomes:
-        alvo = _sem_acento(nome)
-        for i, c in enumerate(cab):
-            if c.startswith(alvo):
-                return i
-    return None
+#: Índice da 1ª coluna que começa com um dos prefixos, em ordem de prioridade
+#: (``parsers.indice_coluna``).
+_coluna = indice_coluna
 
 
 def _celula(tds: list[Tag], i: int | None) -> Tag | None:

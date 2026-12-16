@@ -17,7 +17,15 @@ from bs4 import BeautifulSoup, Tag
 
 from sigaa_mcp import jsf, parsers
 from sigaa_mcp.client import Navegador, SigaaError
-from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
+from sigaa_mcp.parsers import (
+    cabecalho_tabela,
+    clean,
+    extract_messages,
+    ler_tabela,
+    linhas_proprias,
+    normalizar,
+    soup_of,
+)
 from sigaa_mcp.parsers import erro_interno as parsers_erro_interno
 
 #: Colunas com dados pessoais (do estudante ou de terceiros) que nunca são devolvidas.
@@ -93,67 +101,25 @@ async def abrir_menu(
     return await nav.clicar_link(portal, link, timeout=timeout)
 
 
-def cabecalho(tabela: Tag) -> list[str]:
-    """Rótulos das colunas (texto original), expandindo ``colspan``; usa a última linha do
-    ``thead`` (ou a primeira linha com ``th``)."""
-    linhas = tabela.select("thead tr")
-    tr = (
-        linhas[-1]
-        if linhas
-        else next((t for t in tabela.find_all("tr") if t.find("th", recursive=False)), None)
-    )
-    cab: list[str] = []
-    if tr is None:
-        return cab
-    for c in tr.find_all(["th", "td"], recursive=False):
-        cab += [clean(c.get_text(" "))] * int(c.get("colspan") or 1)
-    return cab
+#: Rótulos das colunas: última linha do ``thead`` (``parsers.cabecalho_tabela``).
+cabecalho = cabecalho_tabela
 
 
-def linhas_corpo(tabela: Tag) -> list[Tag]:
-    """``<tr>`` da própria tabela (sem ``thead``/``tfoot`` nem tabelas aninhadas)."""
-    return [
-        tr
-        for tr in tabela.find_all("tr")
-        if tr.find_parent("table") is tabela
-        and tr.find_parent("thead") is None
-        and tr.find_parent("tfoot") is None
-    ]
+#: ``<tr>`` da própria tabela, sem ``thead``/``tfoot`` (``parsers.linhas_proprias``).
+linhas_corpo = linhas_proprias
 
 
 def linhas_tabela(
     tabela: Tag, excluir: re.Pattern[str] = COLUNAS_PESSOAIS
 ) -> tuple[list[dict[str, str]], list[str]]:
-    """Linhas de uma ``table.listagem`` como ``{rótulo: texto}`` (cabeçalho lido
-    dinamicamente) e as mensagens de "lista vazia" (linha única com ``colspan``).
+    """Linhas de uma ``table.listagem`` como ``{rótulo: texto}`` (``parsers.ler_tabela``:
+    cabeçalho lido dinamicamente) e as mensagens de "lista vazia" (linha única).
 
-    Colunas cujo rótulo casa com ``excluir`` (dados pessoais) e colunas sem rótulo (ícones)
-    ficam de fora.
+    Colunas cujo rótulo casa com ``excluir`` (dados pessoais; aqui qualquer "Nome...") e
+    colunas sem rótulo (ícones) ficam de fora.
     """
-    cab = cabecalho(tabela)
-    linhas: list[dict[str, str]] = []
-    msgs: list[str] = []
-    for tr in linhas_corpo(tabela):
-        celulas = tr.find_all(["td", "th"], recursive=False)
-        if not celulas or all(c.name == "th" for c in celulas) and tr.find("td") is None:
-            t = clean(celulas[0].get_text(" ")) if len(celulas) == 1 else ""
-            if t and int(celulas[0].get("colspan") or 1) > 1 and t not in cab:
-                msgs.append(t)
-            continue
-        if len(celulas) == 1:
-            t = clean(celulas[0].get_text(" "))
-            if t and (int(celulas[0].get("colspan") or 1) > 1 or not cab):
-                msgs.append(t)
-            continue
-        linha: dict[str, str] = {}
-        for rotulo, td in zip(cab, celulas, strict=False):
-            v = valor(td.get_text(" "))
-            if not rotulo or v is None or excluir.match(norm(rotulo)):
-                continue
-            linha.setdefault(rotulo, v)
-        if linha:
-            linhas.append(linha)
-    return linhas, msgs
+    linhas, msgs = ler_tabela(tabela, excluir=excluir)
+    return [linha.campos for linha in linhas], msgs
 
 
 def pares_visualizacao(html: str | BeautifulSoup) -> dict[str, str]:

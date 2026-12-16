@@ -52,6 +52,7 @@ from sigaa_mcp.models import to_dict
 from sigaa_mcp.parsers import breadcrumb as parsers_breadcrumb
 from sigaa_mcp.parsers import clean, extract_messages, normalizar, soup_of
 from sigaa_mcp.parsers import eh_portal as parsers_eh_portal
+from sigaa_mcp.parsers import ler_tabela as parsers_ler_tabela
 
 # --------------------------------------------------------------------------- utilitários
 
@@ -222,24 +223,10 @@ def campos_da_linha(cab: list[str], tr: Tag) -> dict[str, str]:
 
 def ler_tabela(tabela: Tag) -> tuple[list[tuple[Tag, dict[str, str]]], list[str]]:
     """Linhas de dados (``tr``, campos) de uma ``table.listagem`` e as mensagens de linha
-    única ("Usuário atual não possui certificados pendentes de impressão.")."""
-    cab: list[str] = []
-    linhas: list[tuple[Tag, dict[str, str]]] = []
-    msgs: list[str] = []
-    for tr in linhas_da_tabela(tabela):
-        cels = celulas(tr)
-        if not cels:
-            continue
-        if eh_linha_cabecalho(tr):
-            cab = cabecalho(cels)
-            continue
-        if len(cels) == 1:
-            if (t := valor(cels[0].get_text(" "))) and t not in msgs:
-                msgs.append(t)
-            continue
-        if campos := campos_da_linha(cab, tr):
-            linhas.append((tr, campos))
-    return linhas, msgs
+    única ("Usuário atual não possui certificados pendentes de impressão.")
+    (``parsers.ler_tabela``)."""
+    linhas, msgs = parsers_ler_tabela(tabela, excluir=_PESSOAIS_RE)
+    return [(linha.tr, linha.campos) for linha in linhas], msgs
 
 
 def tabela_com(soup: BeautifulSoup, padrao: str) -> Tag | None:
