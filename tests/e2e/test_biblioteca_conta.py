@@ -19,6 +19,8 @@ from sigaa_mcp.client import Navegador, SigaaClient
 from sigaa_mcp.features import biblioteca as B
 from sigaa_mcp.features import biblioteca_conta as C
 
+from ..escrita import sem_token
+
 pytestmark = [
     pytest.mark.e2e,
     pytest.mark.asyncio(loop_scope="module"),
@@ -153,7 +155,7 @@ async def test_cadastrar_biblioteca_so_previa(client):
     res = await C.cadastrar_biblioteca(senha_biblioteca="123456")  # confirmar=False
     assert "erro" not in res, res.get("erro")
     assert res["executado"] is False and isinstance(res["problemas"], list)
-    assert res["previa"]["senha_biblioteca"] == "******" and "123456" not in str(res)
+    assert res["previa"]["senha_biblioteca"] == "******" and "123456" not in str(sem_token(res))
     assert isinstance(res["previa"]["ja_cadastrado"], bool)
 
 

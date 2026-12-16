@@ -16,6 +16,8 @@ from sigaa_mcp import app, parsers
 from sigaa_mcp.client import SigaaClient
 from sigaa_mcp.features import grupo_perfil_turma as G
 
+from ..escrita import sem_token
+
 pytestmark = [
     pytest.mark.e2e,
     pytest.mark.asyncio(loop_scope="module"),
@@ -65,8 +67,7 @@ async def test_alterar_nome_grupo_so_previa(turma, proibir_envio):
     elif not p["pode_alterar_nome"]:
         assert any("não permitiu" in x for x in res["problemas"])
     assert (res["token_confirmacao"] is None) == bool(res["problemas"])
-    sem_token = {k: v for k, v in res.items() if k != "token_confirmacao"}
-    assert not SENSIVEL_RE.search(json.dumps(sem_token, ensure_ascii=False))
+    assert not SENSIVEL_RE.search(json.dumps(sem_token(res), ensure_ascii=False))
     assert proibir_envio == []
 
 

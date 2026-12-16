@@ -306,3 +306,19 @@ def test_logs_http_silenciados_por_padrao():
 
     assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
     assert logging.getLogger("httpcore").getEffectiveLevel() >= logging.WARNING
+
+
+def test_sem_token_para_checagens_de_digitos():
+    import json
+    import re
+
+    from .escrita import sem_token
+
+    token = app.gerar_token_confirmacao("fazer_algo", PARAMS)
+    res = {"executado": False, "token_confirmacao": token, "previa": {"lista": [{"a": 1}]}}
+    assert re.search(r"\b\d{9,}\b", json.dumps(res))  # o timestamp do token casaria
+    limpo = sem_token(res)
+    assert limpo == {"executado": False, "previa": {"lista": [{"a": 1}]}}
+    assert not re.search(r"\d{9,}", json.dumps(limpo))
+    assert "token_confirmacao" in res  # o original não muda
+    assert sem_token({"x": [{"token_confirmacao": "1"}, ("t",)]}) == {"x": [{}, ["t"]]}
