@@ -19,6 +19,47 @@ PORTAL_PATH = "/sigaa/portais/discente/beta/discente.jsf"
 PDF = b"%PDF-1.4\n% documento ficticio\n%%EOF\n"
 
 
+def pdf_com_texto(linhas: list[str]) -> bytes:
+    """PDF sintético mínimo (uma página, Helvetica) com as ``linhas`` de texto."""
+    texto = " ".join(
+        f"({ln.replace(chr(92), chr(92) * 2).replace('(', chr(92) + '(').replace(')', chr(92) + ')')})"
+        " Tj 0 -14 Td"
+        for ln in linhas
+    )
+    stream = f"BT /F1 9 Tf 40 800 Td {texto} ET".encode("latin-1")
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R "
+            b"/Resources << /Font << /F1 5 0 R >> >> >>"
+        ),
+        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for i, obj in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + obj + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(out)
+
+
+#: Rodapé como o dos PDFs reais do SIGAA/UNIR (dados fictícios).
+PDF_AUTENTICADO = pdf_com_texto(
+    [
+        "DECLARAÇÃO DE VÍNCULO - DOCUMENTO FICTÍCIO",
+        "Para verificar a autenticidade deste documento acesse",
+        "https://sigaa.exemplo.br/sigaa/public, informando a matrícula, data de",
+        "emissão e o código de verificação: 12A3456B7C",
+    ]
+)
+
+
 def _link(jid: str, texto: str) -> str:
     return (
         f'<li><a href="#" onclick="if(typeof jsfcljs == \'function\'){{jsfcljs('
@@ -166,13 +207,13 @@ def _html(texto: str) -> httpx.Response:
     return httpx.Response(200, text=texto, headers={"content-type": "text/html;charset=UTF-8"})
 
 
-def _rotas(declaracao: str = INTERMEDIARIA, atestado: str = ATESTADO):
+def _rotas(declaracao: str = INTERMEDIARIA, atestado: str = ATESTADO, pdf: bytes = PDF):
     def rota(req: httpx.Request, dados: dict):
         path = req.url.path
         if req.method == "GET" and path == PORTAL_PATH:
             return _html(PORTAL_DOCS)
         if req.method == "GET" and path == "/sigaa/documento/declaracao.pdf":
-            return httpx.Response(200, content=PDF, headers={"content-type": "application/pdf"})
+            return httpx.Response(200, content=pdf, headers={"content-type": "application/pdf"})
         if req.method == "GET" and path == "/sigaa/portal/discente/detalhar_indices":
             return _html(INDICES)
         if req.method == "POST" and path == PORTAL_PATH:
@@ -190,6 +231,26 @@ def _rotas(declaracao: str = INTERMEDIARIA, atestado: str = ATESTADO):
 
 
 # --------------------------------------------------------------------------- unitários
+
+
+def test_autenticacao_no_texto_do_pdf():
+    a = doc.parse_autenticacao_pdf(PDF_AUTENTICADO)
+    assert a is not None
+    assert a.codigo_verificacao == "12A3456B7C"
+    assert a.url_verificacao == "https://sigaa.exemplo.br/sigaa/public"
+    assert a.numero_documento is None and a.emitido_em is None
+    # sem código (ou PDF sem texto/corrompido): None, sem exceção
+    assert doc.parse_autenticacao_pdf(pdf_com_texto(["Sem autenticação aqui"])) is None
+    assert doc.parse_autenticacao_pdf(PDF) is None
+    assert doc.parse_autenticacao_pdf(b"%PDF-1.4 lixo") is None
+
+
+async def test_baixar_declaracao_pdf_com_autenticacao(tmp_path: Path):
+    c = make_client(FakeSigaa(rotas=_rotas(pdf=PDF_AUTENTICADO)))
+    r = await doc.baixar_documento(c, "declaracao_vinculo", "a declaração", str(tmp_path))
+    assert r.mime == "application/pdf"
+    assert r.autenticacao.codigo_verificacao == "12A3456B7C"
+    await c.aclose()
 
 
 def test_parse_indices():

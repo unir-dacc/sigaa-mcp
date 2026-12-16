@@ -10,6 +10,7 @@ from sigaa_mcp import app
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import aacc as A
 
+from ..escrita import confirmar
 from ..fake_sigaa import FakeSigaa, make_client
 
 BASE = "/sigaa/graduacao/registro_atividade_autonoma"
@@ -492,8 +493,11 @@ async def test_previa_sem_confirmar_nao_envia(ambiente, arquivo):
     assert p["tipo"]["id"] == "2361" and p["tipo"]["carga_horaria"] == 5.0
     assert p["arquivo"] == "comprovante.txt" and p["tamanho_bytes"] == arquivo.stat().st_size
     assert p["observacao"] == "Cinema com debate" and p["registros_atuais"] == 3
-    assert res["problemas"] == [] and res["avisos"] == []
+    assert res["problemas"] == [] and p["teto_horas_tipo"] == 5.0
+    (teto,) = res["avisos"]
+    assert "Teto de horas deste tipo: 5 h" in teto and "coordenação pode reduzir" in teto
     assert "confirmar=true" in res["aviso"] and "coordenação" in res["aviso"]
+    assert res["token_confirmacao"] and "comprovantes_verificados" not in p
 
 
 async def test_previa_avisa_possivel_duplicado(ambiente, arquivo):
@@ -505,7 +509,7 @@ async def test_previa_avisa_possivel_duplicado(ambiente, arquivo):
 async def test_envio_confirmado(ambiente, arquivo):
     rotas, _fake = ambiente()
     app._cache["aacc:lista"] = (0.0, "velho")
-    res = await A.registrar_aacc("eventos culturais", str(arquivo), "Cinema com debate", True)
+    res = await confirmar(A.registrar_aacc, "eventos culturais", str(arquivo), "Cinema com debate")
     assert res["enviado"] is True and res["verificado_na_lista"] is True
     assert res["registro"]["observacao"] == "Cinema com debate"
     assert res["registro"]["status"] == "SUBMETIDO PARA ANÁLISE"
@@ -538,7 +542,7 @@ async def test_envio_confirmado(ambiente, arquivo):
 
 async def test_envio_confirmacao_multipart(ambiente, arquivo):
     rotas, _ = ambiente(etapa2=_confirmacao(enctype="multipart/form-data"))
-    res = await A.registrar_aacc("2361", str(arquivo), "Cinema com debate", confirmar=True)
+    res = await confirmar(A.registrar_aacc, "2361", str(arquivo), "Cinema com debate")
     assert res["enviado"] is True and res["verificado_na_lista"] is True
     req = rotas.confirmacoes[0]
     assert req.headers["content-type"].startswith("multipart/form-data")
@@ -549,14 +553,14 @@ async def test_envio_confirmacao_multipart(ambiente, arquivo):
 async def test_envio_sem_etapa_de_confirmacao(ambiente, arquivo):
     """Se o SIGAA cadastrar direto na 1ª etapa, não há segundo POST."""
     rotas, _ = ambiente(etapa2=LISTA_DEPOIS)
-    res = await A.registrar_aacc("2361", str(arquivo), "Cinema com debate", confirmar=True)
+    res = await confirmar(A.registrar_aacc, "2361", str(arquivo), "Cinema com debate")
     assert res["enviado"] is True and res["verificado_na_lista"] is True
     assert rotas.confirmacoes == []
 
 
 async def test_erro_de_validacao(ambiente, arquivo):
     rotas, _ = ambiente(etapa2=RECUSADO)
-    res = await A.registrar_aacc("maratona", str(arquivo), "Maratona estadual", confirmar=True)
+    res = await confirmar(A.registrar_aacc, "maratona", str(arquivo), "Maratona estadual")
     assert res["enviado"] is False and "Campo obrigatório" in res["erro"]
     assert len(rotas.etapa1) == 1 and rotas.confirmacoes == []
 
@@ -564,7 +568,7 @@ async def test_erro_de_validacao(ambiente, arquivo):
 @pytest.mark.parametrize("etapa2", [CONFIRMACAO_SENHA, OUTRO_PASSO, DETALHE])
 async def test_etapa2_inesperada_nao_prossegue(ambiente, arquivo, etapa2):
     rotas, _ = ambiente(etapa2=etapa2)
-    res = await A.registrar_aacc("maratona", str(arquivo), "Maratona estadual", confirmar=True)
+    res = await confirmar(A.registrar_aacc, "maratona", str(arquivo), "Maratona estadual")
     assert res["enviado"] is False and "NÃO foi confirmado" in res["erro"]
     assert "botoes_sigaa" in res and rotas.confirmacoes == []
     assert "000000000" not in str(res)
@@ -608,7 +612,78 @@ async def test_ferramentas_registradas():
     reg = tools["registrar_aacc"]
     assert reg.annotations.read_only_hint is False and reg.annotations.idempotent_hint is False
     assert "confirmar" in reg.input_schema["properties"]
+    assert "token_confirmacao" in reg.input_schema["properties"]
     assert "confirmar=true" in reg.description
+
+
+async def test_previa_compara_comprovantes_do_mesmo_tipo(ambiente, tmp_path):
+    rotas, fake = ambiente()
+    igual = tmp_path / "certificado.pdf"
+    igual.write_bytes(b"%PDF-1.4 certificado")  # o mesmo arquivo do registro 2 (maratona)
+    res = await A.registrar_aacc(
+        "maratona", str(igual), "Maratona estadual", verificar_comprovantes_duplicados=True
+    )
+    assert res["previa"]["comprovantes_verificados"] is True
+    assert any("MESMO arquivo" in a and "2" in a for a in res["avisos"])
+    assert rotas.etapa1 == [] and _posts_escrita(fake) == []
+    diferente = tmp_path / "outro.pdf"
+    diferente.write_bytes(b"%PDF-1.4 outro")
+    res = await A.registrar_aacc(
+        "maratona", str(diferente), "Maratona estadual", verificar_comprovantes_duplicados=True
+    )
+    assert not any("MESMO arquivo" in a for a in res["avisos"])
+
+
+async def test_confirmar_sem_token_nao_envia(ambiente, arquivo):
+    rotas, fake = ambiente()
+    res = await A.registrar_aacc("2361", str(arquivo), "Cinema com debate", confirmar=True)
+    assert res["enviado"] is False and "token_confirmacao" in res["erro"]
+    assert res["token_confirmacao"] and rotas.etapa1 == [] and _posts_escrita(fake) == []
+
+
+async def test_timeout_na_etapa1_e_resultado_incerto(ambiente, arquivo):
+    _rotas, fake = ambiente()
+
+    def lento(req, dados):
+        if req.url.path.endswith("/form.jsf"):
+            raise httpx.ReadTimeout("lento", request=req)
+
+    fake.rotas.insert(0, lento)
+    res = await confirmar(A.registrar_aacc, "2361", str(arquivo), "Cinema com debate")
+    assert res["enviado"] is None and res["resultado_incerto"] is True
+    assert "listar_aacc(atualizar=true)" in res["erro"] and "NÃO repita" in res["erro"]
+
+
+async def test_upload_de_segredo_recusado(ambiente, tmp_path, monkeypatch):
+    _rotas, fake = ambiente()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    env = tmp_path / ".env"
+    env.write_text("SIGAA_SENHA=x")
+    res = await A.registrar_aacc("maratona", str(env), "obs")
+    assert "Por segurança" in res["erro"] and fake.posts == []
+
+
+def test_tipo_cortado_em_e_barra():
+    """Rótulo cortado pelo SIGAA no meio de "E/OU" continua com categoria e descrição, e o
+    registro da lista (cortado em outro ponto) é reconhecido como do mesmo tipo."""
+    desc = "PARTICIPAÇÃO EM EVENTOS ACADÊMICOS DE COMPUTAÇÃO, " * 3
+    rotulo = f"{GRUPO}/ACADÊMICA - {desc}E/"
+    g, cat, d, ch = A.dividir_tipo(rotulo)
+    assert (g, cat, ch) == (GRUPO, "ACADÊMICA", None) and d == f"{desc.strip()} E/"
+    tipo = A.TipoAcc("1", g, cat, d, ch, rotulo)
+    _, cat2, d2, _ = A.dividir_tipo(f"ACADÊMICA - {desc}E/OU PALESTRAS")
+    reg = A.RegistroAcc(1, None, None, None, cat2, d2, "obs", 10.0, "SUBMETIDO")
+    assert A._mesmo_tipo(reg, tipo)
+    reg_corte = A.RegistroAcc(1, None, None, None, "ACADÊMICA", desc[:60].strip(), "o", 1.0, "S")
+    assert A._mesmo_tipo(reg_corte, tipo)
+    # "E/OU X -" na descrição não vira grupo
+    g, cat, d, _ = A.dividir_tipo("ACADÊMICA - OFICINAS E/OU CURSOS - NÍVEL BÁSICO")
+    assert (g, cat, d) == (None, "ACADÊMICA", "OFICINAS E/OU CURSOS - NÍVEL BÁSICO")
+    # prefixo curto não confunde tipos diferentes; categoria diferente também não
+    curto = A.RegistroAcc(1, None, None, None, "ACADÊMICA", "PARTICIPAÇÃO", "o", 1.0, "S")
+    assert not A._mesmo_tipo(curto, tipo)
+    outra = A.RegistroAcc(1, None, None, None, "CULTURAL", d2, "o", 1.0, "S")
+    assert not A._mesmo_tipo(outra, tipo)
 
 
 def test_dividir_tipo_com_barra_na_descricao():

@@ -4,9 +4,9 @@ Módulo: `src/sigaa_mcp/features/questionarios.py`. Ferramentas:
 
 - `listar_questionarios(turma, atualizar=False)` (somente leitura; **nunca** abre um questionário)
 - `listar_enquetes(turma, atualizar=False)` (somente leitura; abre só a tela de resultado)
-- `votar_enquete(turma, enquete, opcao, confirmar=False)` (**escrita**; sem `confirmar=True`
+- `votar_enquete(turma, enquete, opcao, periodo=None, confirmar=False, token_confirmacao=None)` (**escrita**; sem `confirmar=True`
   só devolve uma prévia)
-- `responder_questionario(turma, questionario, respostas, confirmar=False)` (**escrita**,
+- `responder_questionario(turma, questionario, respostas, periodo=None, confirmar=False, token_confirmacao=None)` (**escrita**,
   consome tentativa; veja "Responder questionário" abaixo)
 
 Mapeado em 15/12/2026 no SIGAA v4.19.16 da UNIR. **Limitação importante**: na conta usada,
@@ -180,3 +180,5 @@ igual à 4.19.16 da UNIR) e testados só com HTML sintético. Quando aparecer um
 salve a listagem e a tela de instruções com `sigaa-debug caminho --turma X "Questionários"`
 (o ícone "Responder" só abre as instruções; **não** clique em "Acessar Questionário") e
 confira os parsers. Nenhuma tentativa foi iniciada e nenhuma resposta enviada no SIGAA real.
+
+> Toda escrita segue `app.acao_escrita`: a prévia devolve `token_confirmacao` (uso único, 10 min, amarrado aos parâmetros) e a execução exige `confirmar=true` **e** esse token; timeout/falha de rede durante o envio devolve `resultado_incerto: true` (não repita; confira com a consulta indicada).

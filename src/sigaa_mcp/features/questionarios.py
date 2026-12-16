@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Any
 from urllib.parse import urljoin
 
@@ -31,25 +31,22 @@ from sigaa_mcp.app import (
     SOMENTE_LEITURA,
     acao_escrita,
     cached,
-    erro,
+    chave_turma,
     ferramenta,
     get_client,
-    invalidar_cache,
-    mcp,
 )
 from sigaa_mcp.client import Navegador, SigaaError
 from sigaa_mcp.models import to_dict
 from sigaa_mcp.parsers import (
+    FUSO_SIGAA,
     clean,
     clean_multiline,
     extract_messages,
     mensagens_por_tipo,
+    normalizar,
     resultado_operacao,
     soup_of,
 )
-
-#: Horário de Rondônia (UTC-4, sem horário de verão), usado nos prazos do SIGAA da UNIR.
-FUSO_SIGAA = timezone(timedelta(hours=-4))
 
 _DATA_RE = re.compile(
     r"(\d{2}/\d{2}/\d{4})(?:\s*(?:às|as|-|,)?\s*(\d{1,2})\s*[h:]\s*(\d{2}))?", re.IGNORECASE
@@ -139,8 +136,7 @@ def _iso(dt: datetime | None) -> str | None:
     return dt.isoformat(timespec="minutes") if dt else None
 
 
-def _norm(s: str) -> str:
-    return re.sub(r"\s+", " ", s or "").strip().casefold()
+_norm = normalizar
 
 
 def _rotulo_link(a: Tag) -> str:
@@ -505,15 +501,19 @@ def interpretar_resultado_voto(html: str) -> dict[str, Any]:
 # --------------------------------------------------------------------------- navegação
 
 
-async def _abrir(nav: Navegador, turma: str, item_menu: str) -> httpx.Response:
-    pagina = await nav.abrir_turma(turma)
+async def _abrir(
+    nav: Navegador, turma: str, item_menu: str, periodo: str | None = None
+) -> httpx.Response:
+    pagina = await nav.abrir_turma(turma, periodo)
     return await nav.clicar(pagina, item_menu)
 
 
-async def dados_questionarios(client: Any, turma: str) -> dict[str, Any]:
+async def dados_questionarios(
+    client: Any, turma: str, periodo: str | None = None
+) -> dict[str, Any]:
     """Só a listagem: nenhum link de questionário é clicado."""
     async with client.navegar() as nav:
-        lista = await _abrir(nav, turma, "Questionários")
+        lista = await _abrir(nav, turma, "Questionários", periodo)
     soup = soup_of(lista.text)
     itens = _iter_questionarios(soup, datetime.now(FUSO_SIGAA))
     return {
@@ -523,10 +523,10 @@ async def dados_questionarios(client: Any, turma: str) -> dict[str, Any]:
     }
 
 
-async def dados_enquetes(client: Any, turma: str) -> dict[str, Any]:
+async def dados_enquetes(client: Any, turma: str, periodo: str | None = None) -> dict[str, Any]:
     """Listagem; abre a tela de resultado (só leitura) das enquetes que têm esse link."""
     async with client.navegar() as nav:
-        lista = await _abrir(nav, turma, "Enquetes")
+        lista = await _abrir(nav, turma, "Enquetes", periodo)
         soup = soup_of(lista.text)
         itens = _iter_enquetes(soup, datetime.now(FUSO_SIGAA))
         for e, tr in itens:
@@ -561,8 +561,10 @@ def _montar_voto(pagina: httpx.Response, form: FormularioVoto, valor: str) -> js
 # --------------------------------------------------------------------------- ferramentas MCP
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
-async def listar_questionarios(turma: str, atualizar: bool = False) -> Any:
+@ferramenta(SOMENTE_LEITURA)
+async def listar_questionarios(
+    turma: str, periodo: str | None = None, atualizar: bool = False
+) -> Any:
     """Questionários da turma virtual (menu Atividades > Questionários), só a listagem.
 
     Para cada questionário: título, período (inicio/fim em ISO 8601 com fuso de Rondônia
@@ -573,20 +575,18 @@ async def listar_questionarios(turma: str, atualizar: bool = False) -> Any:
 
     Args:
         turma: código (ex.: DIN00059) ou nome da turma.
+        periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores.
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
-    try:
 
-        async def f():
-            return await dados_questionarios(get_client(), turma)
+    async def f():
+        return await dados_questionarios(get_client(), turma, periodo)
 
-        return await cached(f"questionarios:{turma.casefold()}", f, atualizar)
-    except SigaaError as e:
-        return erro(e)
+    return await cached(chave_turma("questionarios", turma, periodo), f, atualizar)
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
-async def listar_enquetes(turma: str, atualizar: bool = False) -> Any:
+@ferramenta(SOMENTE_LEITURA)
+async def listar_enquetes(turma: str, periodo: str | None = None, atualizar: bool = False) -> Any:
     """Enquetes da turma virtual (menu Atividades > Enquetes).
 
     Para cada enquete: pergunta, período (ISO 8601 + texto original), se está aberta, se o
@@ -595,112 +595,115 @@ async def listar_enquetes(turma: str, atualizar: bool = False) -> Any:
 
     Args:
         turma: código (ex.: DIN00059) ou nome da turma.
+        periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores.
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
-    try:
 
-        async def f():
-            return await dados_enquetes(get_client(), turma)
+    async def f():
+        return await dados_enquetes(get_client(), turma, periodo)
 
-        return await cached(f"enquetes:{turma.casefold()}", f, atualizar)
-    except SigaaError as e:
-        return erro(e)
+    return await cached(chave_turma("enquetes", turma, periodo), f, atualizar)
 
 
-@mcp.tool(annotations=ESCRITA)
-async def votar_enquete(turma: str, enquete: str, opcao: str, confirmar: bool = False) -> Any:
+@ferramenta(ESCRITA)
+async def votar_enquete(
+    turma: str,
+    enquete: str,
+    opcao: str,
+    periodo: str | None = None,
+    confirmar: bool = False,
+    token_confirmacao: str | None = None,
+) -> Any:
     """Vota numa enquete da turma virtual (AÇÃO DE ESCRITA).
 
     Sem confirmar=true NADA é enviado: abre a tela de votação e devolve uma prévia
-    (enquete, opções disponíveis, opção escolhida e problemas). Mostre a prévia ao usuário
-    e só chame de novo com confirmar=true depois que ele confirmar explicitamente; nunca
-    confirme por conta própria. Em geral o voto NÃO pode ser alterado depois. Com
-    confirmar=true, seleciona a opção, envia e devolve a mensagem do SIGAA.
+    (enquete, opções disponíveis, opção escolhida e problemas) e um token_confirmacao.
+    Mostre a prévia ao usuário e só chame de novo com confirmar=true e o token_confirmacao
+    da prévia depois que ele confirmar explicitamente; nunca confirme por conta própria. Em
+    geral o voto NÃO pode ser alterado depois. Com confirmar=true, seleciona a opção, envia e
+    devolve a mensagem do SIGAA. Se a resposta trouxer resultado_incerto, NÃO repita:
+    confira com listar_enquetes(atualizar=true).
 
     Args:
         turma: código (ex.: DIN00059) ou nome da turma.
         enquete: pergunta da enquete (exata ou trecho único; veja listar_enquetes).
         opcao: texto da opção (exato ou trecho único) ou o número dela (1, 2, ...).
+        periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores.
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: o token devolvido pela prévia (obrigatório para confirmar).
     """
-    try:
-        async with get_client().navegar() as nav:
-            lista = await _abrir(nav, turma, "Enquetes")
-            itens = _iter_enquetes(soup_of(lista.text), datetime.now(FUSO_SIGAA))
-            e, tr = escolher_enquete(itens, enquete)
-            link = next((a for r, a in _links_jsf(tr) if _ACAO_VOTAR.search(r)), None)
-            previa: dict[str, Any] = {
-                "turma": turma,
-                "enquete": e.pergunta,
-                "inicio": e.inicio,
-                "fim": e.fim,
-                "aberta": e.aberta,
-                "ja_votou": e.ja_votou,
-                "opcao_pedida": opcao,
-            }
-            problemas: list[str] = []
-            form = None
-            pagina = None
-            if link is None:
+    async with get_client().navegar() as nav:
+        lista = await _abrir(nav, turma, "Enquetes", periodo)
+        itens = _iter_enquetes(soup_of(lista.text), datetime.now(FUSO_SIGAA))
+        e, tr = escolher_enquete(itens, enquete)
+        link = next((a for r, a in _links_jsf(tr) if _ACAO_VOTAR.search(r)), None)
+        previa: dict[str, Any] = {
+            "turma": turma,
+            "enquete": e.pergunta,
+            "inicio": e.inicio,
+            "fim": e.fim,
+            "aberta": e.aberta,
+            "ja_votou": e.ja_votou,
+            "opcao_pedida": opcao,
+        }
+        problemas: list[str] = []
+        form = None
+        pagina = None
+        if link is None:
+            problemas.append(
+                "O SIGAA não oferece a opção de votar nesta enquete (encerrada ou já votada)."
+            )
+        else:
+            pagina = await nav.clicar_link(lista, link)
+            form = parse_formulario_voto(pagina.text)
+            if form is None:
+                msgs = extract_messages(pagina.text)
+                previa["mensagens_sigaa"] = msgs
                 problemas.append(
-                    "O SIGAA não oferece a opção de votar nesta enquete (encerrada ou já votada)."
+                    "A votação não está disponível no SIGAA"
+                    + (f": {'; '.join(msgs)}" if msgs else ".")
                 )
-            else:
-                pagina = await nav.clicar_link(lista, link)
-                form = parse_formulario_voto(pagina.text)
-                if form is None:
-                    msgs = extract_messages(pagina.text)
-                    previa["mensagens_sigaa"] = msgs
-                    problemas.append(
-                        "A votação não está disponível no SIGAA"
-                        + (f": {'; '.join(msgs)}" if msgs else ".")
-                    )
-            escolhida = None
-            if form is not None:
-                previa["pergunta"] = form.pergunta or e.pergunta
-                previa["opcoes"] = [o[1] for o in form.opcoes]
-                try:
-                    escolhida = escolher_opcao(form, opcao)
-                    previa["opcao_escolhida"] = escolhida[1]
-                except SigaaError as ex:
-                    problemas.append(str(ex))
-            if not confirmar:
-                return {
-                    "votado": False,
-                    "previa": previa,
-                    "problemas": problemas,
-                    "aviso": (
-                        "NADA foi enviado. Mostre esta prévia ao usuário e peça confirmação "
-                        "explícita; só então chame votar_enquete de novo com confirmar=true. "
-                        "Em geral o voto não pode ser alterado depois."
-                    ),
-                }
-            if problemas:
-                return {"erro": " ".join(problemas), "votado": False, "previa": previa}
+        escolhida = None
+        if form is not None:
+            previa["pergunta"] = form.pergunta or e.pergunta
+            previa["opcoes"] = [o[1] for o in form.opcoes]
+            try:
+                escolhida = escolher_opcao(form, opcao)
+                previa["opcao_escolhida"] = escolhida[1]
+            except SigaaError as ex:
+                problemas.append(str(ex))
+
+        async def executar() -> dict[str, Any]:
             assert form is not None and pagina is not None and escolhida is not None
             resp = await nav.enviar(_montar_voto(pagina, form, escolhida[0]))
-        invalidar_cache("enquetes:")
-        res = interpretar_resultado_voto(resp.text)
-        if res["confirmado"] is False:
-            return {
-                "erro": "O SIGAA recusou o voto: " + "; ".join(res["mensagens"]),
-                "votado": False,
-                "previa": previa,
-            }
-        out: dict[str, Any] = {
-            "votado": True,
-            "confirmado_pelo_sigaa": res["confirmado"],
-            "previa": previa,
-            "mensagens": res["mensagens"],
-        }
-        if not res["confirmado"]:
-            out["aviso"] = (
+            return interpretar_resultado_voto(resp.text)
+
+        return await acao_escrita(
+            previa=previa,
+            problemas=problemas,
+            confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={
+                "turma": turma,
+                "periodo": periodo,
+                "enquete": e.pergunta,
+                "opcao": escolhida[0] if escolhida else None,
+            },
+            executar=executar,
+            aviso=(
+                "NADA foi enviado. Mostre esta prévia ao usuário e peça confirmação "
+                "explícita; só então chame votar_enquete de novo com confirmar=true. "
+                "Em geral o voto não pode ser alterado depois."
+            ),
+            consulta="listar_enquetes(atualizar=true)",
+            cache_prefixo="enquetes:",
+            chave="votado",
+            recusa="O SIGAA recusou o voto",
+            sem_confirmacao=(
                 "O SIGAA não exibiu mensagem de sucesso; confira com "
                 "listar_enquetes(atualizar=true) se o voto foi registrado."
-            )
-        return out
-    except SigaaError as e:
-        return erro(e)
+            ),
+        )
 
 
 # --------------------------------------------------------------------------- responder questionário

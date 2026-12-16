@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup, Tag
@@ -42,10 +43,11 @@ class JsfAction:
 
 @dataclass
 class FormSubmission:
-    """Requisição pronta para ser enviada."""
+    """Requisição pronta para ser enviada. Valores podem ser listas (chave repetida no POST,
+    ex.: vários checkboxes marcados com o mesmo ``name``)."""
 
     url: str
-    data: dict[str, str]
+    data: dict[str, Any]
 
 
 def parse_jsfcljs(onclick: str) -> JsfAction | None:

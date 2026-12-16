@@ -18,7 +18,6 @@ Somente leitura. Nome, matrícula, CPF e e-mail exibidos nessas páginas nunca s
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urljoin
@@ -27,10 +26,16 @@ import httpx
 from bs4 import BeautifulSoup, Tag
 
 from sigaa_mcp import jsf
-from sigaa_mcp.app import SOMENTE_LEITURA, cached, erro, get_client, mcp
+from sigaa_mcp.app import SOMENTE_LEITURA, cached, ferramenta, get_client
 from sigaa_mcp.client import SigaaClient, SigaaError
 from sigaa_mcp.models import PeriodoNotas, to_dict
-from sigaa_mcp.parsers import clean, extract_messages, parse_relatorio_notas, soup_of
+from sigaa_mcp.parsers import (
+    clean,
+    extract_messages,
+    normalizar,
+    parse_relatorio_notas,
+    soup_of,
+)
 
 #: Portal do discente no layout antigo (GET): tem o quadro "Dados Institucionais".
 PORTAL_CLASSICO = "/sigaa/portais/discente/discente.jsf"
@@ -123,10 +128,8 @@ class ComponentesPendentes:
 # --------------------------------------------------------------------------- utilitários
 
 
-def _norm(texto: str | None) -> str:
-    """Minúsculas, sem acentos e com espaços simples (para comparar rótulos e cursos)."""
-    t = unicodedata.normalize("NFKD", clean(texto))
-    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
+#: Minúsculas, sem acentos e com espaços simples (para comparar rótulos e cursos).
+_norm = normalizar
 
 
 def _inteiro(texto: str | None) -> int | None:
@@ -615,13 +618,7 @@ async def buscar_pendentes(
 # --------------------------------------------------------------------------- ferramentas
 
 
-def _erro_http(e: httpx.HTTPError) -> dict[str, str]:
-    if isinstance(e, httpx.TimeoutException):
-        return {"erro": "O SIGAA demorou demais para responder; tente novamente mais tarde."}
-    return {"erro": f"Falha de comunicação com o SIGAA ({type(e).__name__})."}
-
-
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def integralizacao(atualizar: bool = False) -> Any:
     """Progresso do estudante no curso (integralização curricular), do portal do discente.
 
@@ -634,19 +631,14 @@ async def integralizacao(atualizar: bool = False) -> Any:
     Args:
         atualizar: ignora o cache e busca de novo no SIGAA.
     """
-    try:
 
-        async def f():
-            return to_dict(await buscar_integralizacao(get_client()))
+    async def f():
+        return to_dict(await buscar_integralizacao(get_client()))
 
-        return await cached("integralizacao:resumo", f, atualizar)
-    except SigaaError as e:
-        return erro(e)
-    except httpx.HTTPError as e:
-        return _erro_http(e)
+    return await cached("integralizacao:resumo", f, atualizar)
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def componentes_pendentes(curriculo: str | None = None, atualizar: bool = False) -> Any:
     """Componentes curriculares obrigatórios que faltam para concluir o curso.
 
@@ -663,14 +655,9 @@ async def componentes_pendentes(curriculo: str | None = None, atualizar: bool = 
             identificado pelo curso do estudante.
         atualizar: ignora o cache e busca de novo no SIGAA.
     """
-    try:
 
-        async def f():
-            return to_dict(await buscar_pendentes(get_client(), curriculo))
+    async def f():
+        return to_dict(await buscar_pendentes(get_client(), curriculo))
 
-        chave = f"integralizacao:pendentes:{(curriculo or '').strip()}"
-        return await cached(chave, f, atualizar)
-    except SigaaError as e:
-        return erro(e)
-    except httpx.HTTPError as e:
-        return _erro_http(e)
+    chave = f"integralizacao:pendentes:{(curriculo or '').strip()}"
+    return await cached(chave, f, atualizar)

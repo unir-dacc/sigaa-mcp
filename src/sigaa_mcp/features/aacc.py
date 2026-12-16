@@ -10,35 +10,38 @@ sem ``confirmar=True`` a ferramenta só devolve uma prévia.
 
 from __future__ import annotations
 
-import mimetypes
-import os
+import hashlib
 import re
-import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime
-from email.message import Message
-from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urljoin
+from urllib.parse import urljoin
 
 import httpx
 from bs4 import BeautifulSoup, Tag
 
-from sigaa_mcp import app, jsf
+from sigaa_mcp import jsf
 from sigaa_mcp.app import (
     DOWNLOAD_LOCAL,
     ESCRITA,
     SOMENTE_LEITURA,
+    acao_escrita,
     cached,
-    erro,
+    ferramenta,
     get_client,
-    invalidar_cache,
-    mcp,
+    mensagem_erro,
 )
 from sigaa_mcp.client import Navegador, SigaaError
+from sigaa_mcp.downloads import (
+    eh_pagina,
+    mime_de,
+    nome_arquivo,
+    pasta_destino,
+    salvar_sem_sobrescrever,
+)
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import clean, data_iso, extract_messages, normalizar, soup_of
+from sigaa_mcp.uploads import preparar_upload
 
 MENU_ACC = "Registro de Atividades Curriculares Complementares"
 LINK_CADASTRAR = "Cadastrar Novo Registro"
@@ -54,8 +57,6 @@ _ROTULOS_PESSOAIS = ("matrícula", "matricula", "nome", "cpf", "e-mail", "email"
 #: Botões aceitos como confirmação final na 2ª etapa (nunca Cancelar/Voltar).
 _BOTAO_FINAL_RE = re.compile(r"\b(confirmar|cadastrar|submeter|enviar)\b", re.IGNORECASE)
 _BOTAO_PROIBIDO_RE = re.compile(r"cancelar|voltar|<<|alterar|excluir|remover", re.IGNORECASE)
-_PROIBIDOS_NOME_RE = re.compile(r'[\x00-\x1f\x7f<>:"/\\|?*]')
-_EXT_RE = re.compile(r"^\.[A-Za-z0-9]{1,8}$")
 
 
 # --------------------------------------------------------------------------- modelos
@@ -144,14 +145,9 @@ def _numero(texto: str | None) -> float | None:
     return float(m.group(1).replace(",", "."))
 
 
-def _data_iso(texto: str) -> str | None:
-    try:
-        return datetime.strptime(texto, "%d/%m/%Y").date().isoformat()
-    except ValueError:
-        return None
-
-
-_GRUPO_RE = re.compile(r"^(.+?)/(?=\s*[A-ZÀ-Ý][A-ZÀ-Ý ]*?\s*-)")
+#: "GRUPO/CATEGORIA - ...": a "/" do grupo é seguida de uma categoria em maiúsculas e "-" e
+#: nunca vem logo depois de "E"/"OU" (descrições têm "E/OU", às vezes cortadas em "E/").
+_GRUPO_RE = re.compile(r"^(.+?)(?<![\s,(]E)(?<![\s,(]OU)/(?=\s*[A-ZÀ-Ý][A-ZÀ-Ý ]*?\s*-)")
 
 
 def dividir_tipo(texto: str) -> tuple[str | None, str | None, str, float | None]:
@@ -242,7 +238,7 @@ def _iter_registros(soup: BeautifulSoup) -> list[tuple[RegistroAcc, Tag]]:
         )
         reg = RegistroAcc(
             indice=len(itens) + 1,
-            data=_data_iso(data) if data and _DATA_RE.match(data) else None,
+            data=data_iso(data) if data and _DATA_RE.match(data) else None,
             data_original=data,
             grupo=grupo,
             categoria=categoria,
@@ -483,16 +479,31 @@ _TIPOS_OCULTOS = {"hidden", "submit", "button", "image", "reset"}
 # --------------------------------------------------------------------------- escolha
 
 
-def _norm(texto: str) -> str:
-    t = unicodedata.normalize("NFKD", texto or "")
-    t = "".join(c for c in t if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", t).strip().casefold()
+_norm = normalizar
+
+#: Prefixo mínimo (caracteres normalizados) para casar descrições cortadas pelo SIGAA.
+MIN_PREFIXO_TIPO = 40
+_FIM_CORTADO_RE = re.compile(r"[\s,;/-]+$")
+
+
+def _descricao_comparavel(texto: str | None) -> str:
+    """Descrição normalizada sem o "rabo" de um corte (", E/", " -", ",")."""
+    return _FIM_CORTADO_RE.sub("", _norm(texto))
 
 
 def _mesmo_tipo(registro: RegistroAcc, tipo: TipoAcc) -> bool:
-    """A descrição da lista e a do select podem vir truncadas: compara por prefixo."""
-    a, b = _norm(registro.descricao or ""), _norm(tipo.descricao)
-    return bool(a and b) and (a.startswith(b) or b.startswith(a))
+    """A descrição da lista e a do select são cortadas pelo SIGAA (~200 caracteres do
+    rótulo, às vezes no meio de "E/OU"): iguais, ou uma é prefixo longo da outra. Se as duas
+    categorias forem conhecidas, também precisam ser iguais."""
+    if registro.categoria and tipo.categoria and _norm(registro.categoria) != _norm(tipo.categoria):
+        return False
+    a, b = _descricao_comparavel(registro.descricao), _descricao_comparavel(tipo.descricao)
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    curto, longo = sorted((a, b), key=len)
+    return len(curto) >= MIN_PREFIXO_TIPO and longo.startswith(curto)
 
 
 def escolher_registro(
@@ -574,41 +585,6 @@ def escolher_tipo(tipos: list[TipoAcc], tipo: str) -> TipoAcc:
 # --------------------------------------------------------------------------- arquivos locais
 
 
-def _sanitizar_nome(nome: str, padrao: str = "comprovante") -> str:
-    nome = unicodedata.normalize("NFC", nome or "").replace("\\", "/").split("/")[-1]
-    nome = _PROIBIDOS_NOME_RE.sub("_", nome)
-    nome = re.sub(r"\s+", " ", nome).strip().lstrip(". ").rstrip(". ")
-    if not nome or set(nome) <= {"_", "."}:
-        nome = padrao
-    return nome[:150]
-
-
-def _nome_content_disposition(valor: str | None) -> str | None:
-    if not valor:
-        return None
-    msg = Message()
-    msg["content-disposition"] = valor
-    nome = msg.get_filename()
-    return (unquote(nome) if "%" in nome else nome) if nome else None
-
-
-def _gravar_sem_sobrescrever(pasta: Path, nome: str, conteudo: bytes) -> Path:
-    pasta.mkdir(parents=True, exist_ok=True)
-    real = pasta.resolve()
-    raiz, ext = os.path.splitext(nome)
-    for n in range(1000):
-        candidato = pasta / (nome if n == 0 else f"{raiz} ({n}){ext}")
-        if candidato.resolve().parent != real:
-            raise SigaaError("Nome de arquivo inválido.")
-        try:
-            with open(candidato, "xb") as f:
-                f.write(conteudo)
-            return candidato
-        except FileExistsError:
-            continue
-    raise SigaaError(f"Não foi possível escolher um nome livre para '{nome}' em {pasta}.")
-
-
 def _tamanho_legivel(n: float) -> str:
     for un in ("bytes", "KB", "MB", "GB"):
         if n < 1024 or un == "GB":
@@ -625,12 +601,16 @@ async def _abrir_lista(nav: Navegador) -> httpx.Response:
     return await nav.clicar(portal, MENU_ACC)
 
 
+def _link_detalhe(tr: Tag) -> Tag | None:
+    return tr.find("a", title=re.compile(r"Detalhar", re.IGNORECASE)) or next(
+        (a for a in tr.find_all("a") if "jsfcljs" in (a.get("onclick") or "")), None
+    )
+
+
 async def _abrir_detalhe(nav: Navegador, registro: str | int) -> tuple[RegistroAcc, httpx.Response]:
     lista = await _abrir_lista(nav)
     reg, tr = escolher_registro(_iter_registros(soup_of(lista.text)), registro)
-    link = tr.find("a", title=re.compile(r"Detalhar", re.IGNORECASE)) or next(
-        (a for a in tr.find_all("a") if "jsfcljs" in (a.get("onclick") or "")), None
-    )
+    link = _link_detalhe(tr)
     if link is None:
         raise SigaaError(f"O registro {reg.indice} não tem a opção 'Detalhar' no SIGAA.")
     return reg, await nav.clicar_link(lista, link)
@@ -655,10 +635,22 @@ async def dados_tipos(client: Any) -> dict[str, Any]:
     }
 
 
-def _eh_pagina_html(resp: httpx.Response) -> bool:
-    tipo = resp.headers.get("content-type", "").casefold()
-    disp = resp.headers.get("content-disposition", "").casefold()
-    return "text/html" in tipo and "attachment" not in disp
+async def _baixar_comprovante(
+    nav: Navegador, pagina: httpx.Response, reg: RegistroAcc
+) -> tuple[DetalheAcc, httpx.Response]:
+    """Do detalhe aberto (``pagina``), clica em "Baixar arquivo" e devolve o comprovante."""
+    detalhe = parse_detalhe(pagina.text)
+    link = link_comprovante(pagina.text)
+    if link is None:
+        raise SigaaError(f"O registro {reg.indice} não tem comprovante para baixar.")
+    resp = await nav.clicar_link(pagina, link)
+    if eh_pagina(resp):
+        msgs = extract_messages(resp.text)
+        raise SigaaError(
+            "O SIGAA não devolveu o comprovante"
+            + (f": {' '.join(msgs)}" if msgs else " (devolveu uma página HTML).")
+        )
+    return detalhe, resp
 
 
 def _submissao_botao(
@@ -680,10 +672,43 @@ def _submissao_botao(
     return sub, None
 
 
+#: Máximo de comprovantes baixados na verificação de duplicidade (2 requisições cada).
+MAX_COMPROVANTES_VERIFICADOS = 10
+
+
+async def _comprovantes_iguais(
+    nav: Navegador, tipo: TipoAcc, sha256: str
+) -> tuple[list[int], list[str]]:
+    """Baixa (sem salvar) os comprovantes dos registros do mesmo tipo e compara o SHA-256
+    com o do arquivo novo. Devolve (índices iguais, observações sobre o que não deu)."""
+    lista = await _abrir_lista(nav)
+    itens = [(r, tr) for r, tr in _iter_registros(soup_of(lista.text)) if _mesmo_tipo(r, tipo)]
+    iguais: list[int] = []
+    notas: list[str] = []
+    if len(itens) > MAX_COMPROVANTES_VERIFICADOS:
+        notas.append(
+            f"Só os {MAX_COMPROVANTES_VERIFICADOS} primeiros de {len(itens)} registros do "
+            "mesmo tipo foram comparados."
+        )
+    for reg, tr in itens[:MAX_COMPROVANTES_VERIFICADOS]:
+        link = _link_detalhe(tr)
+        try:
+            if link is None:
+                raise SigaaError("sem a opção 'Detalhar'")
+            det = await nav.clicar_link(lista, link)
+            _, resp = await _baixar_comprovante(nav, det, reg)
+        except (SigaaError, httpx.HTTPError) as e:
+            notas.append(f"Registro {reg.indice}: comprovante não comparado ({mensagem_erro(e)}).")
+            continue
+        if hashlib.sha256(resp.content).hexdigest() == sha256:
+            iguais.append(reg.indice)
+    return iguais, notas
+
+
 # --------------------------------------------------------------------------- ferramentas MCP
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def listar_aacc(atualizar: bool = False) -> Any:
     """Registros de AACC (Atividades Acadêmico-Científico-Culturais; no SIGAA: "Registro de Atividades Curriculares Complementares") do estudante.
 
@@ -696,13 +721,10 @@ async def listar_aacc(atualizar: bool = False) -> Any:
     Args:
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
-    try:
-        return await cached("aacc:lista", lambda: dados_lista(get_client()), atualizar)
-    except SigaaError as e:
-        return erro(e)
+    return await cached("aacc:lista", lambda: dados_lista(get_client()), atualizar)
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def detalhar_aacc(registro: str) -> Any:
     """Detalhe de um registro de AACC: tipo completo (grupo/categoria/descrição e teto de
     horas), nome do comprovante enviado, carga horária desenvolvida, observação e status.
@@ -711,19 +733,16 @@ async def detalhar_aacc(registro: str) -> Any:
         registro: índice do registro em listar_aacc (1, 2, ...) ou trecho único da
             data, tipo, observação ou status.
     """
-    try:
 
-        async def f():
-            async with get_client().navegar() as nav:
-                reg, det = await _abrir_detalhe(nav, registro)
-            return {"indice": reg.indice, "data": reg.data, **to_dict(parse_detalhe(det.text))}
+    async def f():
+        async with get_client().navegar() as nav:
+            reg, det = await _abrir_detalhe(nav, registro)
+        return {"indice": reg.indice, "data": reg.data, **to_dict(parse_detalhe(det.text))}
 
-        return await cached(f"aacc:detalhe:{_norm(str(registro))}", f)
-    except SigaaError as e:
-        return erro(e)
+    return await cached(f"aacc:detalhe:{_norm(str(registro))}", f)
 
 
-@mcp.tool(annotations=DOWNLOAD_LOCAL)
+@ferramenta(DOWNLOAD_LOCAL)
 async def baixar_comprovante_aacc(registro: str, pasta: str | None = None) -> Any:
     """Baixa o comprovante (arquivo) enviado num registro de AACC e salva no disco local.
 
@@ -735,45 +754,21 @@ async def baixar_comprovante_aacc(registro: str, pasta: str | None = None) -> An
         registro: índice do registro em listar_aacc (1, 2, ...) ou trecho único.
         pasta: pasta de destino (opcional).
     """
-    try:
-        async with get_client().navegar() as nav:
-            reg, det = await _abrir_detalhe(nav, registro)
-            detalhe = parse_detalhe(det.text)
-            link = link_comprovante(det.text)
-            if link is None:
-                raise SigaaError(f"O registro {reg.indice} não tem comprovante para baixar.")
-            resp = await nav.clicar_link(det, link)
-        if _eh_pagina_html(resp):
-            msgs = extract_messages(resp.text)
-            raise SigaaError(
-                "O SIGAA não devolveu o comprovante"
-                + (f": {' '.join(msgs)}" if msgs else " (devolveu uma página HTML).")
-            )
-        nome_cd = _nome_content_disposition(resp.headers.get("content-disposition"))
-        nome = _sanitizar_nome(detalhe.comprovante or nome_cd or "")
-        if not _EXT_RE.match(os.path.splitext(nome)[1]):
-            ext = os.path.splitext(nome_cd or "")[1]
-            if not _EXT_RE.match(ext):
-                mime = resp.headers.get("content-type", "").split(";")[0].strip()
-                ext = mimetypes.guess_extension(mime) or ""
-            nome = _sanitizar_nome(nome + ext)
-        destino = Path(pasta).expanduser() if pasta else Path(app.DOWNLOAD_DIR) / "aacc"
-        caminho = _gravar_sem_sobrescrever(destino, nome, resp.content)
-        mime = resp.headers.get("content-type", "").split(";")[0].strip() or None
-        return {
-            "registro": reg.indice,
-            "arquivo": caminho.name,
-            "caminho": str(caminho.resolve()),
-            "tamanho": len(resp.content),
-            "mime": mime or mimetypes.guess_type(caminho.name)[0],
-        }
-    except SigaaError as e:
-        return erro(e)
-    except OSError as e:
-        return {"erro": f"Não foi possível salvar o arquivo: {e}"}
+    async with get_client().navegar() as nav:
+        reg, det = await _abrir_detalhe(nav, registro)
+        detalhe, resp = await _baixar_comprovante(nav, det, reg)
+    nome = nome_arquivo(detalhe.comprovante, resp)
+    caminho = salvar_sem_sobrescrever(pasta_destino(pasta, "aacc"), nome, resp.content)
+    return {
+        "registro": reg.indice,
+        "arquivo": caminho.name,
+        "caminho": str(caminho.resolve()),
+        "tamanho": len(resp.content),
+        "mime": mime_de(resp),
+    }
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def tipos_aacc(atualizar: bool = False) -> Any:
     """Tipos de AACC aceitos pelo currículo do estudante (para registrar_aacc).
 
@@ -784,17 +779,14 @@ async def tipos_aacc(atualizar: bool = False) -> Any:
     Args:
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
-    try:
-        return await cached("aacc:tipos", lambda: dados_tipos(get_client()), atualizar)
-    except SigaaError as e:
-        return erro(e)
+    return await cached("aacc:tipos", lambda: dados_tipos(get_client()), atualizar)
 
 
 def _problemas(
-    caminho: Path, observacao: str, max_obs: int, lista: ListaAcc, tipo: TipoAcc
+    tamanho: int, observacao: str, max_obs: int, lista: ListaAcc, tipo: TipoAcc
 ) -> tuple[list[str], list[str]]:
     probs, avisos = [], []
-    if caminho.stat().st_size == 0:
+    if tamanho == 0:
         probs.append("O arquivo está vazio.")
     if not observacao.strip():
         probs.append("A observação/descrição é obrigatória no SIGAA.")
@@ -816,82 +808,93 @@ def _problemas(
     return probs, avisos
 
 
-@mcp.tool(annotations=ESCRITA)
-async def registrar_aacc(tipo: str, arquivo: str, observacao: str, confirmar: bool = False) -> Any:
+def _aviso_teto(tipo: TipoAcc) -> str:
+    teto = f"{tipo.carga_horaria:g} h" if tipo.carga_horaria is not None else "não informado"
+    return (
+        f"Teto de horas deste tipo: {teto}. O SIGAA registra a atividade pelo teto do tipo; "
+        "a coordenação pode reduzir a carga horária na análise."
+    )
+
+
+@ferramenta(ESCRITA)
+async def registrar_aacc(
+    tipo: str,
+    arquivo: str,
+    observacao: str,
+    confirmar: bool = False,
+    token_confirmacao: str | None = None,
+    verificar_comprovantes_duplicados: bool = False,
+) -> Any:
     """Registra uma nova AACC com comprovante (AÇÃO DE ESCRITA: solicita validação à
     coordenação do curso).
 
     Sem confirmar=true NADA é enviado: devolve uma prévia (tipo escolhido com teto de horas,
-    nome/tamanho do arquivo, observação e problemas encontrados). Você DEVE mostrar a
-    prévia ao usuário e só chamar de novo com confirmar=true depois que ele confirmar
-    explicitamente. Nunca confirme por conta própria. Depois de enviada, a solicitação vai
-    para análise da coordenação e não pode ser desfeita por esta ferramenta. Com
-    confirmar=true, envia o formulário, confirma a etapa final do SIGAA e verifica se o
-    registro novo aparece na lista.
+    nome/tamanho do arquivo, observação, problemas e avisos) e um token_confirmacao. Você
+    DEVE mostrar a prévia ao usuário e só chamar de novo com confirmar=true e o
+    token_confirmacao da prévia depois que ele confirmar explicitamente. Nunca confirme por
+    conta própria. Depois de enviada, a solicitação vai para análise da coordenação e não
+    pode ser desfeita por esta ferramenta. Com confirmar=true, envia o formulário, confirma
+    a etapa final do SIGAA e verifica se o registro novo aparece na lista. Se a resposta
+    trouxer resultado_incerto, NÃO repita: confira com listar_aacc(atualizar=true). Por
+    segurança, arquivos ocultos, chaves/credenciais e pastas de configuração são recusados.
 
     Args:
         tipo: tipo da AACC: id, descrição ou trecho único dela (veja tipos_aacc).
         arquivo: caminho do arquivo local do comprovante (certificado, declaração...).
         observacao: observação/descrição da atividade (obrigatória, até 80 caracteres).
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: o token devolvido pela prévia (obrigatório para confirmar).
+        verificar_comprovantes_duplicados: só na prévia: baixa (sem salvar) os comprovantes
+            dos registros do mesmo tipo (até 10; cerca de 2 requisições cada) e avisa se o
+            MESMO arquivo (SHA-256) já foi usado. Comprovantes que o SIGAA não deixa baixar
+            não entram na comparação.
     """
-    try:
-        caminho = Path(arquivo).expanduser()
-        if not caminho.is_file():
-            return {"erro": f"Arquivo não encontrado: {caminho}"}
-        observacao = clean(observacao)
-        tamanho = caminho.stat().st_size
-        async with get_client().navegar() as nav:
-            lista_resp = await _abrir_lista(nav)
-            antes = parse_lista(lista_resp.text)
-            pagina = await nav.clicar(lista_resp, LINK_CADASTRAR, exact=False)
-            form = parse_formulario(pagina.text)
-            escolhido = escolher_tipo(form.tipos, tipo)
-            problemas, avisos = _problemas(
-                caminho, observacao, form.max_observacao, antes, escolhido
-            )
-            previa = {
-                "tipo": to_dict(escolhido),
-                "arquivo": caminho.name,
-                "caminho": str(caminho.resolve()),
-                "tamanho": _tamanho_legivel(tamanho),
-                "tamanho_bytes": tamanho,
-                "observacao": observacao,
-                "max_observacao": form.max_observacao,
-                "registros_atuais": antes.total_registros,
-            }
-            if not confirmar:
-                return {
-                    "enviado": False,
-                    "previa": previa,
-                    "problemas": problemas,
-                    "avisos": avisos,
-                    "aviso": (
-                        "NADA foi enviado. Mostre esta prévia ao usuário e peça confirmação "
-                        "explícita; só então chame registrar_aacc de novo com confirmar=true. "
-                        "Depois de enviada, a solicitação vai para análise da coordenação do "
-                        "curso e não pode ser desfeita por esta ferramenta."
-                    ),
-                }
-            if problemas:
-                return {"erro": " ".join(problemas), "enviado": False, "previa": previa}
+    upload = preparar_upload(arquivo)
+    observacao = clean(observacao)
+    async with get_client().navegar() as nav:
+        lista_resp = await _abrir_lista(nav)
+        antes = parse_lista(lista_resp.text)
+        pagina = await nav.clicar(lista_resp, LINK_CADASTRAR, exact=False)
+        form = parse_formulario(pagina.text)
+        escolhido = escolher_tipo(form.tipos, tipo)
+        problemas, avisos = _problemas(
+            upload.tamanho, observacao, form.max_observacao, antes, escolhido
+        )
+        previa = {
+            "tipo": to_dict(escolhido),
+            "teto_horas_tipo": escolhido.carga_horaria,
+            "arquivo": upload.nome,
+            "caminho": str(upload.caminho),
+            "tamanho": _tamanho_legivel(upload.tamanho),
+            "tamanho_bytes": upload.tamanho,
+            "sha256": upload.sha256,
+            "observacao": observacao,
+            "max_observacao": form.max_observacao,
+            "registros_atuais": antes.total_registros,
+        }
+        avisos.append(_aviso_teto(escolhido))
+        if verificar_comprovantes_duplicados and not confirmar:
+            iguais, notas = await _comprovantes_iguais(nav, escolhido, upload.sha256)
+            previa["comprovantes_verificados"] = True
+            if iguais:
+                avisos.append(
+                    "O MESMO arquivo (SHA-256 idêntico) já foi usado como comprovante no(s) "
+                    f"registro(s) {', '.join(map(str, iguais))}; confira se não é duplicado."
+                )
+            avisos.extend(notas)
+
+        async def executar() -> dict[str, Any]:
             tag = jsf.find_form(soup_of(pagina.text), form.form_id)
             data = jsf.form_fields(tag)
             data[form.campo_tipo] = escolhido.id
             data[form.campo_observacao] = observacao
             data[form.botao_proximo[0]] = form.botao_proximo[1]
             sub = jsf.FormSubmission(url=urljoin(str(pagina.url), form.action), data=data)
-            mime = mimetypes.guess_type(caminho.name)[0] or "application/octet-stream"
-            files = {form.campo_arquivo: (caminho.name, caminho.read_bytes(), mime)}
+            files = {form.campo_arquivo: (upload.nome, upload.conteudo, upload.mime)}
             etapa2 = await nav.enviar(sub, files=files)
-            invalidar_cache("aacc:")
             res = interpretar_etapa2(etapa2.text)
             if res["situacao"] == "erro":
-                return {
-                    "erro": "O SIGAA recusou o registro: " + "; ".join(res["mensagens"]),
-                    "enviado": False,
-                    "previa": previa,
-                }
+                return {"confirmado": False, "mensagens": res["mensagens"]}
             if res["situacao"] == "inesperada":
                 return {
                     "erro": (
@@ -899,12 +902,10 @@ async def registrar_aacc(tipo: str, arquivo: str, observacao: str, confirmar: bo
                         "registro NÃO foi confirmado. Conclua pelo SIGAA no navegador se "
                         "quiser (ou relate o problema)."
                     ),
-                    "enviado": False,
                     "mensagens_sigaa": res["mensagens"],
                     "rotulos_sigaa": res["rotulos"],
                     "botoes_sigaa": res.get("botoes", []),
                     "campos_extras": res.get("campos_extras", []),
-                    "previa": previa,
                 }
             mensagens = res["mensagens"]
             if res["situacao"] == "confirmacao":
@@ -912,39 +913,71 @@ async def registrar_aacc(tipo: str, arquivo: str, observacao: str, confirmar: bo
                 sub2, files2 = _submissao_botao(etapa2, f2, botao[0], botao[2])
                 final = await nav.enviar(sub2, files=files2)
                 soup_final = soup_of(final.text)
-                erros = _mensagens_erro(soup_final)
-                if erros:
-                    return {
-                        "erro": "O SIGAA recusou a confirmação: " + "; ".join(erros),
-                        "enviado": False,
-                        "previa": previa,
-                    }
+                if erros := _mensagens_erro(soup_final):
+                    return {"confirmado": False, "mensagens": erros}
                 mensagens = extract_messages(soup_final)
-            depois = parse_lista((await _abrir_lista(nav)).text)
-
-        def iguais(lista: ListaAcc) -> list[RegistroAcc]:
-            return [
-                r
-                for r in lista.registros
-                if _mesmo_tipo(r, escolhido) and _norm(r.observacao or "") == _norm(observacao)
-            ]
-
-        novos = sorted(iguais(depois), key=lambda r: (r.data or "", r.indice))
-        verificado = depois.total_registros > antes.total_registros and len(novos) > len(
-            iguais(antes)
-        )
-        out: dict[str, Any] = {
-            "enviado": True,
-            "verificado_na_lista": verificado,
-            "mensagens": mensagens,
-            "registro": to_dict(novos[-1]) if verificado else None,
-            "previa": previa,
-        }
-        if not verificado:
-            out["aviso"] = (
-                "O registro novo não foi identificado na lista; confira com "
-                "listar_aacc(atualizar=true)."
+            verificacao = await _verificar_registro(nav, antes, escolhido, observacao)
+            ok = verificacao["verificado_na_lista"] or any(
+                "sucesso" in m.casefold() for m in mensagens
             )
-        return out
-    except SigaaError as e:
-        return erro(e)
+            return {"confirmado": True if ok else None, "mensagens": mensagens, **verificacao}
+
+        return await acao_escrita(
+            previa=previa,
+            problemas=problemas,
+            confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={
+                "tipo": escolhido.id,
+                "arquivo": str(upload.caminho),
+                "sha256": upload.sha256,
+                "observacao": observacao,
+            },
+            executar=executar,
+            aviso=(
+                "NADA foi enviado. Mostre esta prévia ao usuário (inclusive os avisos) e peça "
+                "confirmação explícita; só então chame registrar_aacc de novo com "
+                "confirmar=true. Depois de enviada, a solicitação vai para análise da "
+                "coordenação do curso e não pode ser desfeita por esta ferramenta."
+            ),
+            consulta="listar_aacc(atualizar=true)",
+            cache_prefixo="aacc:",
+            chave="enviado",
+            recusa="O SIGAA recusou o registro",
+            extras={"avisos": avisos},
+        )
+
+
+async def _verificar_registro(
+    nav: Navegador, antes: ListaAcc, tipo: TipoAcc, observacao: str
+) -> dict[str, Any]:
+    """Depois do envio: o registro novo aparece na lista? (falha aqui não desfaz o envio)."""
+
+    def iguais(lista: ListaAcc) -> list[RegistroAcc]:
+        return [
+            r
+            for r in lista.registros
+            if _mesmo_tipo(r, tipo) and _norm(r.observacao or "") == _norm(observacao)
+        ]
+
+    try:
+        depois = parse_lista((await _abrir_lista(nav)).text)
+    except (SigaaError, httpx.HTTPError) as e:
+        return {
+            "verificado_na_lista": None,
+            "registro": None,
+            "aviso": f"Enviado, mas não foi possível conferir na lista ({mensagem_erro(e)}); "
+            "confira com listar_aacc(atualizar=true) antes de enviar de novo.",
+        }
+    novos = sorted(iguais(depois), key=lambda r: (r.data or "", r.indice))
+    verificado = depois.total_registros > antes.total_registros and len(novos) > len(iguais(antes))
+    out: dict[str, Any] = {
+        "verificado_na_lista": verificado,
+        "registro": to_dict(novos[-1]) if verificado else None,
+    }
+    if not verificado:
+        out["aviso"] = (
+            "O registro novo não foi identificado na lista; confira com "
+            "listar_aacc(atualizar=true) antes de enviar de novo."
+        )
+    return out

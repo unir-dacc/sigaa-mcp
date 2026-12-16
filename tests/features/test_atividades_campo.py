@@ -12,6 +12,7 @@ from sigaa_mcp import app
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import atividades_campo as A
 
+from ..escrita import confirmar
 from ..fake_sigaa import FakeSigaa, make_client
 
 PORTAL_PATH = "/sigaa/portais/discente/beta/discente.jsf"
@@ -533,7 +534,7 @@ async def test_previa_com_problemas_e_recusa(ambiente):
     res = await A.inscrever_atividade_campo("Coleta")
     assert any("já está inscrito" in x for x in res["problemas"])
     assert any("não aceita inscrição" in x for x in res["problemas"])
-    res = await A.inscrever_atividade_campo("Observatório", confirmar=True)
+    res = await confirmar(A.inscrever_atividade_campo, "Observatório")
     assert res["inscrito"] is False and "sem vagas" in res["erro"]
     assert rotas.cliques_inscricao == [] and rotas.confirmacoes == []
 
@@ -541,20 +542,20 @@ async def test_previa_com_problemas_e_recusa(ambiente):
 async def test_inscricao_direta_confirmada(ambiente):
     rotas, _ = ambiente(modo="direto")
     app._cache["atividades_campo:busca:x"] = (0.0, "velho")
-    res = await A.inscrever_atividade_campo("11", confirmar=True)
+    res = await confirmar(A.inscrever_atividade_campo, "11")
     assert res["inscrito"] is True and res["confirmado_pelo_sigaa"] is True
     assert "Inscrição realizada com sucesso!" in res["mensagens"]
     assert len(rotas.cliques_inscricao) == 1
     clique = rotas.cliques_inscricao[0]
     assert clique["id"] == "11" and clique["javax.faces.ViewState"] == "j_id4"
     assert res["verificacao"] == {"inscrito": True, "situacao": "INSCRITO"}
-    assert rotas.detalhes == []  # com confirmar=true não reabre os detalhes
+    assert rotas.detalhes == ["11"]  # só na prévia: com confirmar=true não reabre os detalhes
     assert "atividades_campo:busca:x" not in app._cache
 
 
 async def test_inscricao_com_tela_de_confirmacao(ambiente):
     rotas, _ = ambiente(modo="confirmacao")
-    res = await A.inscrever_atividade_campo("1", confirmar=True)
+    res = await confirmar(A.inscrever_atividade_campo, "1")
     assert res["inscrito"] is True and res["confirmado_pelo_sigaa"] is True
     assert len(rotas.confirmacoes) == 1
     d = rotas.confirmacoes[0]
@@ -565,7 +566,7 @@ async def test_inscricao_com_tela_de_confirmacao(ambiente):
 
 async def test_inscricao_para_com_campos_desconhecidos(ambiente):
     rotas, _ = ambiente(modo="termo")
-    res = await A.inscrever_atividade_campo("usina", confirmar=True)
+    res = await confirmar(A.inscrever_atividade_campo, "usina")
     assert res["inscrito"] is False
     assert res["campos"] == ["Li e aceito o termo de responsabilidade", "Senha"]
     assert "NADA foi enviado" in res["erro"]
@@ -575,13 +576,13 @@ async def test_inscricao_para_com_campos_desconhecidos(ambiente):
 
 async def test_inscricao_recusada_pelo_sigaa(ambiente):
     rotas, _ = ambiente(modo="recusa")
-    res = await A.inscrever_atividade_campo("usina", confirmar=True)
+    res = await confirmar(A.inscrever_atividade_campo, "usina")
     assert res["inscrito"] is False and "Período de inscrição encerrado" in res["erro"]
     assert "verificacao" not in res and len(rotas.cliques_inscricao) == 1
 
 
 async def test_atividade_inexistente(ambiente):
     rotas, _ = ambiente(resultado=BUSCA)
-    res = await A.inscrever_atividade_campo("usina", confirmar=True)
+    res = await confirmar(A.inscrever_atividade_campo, "usina")
     assert "nenhuma atividade" in res["erro"]
     assert rotas.cliques_inscricao == []

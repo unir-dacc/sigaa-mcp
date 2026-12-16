@@ -1,6 +1,6 @@
 """Funcionalidades do SIGAA, uma por módulo.
 
-Cada módulo ``features/<nome>.py`` registra suas ferramentas com ``@mcp.tool`` (de
+Cada módulo ``features/<nome>.py`` registra suas ferramentas com ``@ferramenta`` (de
 ``sigaa_mcp.app``) e é importado automaticamente por ``carregar()``. Módulos que começam
 com ``_`` são ignorados. Veja o CLAUDE.md, seção "Como adicionar uma feature".
 """

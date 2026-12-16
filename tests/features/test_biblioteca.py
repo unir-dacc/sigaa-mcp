@@ -15,6 +15,7 @@ from sigaa_mcp import app
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import biblioteca as B
 
+from ..escrita import confirmar
 from ..fake_sigaa import FakeSigaa, make_client
 
 PORTAL_PATH = "/sigaa/portais/discente/beta/discente.jsf"
@@ -746,7 +747,7 @@ async def test_renovar_previa_nao_envia(ambiente):
 async def test_renovar_confirmado(ambiente):
     rotas, _ = ambiente()
     app._cache["biblioteca:ativos"] = (0.0, "velho")
-    res = await B.renovar_emprestimos(["introdução", "2222222"], confirmar=True)
+    res = await confirmar(B.renovar_emprestimos, ["introdução", "2222222"])
     assert res["renovado"] is True and res["confirmado_pelo_sigaa"] is True
     assert "sucesso" in res["mensagens"][0]
     assert res["emprestimos"][0]["prazo_devolucao"] == "2026-12-27T23:59"
@@ -778,7 +779,7 @@ async def test_renovar_item_inexistente_nao_envia(ambiente):
 
 async def test_renovar_recusado_pelo_sigaa(ambiente):
     ambiente(resultado_renovacao=RECUSADO)
-    res = await B.renovar_emprestimos(["2222222"], confirmar=True)
+    res = await confirmar(B.renovar_emprestimos, ["2222222"])
     assert res["renovado"] is False and "reserva" in res["erro"]
 
 
@@ -799,5 +800,19 @@ async def test_renovar_falha_http_vira_erro_legivel(ambiente):
         return rotas(req, dados)
 
     fake.rotas = [com_falha]
+    res = await confirmar(B.renovar_emprestimos, ["1111111"])
+    assert res["renovado"] is None and res["resultado_incerto"] is True
+    assert "HTTP 500" in res["erro"] and "emprestimos_ativos" in res["erro"]
+    assert "NÃO repita" in res["erro"]
+
+
+async def test_renovar_sem_token_nao_envia(ambiente):
+    rotas, _ = ambiente()
     res = await B.renovar_emprestimos(["1111111"], confirmar=True)
-    assert "HTTP 500" in res["erro"] and "emprestimos_ativos" in res["aviso"]
+    assert res["renovado"] is False and "token_confirmacao" in res["erro"]
+    outro = await B.renovar_emprestimos(["2222222"])
+    res = await B.renovar_emprestimos(
+        ["1111111"], confirmar=True, token_confirmacao=outro["token_confirmacao"]
+    )
+    assert res["renovado"] is False and "não corresponde" in res["erro"]
+    assert rotas.renovacoes == []

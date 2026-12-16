@@ -64,6 +64,11 @@ def _checar_ferramentas(tools: dict) -> None:
             assert (a.read_only_hint, a.idempotent_hint) == (False, False), t.name
             props = t.input_schema["properties"]
             assert props["confirmar"]["default"] is False, t.name
+            # a confirmação exige o token da prévia (amarrado aos parâmetros)
+            assert "token_confirmacao" in props, t.name
+            assert props["token_confirmacao"].get("default", "x") is None, t.name
+            assert "token_confirmacao" not in t.input_schema.get("required", []), t.name
+            assert "token_confirmacao" in t.description, t.name
         if t.name in COM_PERIODO:
             assert "periodo" in t.input_schema["properties"], t.name
             assert "periodo" not in t.input_schema.get("required", []), t.name

@@ -213,3 +213,31 @@ def test_formularios_no_charset_do_sigaa():
     )
     assert partes[0] == ("assunto", (None, "Você".encode("iso-8859-1")))
     assert partes[1] == ("arq", ("Relatorio final.pdf", b"%PDF", "application/pdf"))
+
+
+def test_formularios_com_chave_repetida():
+    """Checkboxes de múltipla escolha: lista vira vários pares com a mesma chave."""
+    from sigaa_mcp.client import corpo_urlencoded, partes_multipart
+
+    assert corpo_urlencoded({"op": ["1", "3"], "x": "a"}) == b"op=1&op=3&x=a"
+    partes = partes_multipart({"op": ("A", "B")}, {})
+    assert partes == [("op", (None, b"A")), ("op", (None, b"B"))]
+
+
+async def test_enviar_formulario_com_chave_repetida():
+    from sigaa_mcp import jsf
+
+    corpos: list[bytes] = []
+
+    def rota(req, dados):
+        if req.url.path == "/sigaa/x.jsf":
+            corpos.append(req.content)
+            return httpx.Response(200, html="<html>ok</html>")
+        return None
+
+    c = make(FakeSigaa(rotas=[rota]))
+    async with c.navegar() as nav:
+        await nav.portal()
+        await nav.enviar(jsf.FormSubmission("/sigaa/x.jsf", {"c": ["1", "2"], "d": "3"}))
+    await c.aclose()
+    assert corpos == [b"c=1&c=2&d=3"]

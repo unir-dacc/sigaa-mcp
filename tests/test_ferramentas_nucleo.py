@@ -35,6 +35,19 @@ async def test_turma_virtual_atual_e_antiga(fake):
     assert "erro" in r and "informe o período" in r["erro"]
 
 
+@pytest.mark.parametrize("periodo", ["2026.2", "2026/2", " 2026.2 ", "2026-2"])
+async def test_consultar_notas_normaliza_periodo(fake, periodo):
+    r = await server.consultar_notas(periodo=periodo)
+    assert [p["periodo"] for p in r] == ["2026.2"]
+
+
+@pytest.mark.parametrize("periodo", ["ontem", "2026", "2026.2.1", "26.2"])
+async def test_consultar_notas_periodo_invalido(fake, periodo):
+    r = await server.consultar_notas(periodo=periodo)
+    assert "Período inválido" in r["erro"]
+    assert fake.posts == []  # nem acessou o SIGAA
+
+
 async def test_erros_legiveis(fake):
     r = await server.turma_virtual("NAO00000")
     assert r["erro"].startswith("Turma 'NAO00000' não encontrada")

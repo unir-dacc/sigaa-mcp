@@ -18,6 +18,7 @@ from sigaa_mcp.features import foruns as F
 from sigaa_mcp.parsers import soup_of
 
 from .. import fixtures as fx
+from ..escrita import confirmar
 from ..fake_sigaa import FakeSigaa, make_client
 
 AVISO_GLOBAL = """<div id="painel-erros"><ul class="warning"><li>O sistema será reiniciado às
@@ -933,8 +934,8 @@ async def test_postar_topico_turma_previa_nao_envia(turma):
 async def test_postar_topico_turma_confirmado(turma):
     rotas, _ = turma()
     app._cache["foruns:turma:tst00001"] = (0.0, "velho")
-    r = await F.postar_topico_turma(
-        "TST00001", "Fórum de Dúvidas", "Nova dúvida", "Linha 1\nLinha <2>", confirmar=True
+    r = await confirmar(
+        F.postar_topico_turma, "TST00001", "Fórum de Dúvidas", "Nova dúvida", "Linha 1\nLinha <2>"
     )
     assert r["publicado"] is True and r["confirmado_pelo_sigaa"] is True and r["visivel"] is True
     _path, d, tipo = rotas.envios[0]
@@ -955,7 +956,7 @@ async def test_postar_topico_turma_recusas(turma):
     r = await F.postar_topico_turma("TST00001", "#1", "x" * 101, "ok")
     assert "100 caracteres" in r["problemas"][0]
     rotas, _ = turma(resultado="erro")
-    r = await F.postar_topico_turma("TST00001", "#1", "T", "x", confirmar=True)
+    r = await confirmar(F.postar_topico_turma, "TST00001", "#1", "T", "x")
     assert r["publicado"] is False and "recusou" in r["erro"] and len(rotas.envios) == 1
 
 
@@ -964,7 +965,7 @@ async def test_responder_topico_turma(turma):
     r = await F.responder_topico_turma("TST00001", "#1", "exercício 3", "Valeu!")
     assert r["publicado"] is False and r["previa"]["topico"] == "Lista 1 - exercício 3"
     assert r["previa"]["aceita_respostas"] is True and rotas.envios == []
-    r = await F.responder_topico_turma("TST00001", "#1", "exercício 3", "Valeu!", confirmar=True)
+    r = await confirmar(F.responder_topico_turma, "TST00001", "#1", "exercício 3", "Valeu!")
     assert r["publicado"] is True and r["visivel"] is True
     _, d, tipo = rotas.envios[0]
     assert tipo.startswith("multipart/form-data")
@@ -983,7 +984,7 @@ async def test_postar_topico_curso(curso):
     r = await F.postar_topico_curso("Grupo de estudos", "Quem topa?")
     assert r["publicado"] is False and "alunos do curso" in r["aviso"]
     assert rotas.envios == [] and fake.posts == []  # prévia não navega
-    r = await F.postar_topico_curso("Grupo de estudos", "Quem topa?\nSábado.", confirmar=True)
+    r = await confirmar(F.postar_topico_curso, "Grupo de estudos", "Quem topa?\nSábado.")
     assert r["publicado"] is True and r["visivel"] is True
     path, d, tipo = rotas.envios[0]
     assert path.endswith("/novo.jsf") and tipo.startswith("multipart/form-data")
@@ -993,7 +994,7 @@ async def test_postar_topico_curso(curso):
 
 async def test_postar_topico_curso_recusado(curso):
     _rotas, _ = curso(resultado="erro")
-    r = await F.postar_topico_curso("T", "x", confirmar=True)
+    r = await confirmar(F.postar_topico_curso, "T", "x")
     assert r["publicado"] is False and "recusou" in r["erro"]
 
 
@@ -1002,7 +1003,7 @@ async def test_responder_topico_curso(curso):
     r = await F.responder_topico_curso("Calouros", "Bem-vindos também!")
     assert r["publicado"] is False and r["previa"]["topico"] == "Calouros 2026"
     assert rotas.envios == []
-    r = await F.responder_topico_curso("Calouros", "Bem-vindos também!", confirmar=True)
+    r = await confirmar(F.responder_topico_curso, "Calouros", "Bem-vindos também!")
     assert r["publicado"] is True and r["visivel"] is True and r["confirmado_pelo_sigaa"]
     _, d, tipo = rotas.envios[0]
     assert "urlencoded" in tipo
@@ -1015,7 +1016,7 @@ async def test_responder_topico_curso_recusas(curso):
     r = await F.responder_topico_curso("Calouros", "   ", confirmar=True)
     assert "erro" in r and "texto está vazio" in r["erro"] and rotas.envios == []
     rotas, _ = curso(resultado="erro")
-    r = await F.responder_topico_curso("Calouros", "oi", confirmar=True)
+    r = await confirmar(F.responder_topico_curso, "Calouros", "oi")
     assert r["publicado"] is False and "recusou" in r["erro"]
 
 
@@ -1040,3 +1041,36 @@ async def test_ferramentas_registradas():
         assert t.annotations.read_only_hint is False and t.annotations.idempotent_hint is False
         assert "confirmar" in t.input_schema["properties"]
         assert "confirmar=true" in t.description
+
+
+async def test_escrita_sem_token_nao_publica_e_timeout_e_incerto(curso):
+    rotas, fake = curso()
+    r = await F.postar_topico_curso("Grupo de estudos", "Quem topa?", confirmar=True)
+    assert r["publicado"] is False and "token_confirmacao" in r["erro"] and fake.posts == []
+    previa = await F.postar_topico_curso("Grupo de estudos", "Quem topa?")
+    r = await F.postar_topico_curso(
+        "Grupo de estudos",
+        "Outro texto",
+        confirmar=True,
+        token_confirmacao=previa["token_confirmacao"],
+    )
+    assert r["publicado"] is False and "não corresponde" in r["erro"] and rotas.envios == []
+
+    def lento(req, dados):
+        if (
+            req.url.path.endswith("/novo.jsf")
+            and req.method == "POST"
+            and req.headers.get("content-type", "").startswith("multipart/")
+        ):
+            raise httpx.ReadTimeout("lento", request=req)
+
+    fake.rotas.insert(0, lento)
+    r = await confirmar(F.postar_topico_curso, "Grupo de estudos", "Quem topa?")
+    assert r["publicado"] is None and r["resultado_incerto"] is True
+    assert "forum_curso(atualizar=true)" in r["erro"] and "NÃO repita" in r["erro"]
+
+
+async def test_turma_com_periodo(turma):
+    turma()
+    r = await F.foruns_turma("TST00001", periodo="2026.2")
+    assert r["foruns"]

@@ -14,6 +14,7 @@ from sigaa_mcp import app
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import questionarios as Q
 
+from ..escrita import confirmar
 from ..fake_sigaa import FakeSigaa, make_client
 
 AGORA = datetime(2026, 6, 15, 12, 0, tzinfo=Q.FUSO_SIGAA)
@@ -394,7 +395,7 @@ async def test_votar_previa_sem_confirmar_nao_vota(ambiente):
 async def test_votar_confirmado(ambiente):
     rotas, _ = ambiente()
     app._cache["enquetes:tst00001"] = (0.0, "velho")
-    res = await Q.votar_enquete("TST00001", "melhor dia", "2", confirmar=True)
+    res = await confirmar(Q.votar_enquete, "TST00001", "melhor dia", "2")
     assert res["votado"] is True and res["confirmado_pelo_sigaa"] is True
     assert "Voto cadastrado com sucesso!" in res["mensagens"]
     (voto,) = rotas.votos
@@ -406,7 +407,7 @@ async def test_votar_confirmado(ambiente):
 
 async def test_votar_com_link_jsf(ambiente):
     rotas, _ = ambiente(votacao=VOTACAO_LINK)
-    res = await Q.votar_enquete("TST00001", "melhor dia", "Sábado", confirmar=True)
+    res = await confirmar(Q.votar_enquete, "TST00001", "melhor dia", "Sábado")
     assert res["votado"] is True
     assert rotas.votos[0][f"{F_VOTO}:lnkVotar"] == f"{F_VOTO}:lnkVotar"
     assert rotas.votos[0][f"{F_VOTO}:respostas"] == "903"
@@ -414,19 +415,47 @@ async def test_votar_com_link_jsf(ambiente):
 
 async def test_votar_recusado_pelo_sigaa(ambiente):
     ambiente(resultado_voto=RECUSADO)
-    res = await Q.votar_enquete("TST00001", "melhor dia", "Segunda", confirmar=True)
+    res = await confirmar(Q.votar_enquete, "TST00001", "melhor dia", "Segunda")
     assert res["votado"] is False and "obrigatório" in res["erro"]
 
 
 async def test_votar_sem_formulario_ou_opcao_invalida(ambiente):
     rotas, _ = ambiente(votacao=JA_VOTOU)
-    res = await Q.votar_enquete("TST00001", "melhor dia", "Segunda", confirmar=True)
+    res = await confirmar(Q.votar_enquete, "TST00001", "melhor dia", "Segunda")
     assert res["votado"] is False and "já votou" in res["erro"]
-    res = await Q.votar_enquete("TST00001", "remota", "Sim", confirmar=True)
+    res = await confirmar(Q.votar_enquete, "TST00001", "remota", "Sim")
     assert "não oferece a opção de votar" in res["erro"]
     assert rotas.votos == []
     rotas, _ = ambiente()
-    res = await Q.votar_enquete("TST00001", "melhor dia", "Domingo", confirmar=True)
+    res = await confirmar(Q.votar_enquete, "TST00001", "melhor dia", "Domingo")
     assert "não encontrada" in res["erro"] and rotas.votos == []
     res = await Q.votar_enquete("TST00001", "melhor dia", "Domingo")
     assert res["votado"] is False and "Opções: 1. Segunda" in res["problemas"][0]
+
+
+async def test_votar_sem_token_ou_com_outra_opcao_nao_vota(ambiente):
+    rotas, _ = ambiente()
+    res = await Q.votar_enquete("TST00001", "melhor dia", "Segunda", confirmar=True)
+    assert res["votado"] is False and "token_confirmacao" in res["erro"]
+    previa = await Q.votar_enquete("TST00001", "melhor dia", "Segunda")
+    res = await Q.votar_enquete(
+        "TST00001",
+        "melhor dia",
+        "Sábado",
+        confirmar=True,
+        token_confirmacao=previa["token_confirmacao"],
+    )
+    assert res["votado"] is False and "não corresponde" in res["erro"]
+    assert rotas.votos == []
+    # a mesma opção por número ou por texto é a mesma ação
+    res = await Q.votar_enquete(
+        "TST00001", "melhor dia", "1", confirmar=True, token_confirmacao=previa["token_confirmacao"]
+    )
+    assert res["votado"] is True and len(rotas.votos) == 1
+
+
+async def test_listar_com_periodo(ambiente):
+    ambiente()
+    res = await Q.listar_questionarios("TST00001", periodo="2026.2")
+    assert res["questionarios"]
+    assert "questionarios:tst00001:2026.2" in app._cache

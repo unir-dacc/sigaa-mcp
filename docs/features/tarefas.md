@@ -9,7 +9,7 @@ Módulo: `src/sigaa_mcp/features/tarefas.py`. Ferramentas:
   que o **próprio** estudante enviou; devolve `{turma, tarefa, arquivo, caminho, tamanho
   (bytes), mime, comentario, corrigida}`. Pasta padrão `SIGAA_DOWNLOAD_DIR/<código>/envios/`;
   nunca sobrescreve (`nome (1).ext`)
-- `enviar_tarefa(turma, tarefa, arquivo, comentario=None, confirmar=False)` (**escrita**;
+- `enviar_tarefa(turma, tarefa, arquivo, comentario=None, confirmar=False, token_confirmacao=None)` (**escrita**;
   sem `confirmar=True` só devolve uma prévia)
 
 Mapeado em 15/12/2026 no SIGAA v4.19.16 da UNIR. Ids `j_id_jsp_*` abaixo são só exemplos:
@@ -137,4 +137,6 @@ coluna "Envios" não é o número de envios do aluno (provavelmente total de env
 
 Avisos do sistema (ex.: reinício programado) aparecem em `#painel-erros ul.warning li` em
 todas as páginas; o `extract_messages` do núcleo os descarta. O envio usa o padrão
-`app.acao_escrita` (prévia + `confirmar`) e `parsers.resultado_operacao`.
+`app.acao_escrita` (prévia + `confirmar` + `token_confirmacao`, amarrado à tarefa, ao caminho e ao SHA-256 do arquivo) e `parsers.resultado_operacao`. O arquivo passa por `uploads.preparar_upload` antes de qualquer acesso ao SIGAA.
+
+> Toda escrita segue `app.acao_escrita`: a prévia devolve `token_confirmacao` (uso único, 10 min, amarrado aos parâmetros) e a execução exige `confirmar=true` **e** esse token; timeout/falha de rede durante o envio devolve `resultado_incerto: true` (não repita; confira com a consulta indicada).

@@ -17,7 +17,7 @@ from typing import Any
 
 from bs4 import BeautifulSoup, Tag
 
-from sigaa_mcp.app import SOMENTE_LEITURA, cached, erro, get_client, mcp
+from sigaa_mcp.app import SOMENTE_LEITURA, cached, chave_turma, ferramenta, get_client
 from sigaa_mcp.client import SigaaClient, SigaaError
 from sigaa_mcp.models import to_dict
 from sigaa_mcp.parsers import clean, extract_messages, is_login_page, soup_of
@@ -264,7 +264,7 @@ def _conferir_turma(notas: NotasTurma, turma: str, periodo: str | None) -> None:
 # --------------------------------------------------------------------------- ferramenta MCP
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def notas_da_turma(turma: str, periodo: str | None = None, atualizar: bool = False) -> Any:
     """Notas detalhadas do estudante numa turma (turma virtual > Alunos > "Ver Notas").
 
@@ -281,15 +281,11 @@ async def notas_da_turma(turma: str, periodo: str | None = None, atualizar: bool
             semestre atual (veja listar_turmas_anteriores).
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
-    try:
 
-        async def f():
-            html = await html_notas_turma(get_client(), turma, periodo)
-            notas = parse_notas_turma(html)
-            _conferir_turma(notas, turma, periodo)
-            return {"turma": turma, "periodo": periodo, **to_dict(notas)}
+    async def f():
+        html = await html_notas_turma(get_client(), turma, periodo)
+        notas = parse_notas_turma(html)
+        _conferir_turma(notas, turma, periodo)
+        return {"turma": turma, "periodo": periodo, **to_dict(notas)}
 
-        chave = f"notas_turma:{turma.strip().casefold()}:{(periodo or '').strip()}"
-        return await cached(chave, f, atualizar)
-    except SigaaError as e:
-        return erro(e)
+    return await cached(chave_turma("notas_turma", turma, periodo), f, atualizar)

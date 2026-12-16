@@ -10,7 +10,7 @@ Módulo: `src/sigaa_mcp/features/caixa_postal.py`. Testes: `tests/features/test_
 | `ler_mensagem(mensagem, pasta="entrada")` | `readOnly=False, destructive=False, idempotent=True` (**marca como lida**) | `{id, assunto, texto, data, data_original, remetente, unidade, destinatario, aviso, anexos, pasta, estava_nao_lida}` |
 | `buscar_destinatarios(nome, limite=10)` | somente leitura | `{consulta, consultas_sigaa, total, destinatarios: [{ref, nome, vinculo}], avisos}` |
 | `perfil_usuario(ref_ou_nome, atualizar=False)` | somente leitura | `{nome, vinculo, departamento, formacao, curso, tem_foto, pagina_publica, ref, encontrado, turmas_em_comum, tipo?, descricao?, lattes?}` |
-| `enviar_mensagem(destinatarios, assunto, texto, enviar_copia_email=True, confirmar=False)` | `ESCRITA` | sem `confirmar`: `{enviado: false, previa, aviso}`; com: `{enviado, confirmado_pelo_sigaa, conferido_na_caixa_de_saida, mensagens, previa}` |
+| `enviar_mensagem(destinatarios, assunto, texto, enviar_copia_email=True, confirmar=False, token_confirmacao=None)` | `ESCRITA` | sem `confirmar`: `{enviado: false, previa, aviso}`; com: `{enviado, confirmado_pelo_sigaa, conferido_na_caixa_de_saida, mensagens, previa}` |
 
 Item da lista: `id` (o `idMensagem` do SIGAA, estável; serve para `ler_mensagem`), `assunto`
 (o SIGAA corta assuntos longos em ~50 caracteres + "..."; nesse caso `assunto_completo=false`
@@ -199,3 +199,5 @@ Pessoa fora das turmas atuais → `encontrado=false` com aviso. `vinculo` em
 Nenhuma ferramenta devolve login/CPF, matrícula, e-mail ou URL com login de terceiros. Os
 testes de integração verificam que os logins fictícios não aparecem no JSON de retorno; os
 e2e verificam que não há sequência de 11 dígitos.
+
+> Toda escrita segue `app.acao_escrita`: a prévia devolve `token_confirmacao` (uso único, 10 min, amarrado aos parâmetros) e a execução exige `confirmar=true` **e** esse token; timeout/falha de rede durante o envio devolve `resultado_incerto: true` (não repita; confira com a consulta indicada).

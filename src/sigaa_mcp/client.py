@@ -7,11 +7,12 @@ operações públicas são protegidas por um ``asyncio.Lock``.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import os
 import time
 import unicodedata
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 from urllib.parse import urlencode, urljoin
@@ -44,6 +45,27 @@ def _timeout(timeout: float | None) -> Any:
     return httpx.USE_CLIENT_DEFAULT if timeout is None else timeout
 
 
+#: Timeout (s) dos POSTs com arquivo (upload): o SIGAA pode demorar a gravar o anexo, e um
+#: timeout no meio do envio deixa o resultado incerto (``SIGAA_TIMEOUT_UPLOAD``).
+TIMEOUT_UPLOAD = float(os.environ.get("SIGAA_TIMEOUT_UPLOAD", "120"))
+#: Timeout (s) das requisições POST feitas durante uma ação de escrita
+#: (``app.acao_escrita``), maior que o padrão pelo mesmo motivo (``SIGAA_TIMEOUT_ESCRITA``).
+TIMEOUT_ESCRITA = float(os.environ.get("SIGAA_TIMEOUT_ESCRITA", "90"))
+#: Verdadeiro enquanto ``app.acao_escrita`` executa a escrita (ajusta o timeout dos POSTs).
+EM_ESCRITA: contextvars.ContextVar[bool] = contextvars.ContextVar("em_escrita", default=False)
+
+
+def timeout_post(timeout: float | None, com_arquivo: bool) -> float | None:
+    """Timeout de um POST: o pedido explicitamente; senão o de upload (com arquivo) ou o de
+    escrita (dentro de ``acao_escrita``); senão ``None`` (padrão do cliente)."""
+    if timeout is not None:
+        return timeout
+    candidatos = [TIMEOUT_UPLOAD] if com_arquivo else []
+    if EM_ESCRITA.get():
+        candidatos.append(TIMEOUT_ESCRITA)
+    return max(candidatos) if candidatos else None
+
+
 def eh_html(r: httpx.Response) -> bool:
     """A resposta é uma página HTML? (sem ``content-type``, assume que sim)."""
     ct = r.headers.get("content-type", "").casefold()
@@ -61,9 +83,25 @@ def codificar(valor: str) -> bytes:
     return str(valor).encode(CHARSET_FORM, errors="xmlcharrefreplace")
 
 
-def corpo_urlencoded(data: dict[str, str]) -> bytes:
+#: Valor de campo de formulário: texto ou lista de textos (chave repetida, ex.: checkboxes de
+#: múltipla escolha com o mesmo ``name``).
+ValorCampo = str | list[str] | tuple[str, ...]
+
+
+def pares_formulario(data: Mapping[str, ValorCampo]) -> list[tuple[str, str]]:
+    """``{"k": "v", "c": ["1", "2"]}`` -> ``[("k", "v"), ("c", "1"), ("c", "2")]``."""
+    pares: list[tuple[str, str]] = []
+    for k, v in data.items():
+        if isinstance(v, list | tuple):
+            pares.extend((k, str(x)) for x in v)
+        else:
+            pares.append((k, v))
+    return pares
+
+
+def corpo_urlencoded(data: Mapping[str, ValorCampo]) -> bytes:
     return urlencode(
-        [(k, v) for k, v in data.items()], encoding=CHARSET_FORM, errors="xmlcharrefreplace"
+        pares_formulario(data), encoding=CHARSET_FORM, errors="xmlcharrefreplace"
     ).encode("ascii")
 
 
@@ -79,9 +117,12 @@ def _nome_arquivo_ascii(nome: str) -> str:
     )
 
 
-def partes_multipart(data: dict[str, str], files: dict[str, Any]) -> list[tuple[str, Any]]:
-    """Campos de texto (no charset do SIGAA) + arquivos, na ordem do formulário."""
-    partes: list[tuple[str, Any]] = [(k, (None, codificar(v))) for k, v in data.items()]
+def partes_multipart(
+    data: Mapping[str, ValorCampo], files: dict[str, Any]
+) -> list[tuple[str, Any]]:
+    """Campos de texto (no charset do SIGAA; listas viram chaves repetidas) + arquivos, na
+    ordem do formulário."""
+    partes: list[tuple[str, Any]] = [(k, (None, codificar(v))) for k, v in pares_formulario(data)]
     for k, v in files.items():
         if isinstance(v, tuple) and v and isinstance(v[0], str):
             v = (_nome_arquivo_ascii(v[0]), *v[1:])
@@ -137,12 +178,13 @@ class SigaaClient:
     async def _post(
         self,
         url: str,
-        data: dict[str, str],
+        data: Mapping[str, ValorCampo],
         files: dict[str, Any] | None = None,
         timeout: float | None = None,
     ) -> httpx.Response:
         await self._throttle()
         log.debug("POST %s (%d campos, %d arquivos)", url, len(data), len(files or {}))
+        timeout = timeout_post(timeout, bool(files))
         if files is None:
             r = await self._http.post(
                 url,

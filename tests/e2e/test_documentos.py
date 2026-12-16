@@ -55,3 +55,7 @@ async def test_baixar_historico(client, tmp_path: Path):
     assert r.mime == "application/pdf"
     assert r.tamanho == caminho.stat().st_size > 1000
     assert caminho.read_bytes()[:4] == b"%PDF"
+    # código de verificação lido do texto do PDF (só o formato)
+    assert r.autenticacao is not None
+    assert re.fullmatch(r"[0-9A-Za-z]{6,20}", r.autenticacao.codigo_verificacao or "")
+    assert (r.autenticacao.url_verificacao or "").startswith("https://")

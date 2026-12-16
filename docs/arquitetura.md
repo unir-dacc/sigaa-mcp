@@ -16,6 +16,7 @@ client.py  ── SigaaClient: sessão httpx, login, re-login automático, limit
         │                    acha links-ícone e linhas de tabelas aninhadas
         ├── parsers.py    ── HTML → modelos (models.py); mensagens, datas, cabeçalhos; puro
         ├── downloads.py  ── nomes seguros, gravar sem sobrescrever, tipo do arquivo
+        ├── uploads.py    ── arquivos locais que podem ir ao SIGAA (nada de segredos)
         └── erros.py      ── SigaaError, LoginError, TurmaNaoEncontrada
         │
         ▼
@@ -33,6 +34,7 @@ https://sigaa.unir.br  (SIGAA v4.19, JSF 1.2 + RichFaces 3.3.3)
 | `jsf.py` | Extrai `form` + parâmetros de `onclick` e monta a submissão; `find_link`, `find_link_por_titulo`, `linhas_internas` |
 | `parsers.py` | Seletores CSS de cada página; mensagens (`extract_messages`, `mensagens_por_tipo`, `resultado_operacao`); datas (`FUSO_SIGAA`, `data_hora`, `intervalo_iso`...); `cabecalho_turma_virtual`; turmas anteriores. Sem I/O |
 | `downloads.py` | `sanitizar_nome`, `salvar_sem_sobrescrever` (`nome (1).ext`...), `pasta_destino`, `mime_de`, `eh_pagina`... |
+| `uploads.py` | `validar_arquivo_upload`/`preparar_upload`: resolve symlinks, recusa ocultos, segredos, pastas do sistema e do projeto; `SIGAA_UPLOAD_DIRS` |
 | `models.py` | Dataclasses retornadas pelas ferramentas |
 | `erros.py` | Exceções (sem dependências, usadas por parsers e cliente) |
 | `debug.py` | CLI `sigaa-debug` para salvar HTML real localmente (`--periodo` para turmas antigas) |
@@ -93,9 +95,20 @@ do servidor, em stderr). Nenhum stack trace chega ao cliente MCP.
 
 ## Escrita
 
-Ações que alteram o SIGAA usam `app.acao_escrita`: sem `confirmar=true` devolvem só a prévia;
-com problemas de validação recusam sem executar; após executar invalidam o cache e interpretam
-a resposta (`parsers.resultado_operacao`). Veja o CLAUDE.md, seção "Ferramentas de escrita".
+Ações que alteram o SIGAA usam `app.acao_escrita`:
+
+1. sem `confirmar=true` devolvem só a prévia, com um `token_confirmacao` (HMAC com segredo
+   aleatório do processo sobre o nome da ferramenta + parâmetros normalizados; uso único;
+   10 min);
+2. com problemas de validação recusam sem executar;
+3. `confirmar=true` sem token válido não executa e devolve uma prévia nova;
+4. executam (POSTs com timeout maior), invalidam o cache e interpretam a resposta
+   (`parsers.resultado_operacao`); timeout/falha de rede/HTTP 5xx durante a execução vira
+   `resultado_incerto: true` ("NÃO repita; confira com <consulta>"), porque o SIGAA pode ter
+   gravado.
+
+Uploads passam por `uploads.preparar_upload` antes de qualquer acesso ao SIGAA. Veja o
+CLAUDE.md, seção "Ferramentas de escrita", e `docs/seguranca-lgpd.md`.
 
 ## Testes
 
@@ -108,6 +121,10 @@ a resposta (`parsers.resultado_operacao`). Veja o CLAUDE.md, seção "Ferramenta
 - `tests/test_client.py`: login, erro de senha, clique JSF, sessão perdida, timeout, abrir
   turma atual/antiga/por período, re-login.
 - `tests/test_server_stdio.py`: todas as ferramentas pelo protocolo MCP (stdio e HTTP), com
-  anotações por categoria.
+  anotações por categoria (escritas com `confirmar` e `token_confirmacao`).
+- `tests/test_todas_ferramentas.py`: todas as ferramentas registradas com o SIGAA lento, fora
+  do ar, com HTTP 500 ou páginas estranhas: nenhuma deixa exceção escapar e nenhuma escrita
+  executa sem token.
+- `tests/escrita.py`: `confirmar(ferramenta, ...)` faz prévia + confirmação com o token.
 - `tests/features/`, `tests/e2e/`: por feature; e2e contra o SIGAA real (só leitura;
   `tests/e2e/conftest.py` tem `proibir_envio`).

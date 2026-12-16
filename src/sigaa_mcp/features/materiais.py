@@ -13,7 +13,6 @@ Fontes no SIGAA (veja ``docs/features/materiais.md``):
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -43,6 +42,7 @@ from sigaa_mcp.parsers import (
     cabecalho_turma_virtual,
     clean,
     extract_messages,
+    normalizar,
     separar_titulo_data,
     soup_of,
 )
@@ -233,11 +233,8 @@ def mesclar(topicos: list[Material], arquivos: list[Material]) -> list[Material]
 # --------------------------------------------------------------------------- escolha / nomes
 
 
-def _norm(texto: str) -> str:
-    """Normaliza para comparação: sem acentos, sem caixa, espaços simples."""
-    t = unicodedata.normalize("NFKD", texto)
-    t = "".join(c for c in t if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", t).strip().casefold()
+#: Normaliza para comparação: sem acentos, sem caixa, espaços simples.
+_norm = normalizar
 
 
 def escolher(

@@ -8,7 +8,6 @@ sem ``confirmar=True`` a ferramenta só devolve uma prévia.
 from __future__ import annotations
 
 import copy
-import mimetypes
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -27,7 +26,6 @@ from sigaa_mcp.app import (
     acao_escrita,
     cached,
     chave_turma,
-    erro,
     ferramenta,
     get_client,
 )
@@ -52,6 +50,7 @@ from sigaa_mcp.parsers import (
     resultado_operacao,
     soup_of,
 )
+from sigaa_mcp.uploads import preparar_upload
 
 #: Mantido por compatibilidade: o resultado do envio é interpretado pelo núcleo.
 interpretar_resultado_envio = resultado_operacao
@@ -482,15 +481,18 @@ async def enviar_tarefa(
     arquivo: str,
     comentario: str | None = None,
     confirmar: bool = False,
+    token_confirmacao: str | None = None,
 ) -> Any:
     """Envia um arquivo local como resposta de uma tarefa da turma virtual (AÇÃO DE ESCRITA).
 
     Sem confirmar=true NADA é enviado: devolve uma prévia (turma, tarefa, prazo, se está
     aberta, se já há envio anterior que será substituído, nome/tamanho do arquivo e
-    problemas encontrados). Você DEVE mostrar essa prévia ao usuário e só chamar de novo com
-    confirmar=true depois que ele confirmar explicitamente o envio. Nunca confirme por conta
-    própria. Com confirmar=true, valida (arquivo, prazo, limite de tamanho), envia e
-    devolve a mensagem do SIGAA.
+    problemas encontrados) e um token_confirmacao. Você DEVE mostrar essa prévia ao usuário
+    e só chamar de novo com confirmar=true e o token_confirmacao da prévia depois que ele
+    confirmar explicitamente o envio. Nunca confirme por conta própria. Com confirmar=true,
+    valida (arquivo, prazo, limite de tamanho), envia e devolve a mensagem do SIGAA. Se a
+    resposta trouxer resultado_incerto, NÃO repita: confira com listar_tarefas. Por
+    segurança, arquivos ocultos, chaves/credenciais e pastas de configuração são recusados.
 
     Args:
         turma: código (ex.: DIN00059) ou nome da turma.
@@ -498,11 +500,10 @@ async def enviar_tarefa(
         arquivo: caminho do arquivo local a enviar.
         comentario: comentário opcional visível ao professor.
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: o token devolvido pela prévia (obrigatório para confirmar).
     """
-    caminho = Path(arquivo).expanduser()
-    if not caminho.is_file():
-        return erro(f"Arquivo não encontrado: {caminho}")
-    tamanho = caminho.stat().st_size
+    upload = preparar_upload(arquivo)
+    caminho, tamanho = upload.caminho, upload.tamanho
     async with get_client().navegar() as nav:
         lista = await _abrir_lista(nav, turma)
         t, tr = escolher_tarefa(_iter_tarefas(soup_of(lista.text)), tarefa)
@@ -541,16 +542,24 @@ async def enviar_tarefa(
         async def executar() -> dict[str, Any]:
             assert form is not None  # sem formulário há "problemas" e nada é executado
             sub = _montar_envio(pagina, form, comentario)
-            mime = mimetypes.guess_type(caminho.name)[0] or "application/octet-stream"
-            files = {form.campo_arquivo: (caminho.name, caminho.read_bytes(), mime)}
+            files = {form.campo_arquivo: (upload.nome, upload.conteudo, upload.mime)}
             return resultado_operacao((await nav.enviar(sub, files=files)).text)
 
         return await acao_escrita(
             previa=previa,
             problemas=_problemas(previa, form, caminho),
             confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={
+                "turma": turma,
+                "tarefa": t.titulo,
+                "arquivo": str(caminho),
+                "sha256": upload.sha256,
+                "comentario": comentario,
+            },
             executar=executar,
             aviso=aviso,
+            consulta="listar_tarefas(atualizar=true)",
             cache_prefixo="tarefas:",
             chave="enviado",
             recusa="O SIGAA recusou o envio",
