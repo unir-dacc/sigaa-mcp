@@ -72,6 +72,8 @@ prévia, a recusa sem token, os problemas, o envio confirmado e o timeout.
       ficha catalográfica, empréstimo entre bibliotecas, compra de livros, documento de
       quitação (com confirmação extra de encerramento do vínculo)
 - [x] `alterar_foto`, `avisar_ausencia_professor`
+- [x] Plano de matrículas (decidido em 16/12/2026): `adicionar_ao_plano`, `remover_do_plano`
+      (pela matrícula on-line; o SIGAA de graduação não tem prioridade entre os itens)
 
 ## Pendente
 
@@ -99,6 +101,9 @@ usuário para aquela ação** e, em vários casos, de haver dados na conta ou pe
       intermediária, tipo dos campos de múltipla escolha, Salvar/Finalizar (só no período)
 - [ ] `inscrever_atividade_campo`: lista com atividades, tela "Visualizar" e inscrição (a UNIR
       não tinha atividades cadastradas)
+- [ ] `adicionar_ao_plano`/`remover_do_plano`: instruções da matrícula on-line, "Turmas
+      selecionadas", lista do currículo/equivalentes, "Confirme Seus Dados" e sucesso (só
+      no período de matrícula; fora dele só a mensagem foi vista)
 - [ ] Biblioteca (`biblioteca_conta`): termo/formulário de cadastro, confirmação da reserva
       (e tela de volumes), cancelamento, formulário de agendamento (AJAX), documento de
       quitação

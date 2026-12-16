@@ -85,6 +85,7 @@ Convenções:
 | `comprovante_matricula`, `comprovante_matricula_ferias`, `comprovante_matricula_suplementar` | Comprovantes de matrícula (regular, férias, suplementar) |
 | `baixar_comprovante_matricula` ⬇️ | Salva um dos comprovantes de matrícula |
 | `orientacoes_matricula`, `resultado_processamento_matricula`, `plano_matriculas` | Orientações/análises, resultado do processamento e plano de matrículas (só consulta) |
+| `adicionar_ao_plano` ✍️, `remover_do_plano` ✍️ | Adiciona/remove turmas do plano de matrículas pela matrícula on-line (só no período de matrícula; não há prioridade entre os itens) |
 | `turmas_proximo_semestre` | Turmas solicitadas pela coordenação para o próximo semestre |
 | `andamento_solicitacoes` | Andamento de trancamentos, reposição de avaliação e turmas específicas/de férias |
 | `comprovante_solicitacoes_turmas`, `comprovante_solicitacao_pos_graduacao` | Comprovantes das solicitações de turma específica/de férias e de matrícula em turma de pós-graduação (só consulta) |
