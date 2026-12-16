@@ -250,6 +250,7 @@ ChatGPT, SDKs...): [docs/clientes.md](docs/clientes.md).
 | `SIGAA_INTERVALO` | `1.0` | Intervalo mínimo entre requisições (s) |
 | `SIGAA_CACHE_TTL` | `300` | Tempo de cache das respostas (s) |
 | `SIGAA_LOG` | `INFO` | Nível de log (vai para stderr) |
+| `SIGAA_LOG_HTTP` | `WARNING` | Nível de log do httpx (URLs podem conter dados de login: só reduza para depurar) |
 | `SIGAA_DOWNLOAD_DIR` | `~/Downloads/sigaa` | Onde salvar materiais e documentos baixados |
 | `SIGAA_TRANSPORT` | `stdio` | `stdio` ou `http` (o mesmo que `--transport`) |
 | `SIGAA_HOST` / `SIGAA_PORT` | `127.0.0.1` / `8000` | Endereço do modo HTTP (só localhost sem `--permitir-rede`) |

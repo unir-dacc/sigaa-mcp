@@ -150,3 +150,13 @@ async def test_acao_escrita_recusada_e_sem_confirmacao():
     r = await app.acao_escrita(**_args(Executor({"confirmado": None, "mensagens": []})))
     assert r["executado"] is True and r["confirmado_pelo_sigaa"] is None
     assert "atualizar=true" in r["aviso"]
+
+
+def test_logs_http_silenciados_por_padrao():
+    """URLs com login (salto para o SIPAC) não podem ir para o log por padrão."""
+    import logging
+
+    from sigaa_mcp import app  # noqa: F401
+
+    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
+    assert logging.getLogger("httpcore").getEffectiveLevel() >= logging.WARNING

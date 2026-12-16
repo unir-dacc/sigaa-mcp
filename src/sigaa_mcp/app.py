@@ -23,6 +23,11 @@ from .client import SigaaClient
 from .erros import SigaaError
 
 logging.basicConfig(stream=sys.stderr, level=os.environ.get("SIGAA_LOG", "INFO"))
+# As URLs de algumas requisições levam dados de login (ex.: o salto para o SIPAC usa
+# ``logon.do?login=...&passaporte=...``). O httpx/httpcore registram cada URL em INFO/DEBUG:
+# por padrão ficam em WARNING. SIGAA_LOG_HTTP=DEBUG reativa (só para depuração local).
+for _nome in ("httpx", "httpcore"):
+    logging.getLogger(_nome).setLevel(os.environ.get("SIGAA_LOG_HTTP", "WARNING"))
 log = logging.getLogger(__name__)
 
 mcp = MCPServer(
