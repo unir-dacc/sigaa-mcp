@@ -17,6 +17,7 @@ from ..fake_sigaa import FakeSigaa, make_client
 TURMA = """
 <html><body>
 <a href="/sigaa/logar.do?dispatch=logOff">Sair</a>
+<div id="linkCodigoTurma">TST00001 - </div>
 <form id="formMenu" name="formMenu" method="post" action="/sigaa/ava/index.jsf">
   <input type="hidden" name="formMenu" value="formMenu">
   <input type="hidden" name="javax.faces.ViewState" value="j_id10">
@@ -213,6 +214,26 @@ RESPOSTA = """
 </ul></fieldset></form></body></html>
 """
 
+
+def resposta_html(arquivo: str, id_producao: str, comentario: str = "") -> str:
+    """Tela "Resposta enviada" como no SIGAA real (15/12/2026): link-ícone com title
+    "Baixar Arquivo Enviado" (GET verProducao) e o nome do arquivo como texto."""
+    return f"""
+<html><body><a href="/sigaa/logar.do?dispatch=logOff">Sair</a>
+<form id="j_id_jsp_5_295" method="post" action="/sigaa/ava/TarefaTurma/listar.jsf">
+<fieldset><legend>Resposta enviada</legend>
+<ul class="form">
+  <li><label>Arquivo:</label><div class="campo">
+    <a href="/sigaa/verProducao?idProducao={id_producao}&amp;key=abc"
+       title="Baixar Arquivo Enviado"><img alt="Baixar Arquivo Enviado"
+       src="/sigaa/ava/img/page_white_put.png"/> {arquivo}</a></div></li>
+  <li><label>Comentários:</label><div class="campo">{comentario}</div></li>
+</ul></fieldset></form></body></html>
+"""
+
+
+PDF = b"%PDF-1.4\n% relatorio de teste\n%%EOF\n"
+
 SUCESSO = LISTA.replace(
     '<ul class="warning">', '<ul class="info"><li>Operação realizada com sucesso!</li></ul><ul>'
 )
@@ -271,6 +292,21 @@ def test_parse_resposta_nota_e_comentario():
     assert T._nota_e_comentario(r) == ("9,5", "Muito bom.")
 
 
+def test_parse_envio():
+    e = T.parse_envio(resposta_html("relatório parcial.pdf", "77", "<p>Segue o relatório.</p>"))
+    assert e == {
+        "arquivo": "relatório parcial.pdf",
+        "url": "/sigaa/verProducao?idProducao=77&key=abc",
+        "comentario": "Segue o relatório.",
+    }
+    assert T.parse_envio(resposta_html("a.pdf", "1"))["comentario"] is None
+    # sem o title do ícone: usa o link do campo "Arquivo"
+    e = T.parse_envio(RESPOSTA)
+    assert e["arquivo"] == "resposta.pdf" and e["url"] == "/sigaa/verProducao?idProducao=9"
+    assert e["comentario"] == "Segue a resposta."
+    assert T.parse_envio(LISTA_VAZIA) == {"arquivo": None, "url": None, "comentario": None}
+
+
 def test_interpretar_resultado_envio():
     assert T.interpretar_resultado_envio(SUCESSO)["confirmado"] is True
     rec = T.interpretar_resultado_envio(RECUSADO)
@@ -294,14 +330,47 @@ def test_escolher_tarefa():
 class Rotas:
     """Rotas do FakeSigaa para a turma virtual de tarefas; registra os envios multipart."""
 
-    def __init__(self, lista: str = LISTA, resultado: str = SUCESSO):
+    def __init__(self, lista: str = LISTA, resultado: str = SUCESSO, respostas=None):
         self.lista = lista
         self.resultado = resultado
         self.envios: list[httpx.Request] = []
         self.formularios_abertos: list[str] = []
+        self.visualizados: list[str] = []  # ids das tarefas cuja resposta foi aberta
+        self.baixados: list[str] = []
+        # tarefas enviadas: 101 (Lista 1, corrigida) e 103 (Relatório Parcial)
+        self.respostas = respostas or {
+            "101": RESPOSTA,
+            "103": resposta_html("relatório parcial.pdf", "1003", "<p>Segue.</p>"),
+        }
+
+    def _arquivo(self, req: httpx.Request) -> httpx.Response:
+        id_ = req.url.params.get("idProducao")
+        self.baixados.append(id_)
+        if id_ == "1003":
+            return httpx.Response(
+                200,
+                content=PDF,
+                headers={
+                    "content-type": "application/pdf",
+                    "content-disposition": 'attachment; filename="relatorio parcial.pdf"',
+                },
+            )
+        if id_ == "9":
+            return httpx.Response(
+                200,
+                content=b"PK\x03\x04 zip",
+                headers={
+                    "content-type": "application/octet-stream",
+                    "content-disposition": 'attachment; filename="resposta.pdf"',
+                },
+            )
+        erro = '<div id="painel-erros"><ul class="erros"><li>Arquivo não encontrado.</li></ul>'
+        return httpx.Response(200, html=f"<html><body>{erro}</div></body></html>")
 
     def __call__(self, req: httpx.Request, dados: dict):
         path = req.url.path
+        if req.method == "GET" and path == "/sigaa/verProducao":
+            return self._arquivo(req)
         if req.method != "POST":
             return None
         if path == "/sigaa/portais/discente/beta/discente.jsf" and "frontEndIdTurma" in dados:
@@ -315,7 +384,8 @@ class Rotas:
                 ok = dados["id"] in {"102", "103", "104"}
                 return httpx.Response(200, text=FORMULARIO if ok else ERRO_FECHADA)
             if "j_id_jsp_9_295:j_id_jsp_9_300" in dados:
-                return httpx.Response(200, text=RESPOSTA)
+                self.visualizados.append(dados["id"])
+                return httpx.Response(200, text=self.respostas[dados["id"]])
         if path == "/sigaa/ava/TarefaTurma/enviarTarefa.jsf":
             self.envios.append(req)
             return httpx.Response(200, text=self.resultado)
@@ -354,6 +424,83 @@ async def test_listar_tarefas(ambiente):
     assert l1["nota"] == "9,5" and l1["comentario_professor"] == "Muito bom."
     assert res["tarefas"][1]["nota"] is None
     assert "Aviso geral do sistema." in res["mensagens"]
+
+
+async def test_listar_tarefas_so_abre_corrigidas(ambiente):
+    rotas, _ = ambiente()
+    res = await T.listar_tarefas("TST00001")
+    assert rotas.visualizados == ["101"]  # só a corrigida
+    assert all(t["arquivo_enviado"] is None for t in res["tarefas"])
+
+
+async def test_listar_tarefas_com_arquivo_enviado(ambiente):
+    rotas, _ = ambiente()
+    res = await T.listar_tarefas("TST00001", com_arquivo_enviado=True)
+    # tabelas aninhadas: cada "Visualizar" aberto é o da linha da própria tarefa
+    assert rotas.visualizados == ["101", "103"]
+    arquivos = {t["titulo"]: t["arquivo_enviado"] for t in res["tarefas"]}
+    assert arquivos == {
+        "Lista 1 - Exercícios": "resposta.pdf",
+        "Lista 2 - Exercícios": None,
+        "Relatório Parcial": "relatório parcial.pdf",
+        "Relatório Final": None,
+    }
+    assert res["tarefas"][0]["nota"] == "9,5"
+    # cache separado da listagem simples
+    await T.listar_tarefas("TST00001")
+    assert rotas.visualizados == ["101", "103", "101"]
+    await T.listar_tarefas("TST00001", com_arquivo_enviado=True)
+    assert rotas.visualizados == ["101", "103", "101"]
+
+
+async def test_baixar_envio_da_tarefa_certa(ambiente, tmp_path, monkeypatch):
+    rotas, _ = ambiente()
+    monkeypatch.setattr(app, "DOWNLOAD_DIR", str(tmp_path))
+    res = await T.baixar_envio("tst00001", "relatório parcial")
+    # Lista 1 (antes na página) também tem "Visualizar": abriu só o da tarefa pedida
+    assert rotas.visualizados == ["103"] and rotas.baixados == ["1003"]
+    destino = tmp_path / "TST00001" / "envios" / "relatório parcial.pdf"
+    assert res == {
+        "turma": "TST00001",
+        "tarefa": "Relatório Parcial",
+        "arquivo": "relatório parcial.pdf",
+        "caminho": str(destino.resolve()),
+        "tamanho": len(PDF),
+        "mime": "application/pdf",
+        "comentario": "Segue.",
+        "corrigida": False,
+    }
+    assert destino.read_bytes() == PDF
+    # nunca sobrescreve
+    res = await T.baixar_envio("TST00001", "Relatório Parcial")
+    assert res["caminho"].endswith("relatório parcial (1).pdf")
+    assert destino.read_bytes() == PDF
+
+
+async def test_baixar_envio_pasta_escolhida(ambiente, tmp_path):
+    rotas, _ = ambiente()
+    res = await T.baixar_envio("TST00001", "Lista 1", pasta=str(tmp_path / "meus"))
+    assert res["caminho"] == str((tmp_path / "meus" / "resposta.pdf").resolve())
+    assert res["corrigida"] is True and res["comentario"] == "Segue a resposta."
+    assert rotas.visualizados == ["101"]
+
+
+async def test_baixar_envio_erros(ambiente, tmp_path):
+    rotas, _ = ambiente(
+        respostas={"101": resposta_html("x.pdf", "404"), "103": LISTA_VAZIA},
+    )
+    pasta = str(tmp_path)
+    res = await T.baixar_envio("TST00001", "Lista 2", pasta=pasta)
+    assert "não enviou" in res["erro"]
+    assert "'Lista 1 - Exercícios'; 'Relatório Parcial'" in res["erro"]
+    res = await T.baixar_envio("TST00001", "Lista", pasta=pasta)
+    assert "ambígua" in res["erro"]
+    res = await T.baixar_envio("TST00001", "Lista 1", pasta=pasta)
+    assert "não devolveu o arquivo" in res["erro"] and "Arquivo não encontrado" in res["erro"]
+    res = await T.baixar_envio("TST00001", "Relatório Parcial", pasta=pasta)
+    assert "não mostrou o arquivo enviado" in res["erro"]
+    assert list(tmp_path.iterdir()) == []  # nada salvo
+    assert rotas.envios == []
 
 
 async def test_listar_tarefas_vazia(ambiente):
@@ -440,6 +587,12 @@ async def test_arquivo_maior_que_limite(ambiente, tmp_path):
 async def test_ferramentas_registradas():
     tools = {t.name: t for t in await app.mcp.list_tools()}
     assert tools["listar_tarefas"].annotations.read_only_hint is True
+    props = tools["listar_tarefas"].input_schema["properties"]
+    assert props["com_arquivo_enviado"]["default"] is False
+    baixar = tools["baixar_envio"]
+    assert baixar.annotations.read_only_hint is False
+    assert baixar.annotations.idempotent_hint is True
+    assert set(baixar.input_schema["required"]) == {"turma", "tarefa"}
     env = tools["enviar_tarefa"]
     assert env.annotations.read_only_hint is False
     assert "confirmar" in env.input_schema["properties"]

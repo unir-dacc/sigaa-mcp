@@ -1,4 +1,5 @@
-"""Tarefas da turma virtual (menu Atividades > Tarefas): listar e enviar resposta.
+"""Tarefas da turma virtual (menu Atividades > Tarefas): listar, enviar resposta e baixar o
+arquivo que o próprio estudante enviou.
 
 Mapeamento da página em ``docs/features/tarefas.md``. O envio é uma ação de **escrita**:
 sem ``confirmar=True`` a ferramenta só devolve uma prévia.
@@ -20,6 +21,7 @@ from bs4 import BeautifulSoup, Tag
 
 from sigaa_mcp import jsf
 from sigaa_mcp.app import (
+    DOWNLOAD_LOCAL,
     ESCRITA,
     SOMENTE_LEITURA,
     acao_escrita,
@@ -30,9 +32,17 @@ from sigaa_mcp.app import (
     get_client,
 )
 from sigaa_mcp.client import Navegador, SigaaError
+from sigaa_mcp.downloads import (
+    eh_pagina,
+    mime_de,
+    nome_arquivo,
+    pasta_destino,
+    salvar_sem_sobrescrever,
+)
 from sigaa_mcp.models import Link, to_dict
 from sigaa_mcp.parsers import (
     FUSO_SIGAA,
+    cabecalho_turma_virtual,
     clean,
     clean_multiline,
     datas_hora,
@@ -74,6 +84,7 @@ class Tarefa:
     nota: str | None = None
     comentario_professor: str | None = None
     resposta: dict[str, str] | None = None  # campos da tela "Resposta enviada"
+    arquivo_enviado: str | None = None  # só com listar_tarefas(com_arquivo_enviado=true)
 
 
 @dataclass
@@ -172,6 +183,30 @@ def parse_resposta(html: str) -> dict[str, str]:
     return campos
 
 
+def parse_envio(html: str) -> dict[str, str | None]:
+    """Tela "Resposta enviada": nome e URL do arquivo enviado pelo estudante (link
+    ``a[title="Baixar Arquivo Enviado"]`` -> ``/sigaa/verProducao?idProducao=...&key=...``,
+    texto = nome do arquivo) e o comentário enviado junto (campo "Comentários")."""
+    soup = soup_of(html)
+    link = jsf.find_link_por_titulo(soup, r"^Baixar Arquivo Enviado")
+    if link is None:  # sem o title: o link do campo "Arquivo"
+        for li in soup.select("ul.form > li"):
+            label = li.find("label")
+            if label and clean(label.get_text(" ")).rstrip(":").strip().casefold() == "arquivo":
+                link = li.find("a", href=re.compile(r"verProducao|verArquivo"))
+                break
+    resposta = parse_resposta(html)
+    comentario = next(
+        (v for k, v in resposta.items() if k.casefold() in {"comentários", "comentario"}), None
+    )
+    href = (link.get("href") or "").strip() if link is not None else ""
+    return {
+        "arquivo": (clean(link.get_text(" ")) or None) if link is not None else None,
+        "url": href if href and href != "#" else None,
+        "comentario": comentario or None,
+    }
+
+
 def _nota_e_comentario(resposta: dict[str, str]) -> tuple[str | None, str | None]:
     nota = next((v for k, v in resposta.items() if "nota" in k.casefold()), None)
     coment = next(
@@ -261,26 +296,86 @@ async def _abrir_lista(nav: Navegador, turma: str, periodo: str | None = None) -
     return await nav.clicar(pagina, "Tarefas")
 
 
-async def dados_tarefas(client: Any, turma: str, periodo: str | None = None) -> dict[str, Any]:
-    """Lista de tarefas; abre a tela da resposta só das tarefas corrigidas (nota/comentário)."""
+async def dados_tarefas(
+    client: Any, turma: str, periodo: str | None = None, com_arquivo_enviado: bool = False
+) -> dict[str, Any]:
+    """Lista de tarefas; abre a tela da resposta das tarefas corrigidas (nota/comentário) e,
+    com ``com_arquivo_enviado``, também das enviadas (nome do arquivo; 1 requisição cada)."""
     async with client.navegar() as nav:
         lista = await _abrir_lista(nav, turma, periodo)
         soup = soup_of(lista.text)
         parse_tarefas(lista.text)  # valida o layout
-        itens = _iter_tarefas(soup)
+        itens = _iter_tarefas(soup)  # linhas internas: cada link é o da própria tarefa
         for t, tr in itens:
-            if not t.corrigida:
+            if not (t.corrigida or (com_arquivo_enviado and t.enviada)):
                 continue
             link = jsf.find_link_por_titulo(tr, r"^Visualizar")
             if link is None:
                 continue
-            t.resposta = parse_resposta((await nav.clicar_link(lista, link)).text) or None
+            html = (await nav.clicar_link(lista, link)).text
+            t.resposta = parse_resposta(html) or None
             if t.resposta:
                 t.nota, t.comentario_professor = _nota_e_comentario(t.resposta)
+            if com_arquivo_enviado:
+                t.arquivo_enviado = parse_envio(html)["arquivo"]
     return {
         "turma": turma,
         "tarefas": to_dict([t for t, _ in itens]),
         "mensagens": extract_messages(soup),
+    }
+
+
+async def baixar_arquivo_enviado(
+    client: Any,
+    turma: str,
+    tarefa: str,
+    pasta: str | None = None,
+    periodo: str | None = None,
+) -> dict[str, Any]:
+    """Lista de Tarefas -> "Visualizar Tarefa Enviada/Corrigida" da linha da tarefa ->
+    "Baixar Arquivo Enviado" (GET ``/sigaa/verProducao``). Salva sem sobrescrever."""
+    async with client.navegar() as nav:
+        pagina = await nav.abrir_turma(turma, periodo)
+        codigo = cabecalho_turma_virtual(pagina.text)["codigo"] or turma
+        lista = await nav.clicar(pagina, "Tarefas")
+        itens = _iter_tarefas(soup_of(lista.text))  # só linhas internas (tabelas aninhadas)
+        if not itens:
+            parse_tarefas(lista.text)  # layout desconhecido => SigaaError
+            raise SigaaError(f"A turma {codigo} não tem tarefas.")
+        t, tr = escolher_tarefa(itens, tarefa)
+        link = jsf.find_link_por_titulo(tr, r"^Visualizar") if t.enviada else None
+        if link is None:
+            enviadas = "; ".join(f"'{x.titulo}'" for x, _ in itens if x.enviada) or "nenhuma"
+            raise SigaaError(
+                f"Você não enviou resposta para a tarefa '{t.titulo}'. Tarefas com envio: "
+                f"{enviadas}."
+            )
+        resposta = await nav.clicar_link(lista, link)
+        envio = parse_envio(resposta.text)
+        if not envio["url"]:
+            msgs = extract_messages(resposta.text)
+            raise SigaaError(
+                f"O SIGAA não mostrou o arquivo enviado na tarefa '{t.titulo}'"
+                + (f": {' '.join(msgs)}" if msgs else " (o layout mudou?).")
+            )
+        arq = await nav.get(envio["url"], timeout=120)
+    if eh_pagina(arq):
+        msgs = extract_messages(arq.text)
+        raise SigaaError(
+            "O SIGAA não devolveu o arquivo"
+            + (f": {' '.join(msgs)}" if msgs else " (devolveu uma página HTML).")
+        )
+    destino = pasta_destino(pasta, codigo, "envios")
+    caminho = salvar_sem_sobrescrever(destino, nome_arquivo(envio["arquivo"], arq), arq.content)
+    return {
+        "turma": codigo,
+        "tarefa": t.titulo,
+        "arquivo": envio["arquivo"] or caminho.name,
+        "caminho": str(caminho.resolve()),
+        "tamanho": len(arq.content),
+        "mime": mime_de(arq),
+        "comentario": envio["comentario"],
+        "corrigida": t.corrigida,
     }
 
 
@@ -327,25 +422,57 @@ def _problemas(previa: dict[str, Any], form: FormularioEnvio | None, caminho: Pa
 
 
 @ferramenta(SOMENTE_LEITURA)
-async def listar_tarefas(turma: str, periodo: str | None = None, atualizar: bool = False) -> Any:
+async def listar_tarefas(
+    turma: str,
+    periodo: str | None = None,
+    atualizar: bool = False,
+    com_arquivo_enviado: bool = False,
+) -> Any:
     """Tarefas da turma virtual (menu Atividades > Tarefas do SIGAA).
 
     Para cada tarefa: título, tipo (individual/grupo), descrição/enunciado, anexos do
     professor, período de entrega (inicio/fim, horário de Rondônia), se está aberta agora,
     se o estudante já enviou resposta, se foi corrigida e, quando corrigida, nota e
-    comentário do professor.
+    comentário do professor. Para baixar o arquivo enviado, use baixar_envio.
 
     Args:
         turma: código (ex.: DIN00059) ou nome da turma.
         periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores. Vazio =
             semestre atual (ou a única turma com esse código em "Ver turmas anteriores").
         atualizar: ignora o cache e consulta o SIGAA de novo.
+        com_arquivo_enviado: se true, abre a resposta de cada tarefa enviada e preenche
+            arquivo_enviado com o nome do arquivo que o estudante enviou. Custa 1 requisição
+            ao SIGAA por tarefa enviada (mais lento); use só quando precisar dos nomes.
     """
 
     async def f():
-        return await dados_tarefas(get_client(), turma, periodo)
+        return await dados_tarefas(get_client(), turma, periodo, com_arquivo_enviado)
 
-    return await cached(chave_turma("tarefas", turma, periodo), f, atualizar)
+    chave = chave_turma("tarefas", turma, periodo) + (":arquivos" if com_arquivo_enviado else "")
+    return await cached(chave, f, atualizar)
+
+
+@ferramenta(DOWNLOAD_LOCAL)
+async def baixar_envio(
+    turma: str, tarefa: str, pasta: str | None = None, periodo: str | None = None
+) -> Any:
+    """Baixa para o computador local o arquivo que o PRÓPRIO estudante enviou como resposta
+    de uma tarefa (tela "Visualizar Tarefa Enviada/Corrigida" > "Baixar Arquivo Enviado").
+    Não altera o SIGAA.
+
+    Devolve turma, tarefa, arquivo (nome no SIGAA), caminho salvo, tamanho em bytes, tipo
+    MIME, comentario (o comentário enviado junto, se houver) e corrigida. Nunca
+    sobrescreve: se já existir um arquivo com o mesmo nome, salva como 'nome (1).ext'.
+
+    Args:
+        turma: código (ex.: DIN00059) ou nome da turma.
+        tarefa: título da tarefa (exato ou trecho único; veja listar_tarefas, campo
+            enviada=true). Tarefa sem envio gera erro com as tarefas que têm envio.
+        pasta: pasta de destino. Padrão: SIGAA_DOWNLOAD_DIR/<código da turma>/envios
+            (~/Downloads/sigaa/<código>/envios).
+        periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores.
+    """
+    return await baixar_arquivo_enviado(get_client(), turma, tarefa, pasta, periodo)
 
 
 @ferramenta(ESCRITA)

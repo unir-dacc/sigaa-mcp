@@ -2,7 +2,13 @@
 
 Módulo: `src/sigaa_mcp/features/tarefas.py`. Ferramentas:
 
-- `listar_tarefas(turma, periodo=None, atualizar=False)` (somente leitura)
+- `listar_tarefas(turma, periodo=None, atualizar=False, com_arquivo_enviado=False)`
+  (somente leitura; `com_arquivo_enviado=True` abre a resposta de cada tarefa enviada e
+  preenche `arquivo_enviado`: **1 requisição a mais por tarefa enviada**; cache separado)
+- `baixar_envio(turma, tarefa, pasta=None, periodo=None)` (`DOWNLOAD_LOCAL`): baixa o arquivo
+  que o **próprio** estudante enviou; devolve `{turma, tarefa, arquivo, caminho, tamanho
+  (bytes), mime, comentario, corrigida}`. Pasta padrão `SIGAA_DOWNLOAD_DIR/<código>/envios/`;
+  nunca sobrescreve (`nome (1).ext`)
 - `enviar_tarefa(turma, tarefa, arquivo, comentario=None, confirmar=False)` (**escrita**;
   sem `confirmar=True` só devolve uma prévia)
 
@@ -39,13 +45,38 @@ Tarefas* (`formMenu`, link cujo texto é `Tarefas`). A resposta vem de
 
 ## Visualizar resposta enviada
 
-Clique em `Visualizar Tarefa Enviada/Corrigida` → `/sigaa/ava/TarefaTurma/listarTarefas.jsf`:
+Clique em `Visualizar Tarefa Enviada/Corrigida` (POST no form da lista, parâmetros
+`{'<form>:j_id…_300[j_id_N]': …, 'id': '<id da tarefa>'}`; o sufixo `j_id_N` é o índice da
+linha) → resposta servida em `/sigaa/ava/TarefaTurma/listar.jsf`:
 `fieldset > legend "Resposta enviada"`, `ul.form > li` com `label` + `div.campo`
-(`Enviada Por`, `Arquivo` (link `verProducao?idProducao=…`), `Comentários`). Texto da página:
+(`Enviada Por` só em tarefas em grupo, `Arquivo`, `Comentários`). Texto da página:
 "Se a tarefa estiver marcada como corrigida, os comentários do professor poderão ser
 visualizados nesta tela". Não havia tarefa corrigida na conta usada; o parser lê todos os pares
 rótulo/valor e procura rótulos com "Nota" e "Professor/Correção/Parecer". `listar_tarefas` só
 abre essa tela para tarefas corrigidas (poucas requisições).
+
+### Baixar o arquivo enviado (`baixar_envio`)
+
+Mapeado em 15/12/2026 (tarefa individual enviada). O campo `Arquivo` tem um link GET (não
+JSF):
+
+```html
+<a href="/sigaa/verProducao?idProducao=<n>&amp;key=<hash>" title="Baixar Arquivo Enviado">
+  <img alt="Baixar Arquivo Enviado" src="/sigaa/ava/img/page_white_put.png"/> nome.pdf</a>
+```
+
+O texto do link é o nome do arquivo enviado. `parse_envio` acha o link pelo `title` do ícone
+(`jsf.find_link_por_titulo`, com fallback para o `a[href*=verProducao]` do campo `Arquivo`) e
+lê `Comentários` (o comentário que o estudante enviou; vazio = `None`). O download é um GET
+(`Navegador.get`, timeout 120 s) que devolve o arquivo (`application/pdf` no caso testado);
+se vier uma página HTML sem `attachment`, a ferramenta devolve erro com as mensagens dela.
+
+Fluxo: turma → Tarefas → linha da tarefa (só linhas internas, `jsf.linhas_internas` via
+`_iter_tarefas`: um bug anterior abriu o "Visualizar" da tarefa errada por causa das tabelas
+aninhadas) → `Visualizar Tarefa Enviada/Corrigida` → GET do link. Tarefa sem esse ícone → erro
+listando as tarefas com envio. `listar_tarefas(com_arquivo_enviado=True)` reabre a tela de
+cada tarefa enviada a partir da mesma página da lista (ViewState antigo, aceito pelo SIGAA:
+validado no e2e com 4 tarefas, cada uma com o próprio arquivo).
 
 ## Formulário de envio ("Responder tarefa")
 
