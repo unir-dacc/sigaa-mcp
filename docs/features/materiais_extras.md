@@ -83,10 +83,11 @@ demais itens saem só com os dados da listagem e uma mensagem avisa.
 
 ## Sem validação real
 
-Nas 15 turmas vistas (2023 a 2026) **não havia nenhum Conteúdo/Página web nem Vídeo**; só
-Referências (Site e Livro). Por isso:
+Nas 10 turmas vistas (2025.1 a 2026.2) **não havia nenhum Conteúdo/Página web nem Vídeo**;
+só Referências (listagem com Site e Livro; detalhe real só de um Livro do acervo). Por isso:
 
 - listagem e detalhe de **Conteúdo** e de **Vídeos** seguem os JSPs públicos (não houve HTML
   real com itens);
-- detalhe de referência dos tipos **Artigo/Revista** (rótulos Autor/Ano/Editora/Edição)
-  também só pelo JSP; Livro e Site foram vistos no real.
+- detalhe de referência dos tipos **Site** e **Artigo/Revista** (rótulos Autor/Ano/Editora/
+  Edição) também só pelo JSP (o detalhe tem a mesma tabela `th`/`td` do Livro, conferida no
+  real).
