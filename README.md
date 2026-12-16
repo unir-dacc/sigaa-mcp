@@ -93,6 +93,8 @@ Convenções:
 | `preencher_avaliacao_institucional` ✍️ | Preenche (Salvar) ou finaliza a Avaliação Institucional |
 | `buscar_atividades_campo`, `inscrever_atividade_campo` ✍️ | Busca atividades de campo; inscreve-se numa delas |
 | `turmas_ausencia`, `avisar_ausencia_professor` ✍️ | O que o formulário oferece; avisa (anonimamente) a ausência do professor numa aula |
+| `avaliacoes_para_reposicao`, `solicitar_reposicao_avaliacao` ✍️ | Avaliações perdidas ainda no prazo de reposição; solicita a reposição (justificativa + comprovante opcional; o docente recebe e-mail) |
+| `documentos_validacao_diploma`, `solicitar_validacao_documentos` ✍️ | Documentos exigidos para o registro do diploma e situação das solicitações; envia os PDFs para a coordenação validar |
 
 ### AACC (atividades complementares)
 
@@ -188,7 +190,8 @@ Convenções:
 | `diploma_digital`, `baixar_diploma_digital` ⬇️ | Diploma digital (quando houver) |
 | `aptos_colar_grau` | Se a lista de aptos a colar grau foi divulgada e se você está nela |
 | `procedimentos_pos_tcc` | Procedimentos após a defesa do TCC |
-| `producoes_academicas` | Produções acadêmicas cadastradas (termo de autorização, só consulta) |
+| `producoes_academicas` | Produções acadêmicas cadastradas e status do termo de autorização |
+| `termo_autorizacao_producao`, `assinar_termo_autorizacao` ✍️ | Texto e opções do termo de autorização de publicação (ex.: TCC no repositório); assina o termo (pública ou embargada; senha do login vem do servidor) |
 | `editais_mobilidade`, `minha_mobilidade` | Editais de mobilidade e suas inscrições/processos (só consulta) |
 
 ### Consultas institucionais
@@ -224,7 +227,8 @@ Toda proteção fica **no servidor** (não depende do cliente nem do prompt):
    consulta indicada (ex.: `listar_tarefas(atualizar=true)`). Os envios usam timeout maior
    (`SIGAA_TIMEOUT_ESCRITA`, 90 s; com arquivo, `SIGAA_TIMEOUT_UPLOAD`, 120 s).
 
-**Uploads** (`enviar_tarefa`, `registrar_aacc`, `alterar_foto`, `solicitar_ficha_catalografica`)
+**Uploads** (`enviar_tarefa`, `registrar_aacc`, `alterar_foto`, `solicitar_ficha_catalografica`,
+`solicitar_reposicao_avaliacao`, `solicitar_validacao_documentos`)
 são validados antes de qualquer acesso ao SIGAA: recusam arquivos/pastas ocultos, `.env*`,
 chaves e credenciais, pastas do sistema e a pasta do próprio sigaa-mcp; o token fica amarrado
 ao SHA-256 do arquivo (se ele mudar depois da prévia, a confirmação é recusada). Com
@@ -241,16 +245,18 @@ biblioteca, caixa postal, fóruns, pesquisa, extensão, monitoria, ações assoc
 RU, estágio, diploma, mobilidade, ouvidoria, dossiê, consultas gerais) e as escritas
 decididas em 15/12/2026: tarefas, fóruns, caixa postal, questionários, enquetes, grupo e
 perfil da turma, avaliação institucional, atividades de campo, AACC, serviços da biblioteca,
-foto do perfil e aviso de ausência do professor.
+foto do perfil e aviso de ausência do professor; e, decididas em 16/12/2026, reposição de
+avaliação, validação de documentos para o registro do diploma e termo de autorização de
+produção acadêmica.
 
 **Fora do escopo** (o MCP só consulta; nunca envia): matrícula (regular, férias, suplementar,
-extraordinária, plano de matrículas), trancamento, solicitações oficiais (turma
-específica/de férias, reposição de avaliação, validação de documentos para diploma),
+extraordinária, plano de matrículas), trancamento, solicitações oficiais de turma
+específica/de férias,
 inscrições em extensão, monitoria, mobilidade e estágio (e pré-cadastro), bolsas e RU
 (Cadastro Único, solicitação/renovação de bolsa, desbloqueio do RU, declaração de bolsista),
 envio de relatórios de IC e trabalhos do CIC, dados pessoais e senha, envio para
 ouvidoria/coordenação/CAENE, participação em comunidades, compra de créditos do RU e
-assinaturas de documentos (termo de autorização, SIPAC).
+assinaturas de documentos do SIPAC.
 
 O status de cada funcionalidade do portal, com caminho no menu e notas técnicas, está em
 [docs/inventario-sigaa.md](docs/inventario-sigaa.md).
