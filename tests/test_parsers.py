@@ -309,3 +309,24 @@ def test_turmas_anteriores_e_escolha():
     with pytest.raises(SigaaError, match="ambígua") as e:
         parsers.escolher_turma_anterior(linhas, "TST00010")
     assert not isinstance(e.value, TurmaNaoEncontrada)
+
+
+# --------------------------------------------------------------------------- respostas AJAX
+
+
+def test_soup_ajax_sem_aviso_e_linhas_sugestao(recwarn):
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml">'
+        '<body><table id="form:suggestion:suggest">'
+        '<tr class="richfaces_suggestionEntry"><td style="display:none">FULANO DE TAL (fulano)'
+        "</td><td> Fulano  de Tal </td></tr>"
+        '<tr class="richfaces_suggestionEntry"></tr>'
+        '<tr class="outra"><td>ignorada</td></tr>'
+        "</table></body></html>"
+    )
+    assert parsers.linhas_sugestao(xml) == [["FULANO DE TAL (fulano)", "Fulano de Tal"]]
+    assert parsers.linhas_sugestao(xml, r"suggestion:suggest$") == parsers.linhas_sugestao(
+        parsers.soup_ajax(xml)
+    )
+    assert parsers.linhas_sugestao(xml, r"^outra$") == []
+    assert not [w for w in recwarn if "XMLParsedAsHTML" in type(w.message).__name__]

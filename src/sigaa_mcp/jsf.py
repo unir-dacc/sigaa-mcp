@@ -14,6 +14,7 @@ localizamos o link pelo texto e lemos os parâmetros do próprio ``onclick``.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urljoin
@@ -100,6 +101,72 @@ def build_submission(soup: BeautifulSoup, action: JsfAction, base_url: str) -> F
     data.update(action.params)
     url = urljoin(base_url, form.get("action") or base_url)
     return FormSubmission(url=url, data=data)
+
+
+# --------------------------------------------------------------------------- A4J (RichFaces 3.3)
+
+_A4J_RE = re.compile(r"A4J\.AJAX\.Submit\(\s*'(?P<form>[^']+)'")
+_A4J_PARAMS_RE = re.compile(r"'parameters'\s*:\s*\{(.*?)\}", re.DOTALL)
+_A4J_PARAM_RE = re.compile(r"'([^']+)'\s*:\s*(?:'([^']*)'|(-?\d+))")
+_A4J_CONTAINER_RE = re.compile(r"'containerId'\s*:\s*'([^']+)'")
+
+
+def a4j_form(js: str | None) -> str | None:
+    """Id do formulário de um ``A4J.AJAX.Submit('form', event, {...})``; ``None`` se o
+    JavaScript não for uma submissão A4J."""
+    m = _A4J_RE.search(js or "")
+    return m.group("form") if m else None
+
+
+def a4j_parametros(js: str | None) -> tuple[dict[str, str], str]:
+    """``parameters`` (valores entre aspas ou numéricos) e ``containerId`` (padrão
+    ``_viewRoot``, que vira o ``AJAXREQUEST``) de um ``A4J.AJAX.Submit(...)``."""
+    params_m = _A4J_PARAMS_RE.search(js or "")
+    container_m = _A4J_CONTAINER_RE.search(js or "")
+    params = {k: v or n for k, v, n in _A4J_PARAM_RE.findall(params_m[1])} if params_m else {}
+    return params, (container_m.group(1) if container_m else "_viewRoot")
+
+
+def a4j_submission(
+    raiz: BeautifulSoup | Tag,
+    js: str | None,
+    base_url: str,
+    *,
+    dados: Mapping[str, Any] | None = None,
+    extra: Mapping[str, Any] | None = None,
+    contar_eventos: bool = True,
+) -> FormSubmission | None:
+    """POST AJAX de um ``A4J.AJAX.Submit('form', event, {...})`` (``onclick``/``onchange``
+    de botões, ``a4j:support`` e autocompletes do RichFaces 3.3), como o navegador monta:
+    campos do formulário (``form_fields``) + ``dados`` + ``parameters`` do JavaScript +
+    ``AJAXREQUEST`` (= ``containerId`` ou ``_viewRoot``) + ``AJAX:EVENTS_COUNT=1`` (se
+    ``contar_eventos``) + ``extra``.
+
+    ``raiz`` é a página (o formulário é achado pelo id no JavaScript) ou o próprio ``<form>``.
+    Devolve ``None`` se ``js`` não for uma submissão A4J."""
+    form_id = a4j_form(js)
+    if form_id is None:
+        return None
+    form = raiz if raiz.name == "form" else find_form(raiz, form_id)
+    params, container = a4j_parametros(js)
+    data: dict[str, Any] = form_fields(form)
+    data.update(dados or {})
+    data.update(params)
+    data["AJAXREQUEST"] = container
+    if contar_eventos:
+        data["AJAX:EVENTS_COUNT"] = "1"
+    data.update(extra or {})
+    return FormSubmission(url=urljoin(base_url, form.get("action") or base_url), data=data)
+
+
+def viewstate(raiz: BeautifulSoup | Tag) -> str | None:
+    """``javax.faces.ViewState`` da página ou de uma resposta A4J: prefere o
+    ``span#ajax-view-state`` (o ViewState novo que o RichFaces devolve) e, sem ele, o
+    primeiro ``input[name=javax.faces.ViewState]``."""
+    inp = raiz.select_one("#ajax-view-state input") or raiz.find(
+        "input", attrs={"name": "javax.faces.ViewState"}
+    )
+    return inp.get("value") if inp is not None else None
 
 
 def _norm(text: str) -> str:

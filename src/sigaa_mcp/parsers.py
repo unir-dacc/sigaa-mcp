@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import re
 import unicodedata
+import warnings
 from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, Tag, XMLParsedAsHTMLWarning
 
 from .erros import SigaaError, TurmaNaoEncontrada
 from .models import (
@@ -35,6 +36,31 @@ _WS_RE = re.compile(r"[ \t\r\f\v]+")
 
 def soup_of(html: str) -> BeautifulSoup:
     return BeautifulSoup(html, "lxml")
+
+
+def soup_ajax(texto: str) -> BeautifulSoup:
+    """Resposta A4J/RichFaces (XHTML servido como ``text/xml``) lida pelo parser HTML, que
+    não depende do XML ser válido, sem o ``XMLParsedAsHTMLWarning`` do bs4."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
+        return soup_of(texto)
+
+
+def linhas_sugestao(xml: str | BeautifulSoup, id_tabela: str = r"suggest$") -> list[list[str]]:
+    """Textos das células (``td``) de cada ``tr.richfaces_suggestionEntry`` da tabela de
+    sugestões de um autocomplete (``rich:suggestionbox``), cujo ``id`` casa com ``id_tabela``
+    (regex; ex.: ``form:suggestion:suggest``). Sem a tabela: ``[]``.
+
+    Cada feature decide qual célula usar (em geral a 1ª, oculta, tem o valor completo)."""
+    soup = soup_ajax(xml) if isinstance(xml, str) else xml
+    tabela = soup.find("table", id=re.compile(id_tabela))
+    if tabela is None:
+        return []
+    out: list[list[str]] = []
+    for tr in tabela.select("tr.richfaces_suggestionEntry"):
+        if tds := tr.find_all("td"):
+            out.append([clean(td.get_text(" ")) for td in tds])
+    return out
 
 
 def clean(text: str | None) -> str:
