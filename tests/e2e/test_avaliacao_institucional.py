@@ -120,4 +120,10 @@ async def test_previa_preenchimento(client, proibir_envio):
     assert res["enviado"] is False and "confirmar=true" in res["aviso"]
     assert res["previa"]["acao"] == "salvar"
     assert isinstance(res["problemas"], list)
+    assert (res["token_confirmacao"] is None) == bool(res["problemas"])
+    # confirmar sem token nunca envia
+    res = await A.preencher_avaliacao_institucional(
+        {"1.1.1": "10"}, {"geral": "teste"}, confirmar=True
+    )
+    assert res["enviado"] is False and "erro" in res
     assert proibir_envio == []

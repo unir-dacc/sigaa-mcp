@@ -67,6 +67,12 @@ async def test_previa_de_questionario_aberto(turmas, proibir_envio):
         assert "erro" not in res, res.get("erro")
         assert res["enviado"] is False and "NENHUMA tentativa foi iniciada" in res["aviso"]
         assert set(res["previa"]) >= {"questionario", "tentativas_restantes", "respostas_a_enviar"}
+        assert (res["token_confirmacao"] is None) == bool(res["problemas"])
+        # confirmar sem token nunca inicia nem envia
+        res = await Q.responder_questionario(
+            codigo, abertos[0]["titulo"], {"1": "a"}, confirmar=True
+        )
+        assert res["enviado"] is False and "erro" in res
         assert proibir_envio == []
         return
     pytest.skip("nenhum questionário aberto nas turmas atuais")

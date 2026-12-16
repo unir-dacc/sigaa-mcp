@@ -21,7 +21,6 @@ de outras instituições (implementações públicas) e o manual do SIGAA. Veja
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import asdict, dataclass, field
 from typing import Any
 from urllib.parse import urljoin
@@ -32,7 +31,15 @@ from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 from sigaa_mcp import jsf
 from sigaa_mcp.app import ESCRITA, SOMENTE_LEITURA, acao_escrita, cached, ferramenta, get_client
 from sigaa_mcp.client import Navegador, SigaaError, codificar
-from sigaa_mcp.parsers import clean, data_iso, extract_messages, hoje_sigaa, soup_of
+from sigaa_mcp.parsers import (
+    clean,
+    data_iso,
+    extract_messages,
+    hoje_sigaa,
+    normalizar,
+    resultado_operacao,
+    soup_of,
+)
 
 MENU_PREENCHER = "Preencher a Avaliação Institucional"
 ATALHO_PREENCHER = "Realizar Avaliação institucional"
@@ -148,9 +155,7 @@ class Formulario:
 
 def _norm(s: Any) -> str:
     """Sem acento, sem caixa e com espaços colapsados (para casar textos do usuário)."""
-    t = unicodedata.normalize("NFKD", str(s))
-    t = "".join(c for c in t if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", t).strip().casefold()
+    return normalizar(str(s))
 
 
 def _texto_sem(node: Tag, *ignorar: str) -> str:
@@ -161,54 +166,6 @@ def _texto_sem(node: Tag, *ignorar: str) -> str:
             continue
         partes.append(str(s))
     return clean(" ".join(partes))
-
-
-def mensagens(html: str | BeautifulSoup) -> list[str]:
-    """``extract_messages`` + alertas do portal beta com lista interna e ``ul.sucesso``.
-
-    No portal beta real o "Ops!" vem como ``div.alert-danger > div.conteudo > p > b "Ops!"``
-    + ``ul > li`` (sem classe); o núcleo ignora o ``div`` (tem ``li``) e não casa o ``li``
-    (o ``ul`` não tem classe), então a mensagem se perdia.
-    """
-    soup = soup_of(html) if isinstance(html, str) else html
-    out = list(extract_messages(soup))
-    sel = (
-        "#painel-mensagens div.alert-danger li, #painel-mensagens div.alert-success li, "
-        "#painel-mensagens div.alert-info li, ul.sucesso li"
-    )
-    for li in soup.select(sel):
-        t = clean(li.get_text(" "))
-        if t and t not in out:
-            out.append(t)
-    for td in soup.select("td.erro"):
-        t = clean(td.get_text(" "))
-        if re.search(r"acesso negado", t, re.IGNORECASE) and t not in out:
-            out.append(t)
-    return out
-
-
-def _erros(soup: BeautifulSoup) -> list[str]:
-    out = []
-    for li in soup.select(
-        "ul.erros li, #painel-erros ul.erros li, #painel-mensagens div.alert-danger li"
-    ):
-        t = clean(li.get_text(" "))
-        if t and t not in out:
-            out.append(t)
-    return out
-
-
-def resultado_envio(html: str) -> dict[str, Any]:
-    """Resposta do Salvar/Finalizar: ``confirmado`` True ("...com sucesso"), False (erros)
-    ou None (o SIGAA não disse nada)."""
-    soup = soup_of(html)
-    msgs = mensagens(soup)
-    erros = _erros(soup)
-    if erros:
-        return {"confirmado": False, "mensagens": erros}
-    if any("sucesso" in m.casefold() for m in msgs):
-        return {"confirmado": True, "mensagens": msgs}
-    return {"confirmado": None, "mensagens": msgs}
 
 
 def _iso_periodo(texto: str | None) -> tuple[str | None, str | None]:
@@ -1005,11 +962,11 @@ async def abrir_preenchimento(nav: Navegador, avaliacao: str | None = None) -> E
         est.form = form
         return est
     if not eh_lista(r.text):
-        est.mensagens = mensagens(r.text) or [_SEM_DADOS]
+        est.mensagens = extract_messages(r.text) or [_SEM_DADOS]
         return est
     itens = parse_lista(r.text)
     est.disponiveis = [a for a, _ in itens]
-    est.mensagens = mensagens(r.text)
+    est.mensagens = extract_messages(r.text)
     if not itens:
         est.mensagens = est.mensagens or [_SEM_DADOS]
         return est
@@ -1031,7 +988,7 @@ async def abrir_preenchimento(nav: Navegador, avaliacao: str | None = None) -> E
     est.pagina = r
     est.form = parse_formulario(r.text)
     if est.form is None:
-        est.mensagens = mensagens(r.text) or ["O SIGAA não abriu o formulário da avaliação."]
+        est.mensagens = extract_messages(r.text) or ["O SIGAA não abriu o formulário da avaliação."]
     return est
 
 
@@ -1088,7 +1045,7 @@ def _consulta(html: str) -> dict[str, Any]:
     """Página de consulta genérica: título, descrição, tabelas e mensagens. Se o SIGAA
     voltou ao portal (alerta "Ops!") ou negou acesso, ``disponivel`` é False."""
     soup = soup_of(html)
-    msgs = mensagens(soup)
+    msgs = extract_messages(soup)
     negado = any(re.search(r"acesso negado", m, re.IGNORECASE) for m in msgs)
     # o portal beta volta para si com um alerta "Ops!" quando não há dados
     voltou_ao_portal = soup.select_one("#painel-mensagens div.alert-danger") is not None
@@ -1158,11 +1115,11 @@ async def rever_avaliacao_anterior(avaliacao: str | None = None, atualizar: bool
         async with get_client().navegar() as nav:
             lista = await _clicar_menu(nav, MENU_REVER)
             if not eh_lista(lista.text):
-                return {"avaliacoes": [], "mensagens": mensagens(lista.text)}
+                return {"avaliacoes": [], "mensagens": extract_messages(lista.text)}
             itens = parse_lista(lista.text)
             out: dict[str, Any] = {
                 "avaliacoes": [asdict(a) for a, _ in itens],
-                "mensagens": mensagens(lista.text),
+                "mensagens": extract_messages(lista.text),
             }
             if avaliacao is None:
                 return out
@@ -1174,7 +1131,7 @@ async def rever_avaliacao_anterior(avaliacao: str | None = None, atualizar: bool
         out["avaliacao"] = asdict(escolhida)
         out["formulario"] = exportar(form) if form else None
         if form is None:
-            out["mensagens"] = mensagens(pagina.text) or ["O SIGAA não exibiu a avaliação."]
+            out["mensagens"] = extract_messages(pagina.text) or ["O SIGAA não exibiu a avaliação."]
         return out
 
     return await cached(f"{CACHE}rever:{_norm(avaliacao or '')}", f, atualizar)
@@ -1225,14 +1182,17 @@ async def preencher_avaliacao_institucional(
     finalizar: bool = False,
     avaliacao: str | None = None,
     confirmar: bool = False,
+    token_confirmacao: str | None = None,
 ) -> Any:
     """Preenche a Avaliação Institucional (AÇÃO DE ESCRITA).
 
     Sem confirmar=true NADA é enviado: abre o formulário e devolve uma prévia (avaliação,
     ação "salvar" ou "finalizar", cada resposta que será marcada com o valor anterior,
-    comentários, perguntas que continuarão sem resposta e problemas). Mostre a prévia ao
-    usuário e só chame de novo com confirmar=true depois que ele confirmar explicitamente;
-    nunca confirme por conta própria. finalizar=false usa "Salvar" (as respostas podem ser
+    comentários, perguntas que continuarão sem resposta e problemas) e um
+    token_confirmacao. Mostre a prévia ao usuário e só chame de novo com confirmar=true e o
+    token_confirmacao da prévia depois que ele confirmar explicitamente; nunca confirme por
+    conta própria. Se a resposta trouxer resultado_incerto, NÃO repita: confira com
+    formulario_avaliacao_institucional(atualizar=true). finalizar=false usa "Salvar" (as respostas podem ser
     alteradas até o fim do prazo); finalizar=true usa "Finalizar" (definitivo: em geral
     não dá para alterar depois) e exige todas as perguntas respondidas. Respostas já salvas
     no SIGAA são mantidas. Se alguma pergunta, turma ou opção não casar, nada é enviado.
@@ -1250,6 +1210,7 @@ async def preencher_avaliacao_institucional(
         avaliacao: qual avaliação, se houver mais de uma disponível (número, ano-período ou
             trecho do formulário).
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: o token devolvido pela prévia (obrigatório para confirmar).
     """
     if not isinstance(respostas, dict):
         raise SigaaError("'respostas' deve ser um objeto pergunta -> opção.")
@@ -1311,20 +1272,28 @@ async def preencher_avaliacao_institucional(
         async def executar() -> dict[str, Any]:
             assert form is not None and pagina is not None and botao is not None
             sub = montar_envio(str(pagina.url), pagina.text, form, plano, botao)
-            return resultado_envio((await nav.enviar(sub)).text)
+            return resultado_operacao((await nav.enviar(sub)).text)
 
         return await acao_escrita(
             previa=previa,
             problemas=problemas,
             confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={
+                "avaliacao": previa["avaliacao"],
+                "formulario": form.titulo if form else None,
+                "finalizar": finalizar,
+                "valores": plano.valores,
+            },
             executar=executar,
             aviso=aviso,
+            consulta="formulario_avaliacao_institucional(atualizar=true)",
             cache_prefixo=CACHE,
             chave="enviado",
             recusa="O SIGAA recusou a avaliação",
             sem_confirmacao=(
                 "O SIGAA não exibiu mensagem de sucesso; confira com "
                 "formulario_avaliacao_institucional(atualizar=true) se as respostas foram "
-                "registradas."
+                "registradas antes de tentar de novo."
             ),
         )

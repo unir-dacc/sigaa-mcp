@@ -16,7 +16,6 @@ títulos de ícones dinamicamente; veja ``docs/features/questionarios.md``.
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -935,10 +934,8 @@ def parse_formulario_questionario(html: str) -> FormularioQuestionario | None:
     )
 
 
-def _n(s: str | None) -> str:
-    """Normaliza para comparar: sem acento, sem caixa, espaços simples."""
-    sem = unicodedata.normalize("NFKD", _norm(s or ""))
-    return "".join(c for c in sem if not unicodedata.combining(c))
+#: Normaliza para comparar questões e alternativas: sem acento, sem caixa, espaços simples.
+_n = normalizar
 
 
 def _texto_questao(q: Questao) -> str:
@@ -1238,15 +1235,20 @@ def escolher_questionario(
 
 
 AVISO_RESPONDER = (
-    "NADA foi enviado e NENHUMA tentativa foi iniciada. ATENÇÃO: chamar com confirmar=true "
-    "vai INICIAR uma tentativa (ela passa a contar e o cronômetro do questionário, se houver, "
-    "começa), ler as questões, conferir se cada resposta casa com uma questão e, se tudo "
-    "casar, ENVIAR e FINALIZAR a tentativa. Se algo não casar, nada é enviado, mas a "
-    "tentativa fica iniciada: o retorno traz as questões para refazer as respostas, e chamar "
-    "de novo enquanto houver tempo continua a mesma tentativa. O SIGAA pode embaralhar "
-    "questões e alternativas: identifique questões pelo enunciado e alternativas pelo texto "
-    "(número/letra valem para a ordem exibida no momento do envio). Mostre esta prévia ao "
-    "usuário e só chame responder_questionario com confirmar=true após confirmação explícita."
+    "NADA foi enviado e NENHUMA tentativa foi iniciada. ATENÇÃO: confirmar vai INICIAR uma "
+    "tentativa (ela passa a contar e o cronômetro do questionário, se houver, começa), ler "
+    "as questões, conferir se cada resposta casa com uma questão e, se tudo casar, ENVIAR e "
+    "FINALIZAR a tentativa. Se algo não casar, nada é enviado, mas a tentativa fica "
+    "iniciada: o retorno traz as questões para refazer as respostas, e chamar de novo "
+    "(nova prévia e nova confirmação) enquanto houver tempo continua a mesma tentativa. O "
+    "SIGAA pode embaralhar questões e alternativas: identifique questões pelo enunciado e "
+    "alternativas pelo texto (número/letra valem para a ordem exibida no momento do envio). "
+    "Mostre esta prévia ao usuário e só confirme após confirmação explícita dele."
+)
+AVISO_NAO_CASAM = (
+    "A tentativa foi INICIADA, mas nada foi enviado. Refaça as respostas com base nas "
+    "questões acima e chame de novo (nova prévia e confirmação explícita do usuário) "
+    "enquanto houver tempo; a mesma tentativa é retomada."
 )
 
 
@@ -1255,31 +1257,37 @@ async def responder_questionario(
     turma: str,
     questionario: str,
     respostas: dict[str, str | list[str]],
+    periodo: str | None = None,
     confirmar: bool = False,
+    token_confirmacao: str | None = None,
 ) -> Any:
     """Responde e envia um questionário da turma virtual (AÇÃO DE ESCRITA, consome tentativa).
 
     Sem confirmar=true NADA é enviado nem iniciado: devolve uma prévia com o que o SIGAA
     mostra antes de começar (período, tentativas permitidas/restantes, se há tentativa em
-    andamento, regra da nota) e as respostas que serão enviadas. As questões só ficam
-    visíveis depois de iniciar a tentativa. Com confirmar=true: INICIA a tentativa, lê as
-    questões, confere as respostas e, se TODAS casarem, envia e finaliza; se não casarem,
-    não envia e devolve as questões (a tentativa fica iniciada). Mostre a prévia ao usuário
-    e só confirme após confirmação explícita; nunca confirme por conta própria.
+    andamento, regra da nota), as respostas que serão enviadas e um token_confirmacao. As
+    questões só ficam visíveis depois de iniciar a tentativa. Com confirmar=true e o
+    token_confirmacao da prévia: INICIA a tentativa, lê as questões, confere as respostas e,
+    se TODAS casarem, envia e finaliza; se não casarem, não envia e devolve as questões (a
+    tentativa fica iniciada). Mostre a prévia ao usuário e só confirme após confirmação
+    explícita; nunca confirme por conta própria. Se a resposta trouxer resultado_incerto,
+    NÃO repita: confira com listar_questionarios(atualizar=true).
 
     Args:
-        turma: código (ex.: DIN00059) ou nome da turma do semestre atual.
+        turma: código (ex.: DIN00059) ou nome da turma.
         questionario: título do questionário (exato ou trecho único; veja listar_questionarios).
         respostas: questão -> resposta. A chave é o enunciado/título da questão (ou trecho
             único dele) ou o número ("1", "Questão 2"). A resposta: texto ou letra ("a",
             "b"...) da alternativa; lista de alternativas (ou "a; c") na múltipla escolha;
             "V"/"F" (Verdadeiro/Falso); texto livre na dissertativa; número na numérica.
             Todas as questões precisam de resposta.
+        periodo: período letivo (ex.: "2025.1") para turmas de semestres anteriores.
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: o token devolvido pela prévia (obrigatório para confirmar).
     """
     problemas = validar_respostas(respostas)
     async with get_client().navegar() as nav:
-        lista = await _abrir(nav, turma, "Questionários")
+        lista = await _abrir(nav, turma, "Questionários", periodo)
         q, tr = escolher_questionario(
             _iter_questionarios(soup_of(lista.text), datetime.now(FUSO_SIGAA)), questionario
         )
@@ -1322,35 +1330,38 @@ async def responder_questionario(
 
         async def executar() -> dict[str, Any]:
             assert pagina_intro is not None and intro is not None
-            return await _enviar_respostas(nav, pagina_intro, intro, respostas)
+            try:
+                return await _enviar_respostas(nav, pagina_intro, intro, respostas)
+            except RespostasNaoCasam as e:  # tentativa iniciada, nada enviado
+                return {
+                    "erro": str(e),
+                    "tentativa_iniciada": True,
+                    "problemas": e.problemas,
+                    "questoes": [questao_para_usuario(x) for x in e.questoes],
+                    "tempo_restante_segundos": e.tempo_restante,
+                    "aviso": AVISO_NAO_CASAM,
+                }
 
-        try:
-            return await acao_escrita(
-                previa=previa,
-                problemas=problemas,
-                confirmar=confirmar,
-                executar=executar,
-                aviso=AVISO_RESPONDER,
-                cache_prefixo="questionarios:",
-                chave="enviado",
-                recusa="O SIGAA recusou as respostas",
-                sem_confirmacao=(
-                    "O SIGAA não exibiu mensagem de sucesso; confira no SIGAA (ícone "
-                    "'Visualizar resposta submetida') se as respostas foram registradas."
-                ),
-            )
-        except RespostasNaoCasam as e:
-            return {
-                "erro": str(e),
-                "enviado": False,
-                "tentativa_iniciada": True,
-                "problemas": e.problemas,
-                "questoes": [questao_para_usuario(x) for x in e.questoes],
-                "tempo_restante_segundos": e.tempo_restante,
-                "previa": previa,
-                "aviso": (
-                    "A tentativa foi INICIADA, mas nada foi enviado. Refaça as respostas com "
-                    "base nas questões acima e chame de novo (com confirmação do usuário) "
-                    "enquanto houver tempo; a mesma tentativa é retomada."
-                ),
-            }
+        return await acao_escrita(
+            previa=previa,
+            problemas=problemas,
+            confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={
+                "turma": turma,
+                "periodo": periodo,
+                "questionario": q.titulo,
+                "respostas": respostas if isinstance(respostas, dict) else None,
+            },
+            executar=executar,
+            aviso=AVISO_RESPONDER,
+            consulta=f"listar_questionarios(turma='{turma}', atualizar=true)",
+            cache_prefixo="questionarios:",
+            chave="enviado",
+            recusa="O SIGAA recusou as respostas",
+            sem_confirmacao=(
+                "O SIGAA não exibiu mensagem de sucesso; confira no SIGAA (ícone "
+                "'Visualizar resposta submetida') ou com listar_questionarios(atualizar=true) "
+                "se as respostas foram registradas antes de tentar de novo."
+            ),
+        )

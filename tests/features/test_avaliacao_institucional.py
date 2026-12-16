@@ -10,7 +10,9 @@ import pytest
 from sigaa_mcp import app
 from sigaa_mcp.client import SigaaError
 from sigaa_mcp.features import avaliacao_institucional as A
+from sigaa_mcp.parsers import extract_messages, resultado_operacao
 
+from ..escrita import confirmar
 from ..fake_sigaa import PORTAL_PATH, FakeSigaa, make_client
 
 # ----------------------------------------------------------------------------- fixtures
@@ -378,15 +380,15 @@ def test_parse_formulario_somente_leitura_e_ausente():
 
 def test_mensagens_do_portal_beta():
     html = portal(OPS)
-    assert A.mensagens(html) == ["Não há resultados liberados para consulta."]
-    assert A.mensagens(ACESSO_NEGADO) == ["Acesso Negado Usuário Não Autorizado"]
+    assert extract_messages(html) == ["Ops! Não há resultados liberados para consulta."]
+    assert extract_messages(ACESSO_NEGADO) == ["Acesso Negado Usuário Não Autorizado"]
 
 
 def test_resultado_envio():
-    assert A.resultado_envio(SUCESSO)["confirmado"] is True
-    r = A.resultado_envio(ERRO)
+    assert resultado_operacao(SUCESSO)["confirmado"] is True
+    r = resultado_operacao(ERRO)
     assert r == {"confirmado": False, "mensagens": ["Responda todas as perguntas obrigatórias."]}
-    assert A.resultado_envio(formulario())["confirmado"] is None
+    assert resultado_operacao(formulario())["confirmado"] is None
 
 
 def test_planejar_respostas():
@@ -458,7 +460,7 @@ def test_sem_resposta_lista_campos_vazios():
 def test_consulta_generica():
     r = A._consulta(portal(OPS))
     assert r["disponivel"] is False and r["mensagens"] == [
-        "Não há resultados liberados para consulta."
+        "Ops! Não há resultados liberados para consulta."
     ]
     r = A._consulta(ACESSO_NEGADO)
     assert r["disponivel"] is False and "Acesso Negado" in r["mensagens"][0]
@@ -585,8 +587,8 @@ async def test_previa_sem_confirmar_nao_envia(ambiente):
 async def test_salvar_parcial_confirmado(ambiente):
     rotas, _ = ambiente()
     app._cache[f"{A.CACHE}form:"] = (0.0, "velho")
-    res = await A.preencher_avaliacao_institucional(
-        RESPOSTAS, {"TST00001": "Ótima didática."}, confirmar=True
+    res = await confirmar(
+        A.preencher_avaliacao_institucional, RESPOSTAS, {"TST00001": "Ótima didática."}
     )
     assert res["enviado"] is True and res["confirmado_pelo_sigaa"] is True
     assert res["mensagens"] == ["Avaliação Institucional cadastrado(a) com sucesso!"]
@@ -608,7 +610,7 @@ async def test_salvar_parcial_confirmado(ambiente):
 
 async def test_finalizar_exige_tudo_respondido(ambiente):
     rotas, _ = ambiente()
-    res = await A.preencher_avaliacao_institucional(RESPOSTAS, finalizar=True, confirmar=True)
+    res = await confirmar(A.preencher_avaliacao_institucional, RESPOSTAS, finalizar=True)
     assert res["enviado"] is False and "sem resposta" in res["erro"]
     assert rotas.envios == []
     previa = await A.preencher_avaliacao_institucional(RESPOSTAS, finalizar=True)
@@ -618,7 +620,7 @@ async def test_finalizar_exige_tudo_respondido(ambiente):
 async def test_finalizar_confirmado(ambiente):
     rotas, _ = ambiente()
     tudo = {"1.1.1": 10, "1.1.2": 9, "2.1.1": "a", "2.1.2": "b"}
-    res = await A.preencher_avaliacao_institucional(tudo, finalizar=True, confirmar=True)
+    res = await confirmar(A.preencher_avaliacao_institucional, tudo, finalizar=True)
     assert res["enviado"] is True, res
     d = rotas.envios[0]
     assert d["form:finalizar"] == "form:finalizar" and "form:salvar" not in d
@@ -627,8 +629,8 @@ async def test_finalizar_confirmado(ambiente):
 
 async def test_respostas_invalidas_nao_envia(ambiente):
     rotas, _ = ambiente()
-    res = await A.preencher_avaliacao_institucional(
-        {"1.1.1": "excelente", "pergunta que não existe": 10}, confirmar=True
+    res = await confirmar(
+        A.preencher_avaliacao_institucional, {"1.1.1": "excelente", "pergunta que não existe": 10}
     )
     assert res["enviado"] is False
     assert "inválida" in res["erro"] and "não encontrada" in res["erro"]
@@ -639,15 +641,29 @@ async def test_respostas_invalidas_nao_envia(ambiente):
 
 async def test_sigaa_recusa_envio(ambiente):
     ambiente(envio=ERRO)
-    res = await A.preencher_avaliacao_institucional(RESPOSTAS, confirmar=True)
+    res = await confirmar(A.preencher_avaliacao_institucional, RESPOSTAS)
     assert res["enviado"] is False and "obrigatórias" in res["erro"]
+
+
+async def test_confirmar_sem_token_valido_nao_envia(ambiente):
+    rotas, _ = ambiente()
+    res = await A.preencher_avaliacao_institucional(RESPOSTAS, confirmar=True)
+    assert res["enviado"] is False and "falta o token_confirmacao" in res["erro"]
+    assert res["token_confirmacao"] and rotas.envios == []
+    # token de outra ação (finalizar=False) não vale para outras respostas
+    previa = await A.preencher_avaliacao_institucional(RESPOSTAS)
+    res = await A.preencher_avaliacao_institucional(
+        {"1.1.1": "9"}, confirmar=True, token_confirmacao=previa["token_confirmacao"]
+    )
+    assert res["enviado"] is False and "parâmetros mudaram" in res["erro"]
+    assert rotas.envios == []
 
 
 async def test_preencher_fora_do_periodo(ambiente):
     rotas, _ = ambiente(lista_html=lista())
     res = await A.preencher_avaliacao_institucional(RESPOSTAS)
     assert res["enviado"] is False and "Não há formulário" in res["problemas"][0]
-    res = await A.preencher_avaliacao_institucional(RESPOSTAS, confirmar=True)
+    res = await confirmar(A.preencher_avaliacao_institucional, RESPOSTAS)
     assert "Não há formulário" in res["erro"] and rotas.envios == []
 
 
@@ -674,7 +690,7 @@ async def test_resultado_e_observacoes(ambiente):
     ambiente()
     res = await A.resultado_avaliacao_institucional()
     assert res["disponivel"] is False
-    assert res["mensagens"] == ["Não há resultados liberados para consulta."]
+    assert res["mensagens"] == ["Ops! Não há resultados liberados para consulta."]
     res = await A.observacoes_turmas()
     assert res["disponivel"] is False and "Acesso Negado" in res["mensagens"][0]
 

@@ -99,7 +99,9 @@ estrutura. **Nunca visto no SIGAA da UNIR** (a conta não tem questionários).
   (só depois de iniciar). Problemas (recusa sem iniciar): respostas vazias/mal formadas,
   sem ícone "Responder" (fora do período), sem botão "Acessar Questionário", "não pode
   responder" ou 0 tentativas restantes.
-- **Confirmada**: "Acessar Questionário" → lê as questões → `casar_respostas`:
+- **Confirmada** (`confirmar=true` **e** o `token_confirmacao` da prévia, amarrado a turma,
+  período, título do questionário e respostas; sem token válido nada é iniciado): "Acessar
+  Questionário" → lê as questões → `casar_respostas`:
   - chave = número ("1", "Questão 2") ou enunciado/título (exato, depois trecho único; sem
     acento e sem caixa); valor = texto da alternativa (exato, depois trecho único) ou letra
     ("b", "b)") na ordem exibida; lista ou "a; c" na múltipla escolha; V/F/Verdadeiro/Falso;

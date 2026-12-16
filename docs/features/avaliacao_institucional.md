@@ -8,7 +8,7 @@ Módulo: `src/sigaa_mcp/features/avaliacao_institucional.py`. Ferramentas:
 | `rever_avaliacao_anterior(avaliacao=None, atualizar=False)` | somente leitura | lista das avaliações já respondidas; com `avaliacao`, as respostas dadas |
 | `resultado_avaliacao_institucional(atualizar=False)` | somente leitura | resultado liberado (tabelas genéricas) ou a mensagem do SIGAA |
 | `observacoes_turmas(atualizar=False)` | somente leitura | consulta; para estudantes o SIGAA responde "Acesso Negado" |
-| `preencher_avaliacao_institucional(respostas, comentarios=None, finalizar=False, avaliacao=None, confirmar=False)` | **escrita** | prévia sem `confirmar`; "Salvar" (`finalizar=False`) ou "Finalizar" (`finalizar=True`) |
+| `preencher_avaliacao_institucional(respostas, comentarios=None, finalizar=False, avaliacao=None, confirmar=False, token_confirmacao=None)` | **escrita** | prévia sem `confirmar` (com `token_confirmacao`); "Salvar" (`finalizar=False`) ou "Finalizar" (`finalizar=True`) |
 
 Mapeado em 15/12/2026 no SIGAA v4.19.16 da UNIR, **fora do período de preenchimento**.
 
@@ -98,10 +98,9 @@ a coluna "Perfil Entrevistado"; ícone `a#<form>:rever...` (`jsfcljs` com `id`) 
   não visto; a ferramenta devolve as tabelas da página (cabeçalhos dinâmicos).
 - Observações: página de erro com `td.erro` "Acesso Negado / Usuário Não Autorizado".
 
-**Atenção (núcleo)**: `parsers.extract_messages` não captura o "Ops!" real do portal beta
-(o `div.alert` tem `li` e é pulado; o `ul` interno não tem classe). O módulo usa
-`mensagens()` local, que acrescenta `#painel-mensagens div.alert-danger|success|info li`,
-`ul.sucesso li` e `td.erro` "Acesso Negado".
+Mensagens: `parsers.extract_messages` do núcleo lê o "Ops!" real do portal beta (itens
+do `ul` sem classe, devolvidos como "Ops! <texto>"), `ul.sucesso` e `td.erro` ("Acesso
+Negado"); o módulo não tem mais leitor de mensagens próprio.
 
 ## Preenchimento (`preencher_avaliacao_institucional`)
 
@@ -113,10 +112,16 @@ a coluna "Perfil Entrevistado"; ícone `a#<form>:rever...` (`jsfcljs` com `id`) 
    `comentarios`: `"geral"` ou turma/trecho do rótulo; limite contado no charset do SIGAA.
 3. Qualquer pergunta/turma/opção que não case vira `problemas` e **nada** é enviado.
    `finalizar=True` exige todos os campos respondidos. Mais de uma alternativa marcada na
-   mesma pergunta não é suportada (o `FormSubmission` do núcleo não repete chaves).
+   mesma pergunta ainda não é suportada por este módulo (o `FormSubmission` do núcleo já
+   aceita lista como valor, ou seja, chave repetida; falta só montar a resposta).
 4. POST: `jsf.form_fields` do formulário (mantém respostas já salvas) + respostas novas +
    parâmetros do botão ("Salvar" ou "Finalizar"). Resposta interpretada por
-   `resultado_envio` (sucesso / `ul.erros` / alerta "Ops!").
+   `parsers.resultado_operacao` (sucesso / `ul.erros` / alerta "Ops!").
+5. Confirmação via `app.acao_escrita`: a prévia devolve `token_confirmacao` (uso único,
+   10 min) amarrado à avaliação escolhida, ao título do formulário, a `finalizar` e aos
+   valores resolvidos de cada campo (`plano.valores`); confirmar exige `confirmar=true` **e**
+   esse token. Timeout/falha de rede no POST devolve `resultado_incerto: true` (não repita;
+   confira com `formulario_avaliacao_institucional(atualizar=true)`).
 
 ## O que ficou sem validação no SIGAA real
 

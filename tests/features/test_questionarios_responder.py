@@ -16,6 +16,7 @@ from sigaa_mcp import app
 from sigaa_mcp.features import questionarios as Q
 
 from .. import fixtures as fx
+from ..escrita import confirmar
 from ..fake_sigaa import FakeSigaa, make_client
 
 URL_LISTA = "/sigaa/ava/QuestionarioTurma/listarDiscente.jsf"
@@ -398,21 +399,21 @@ async def test_previa_fora_do_periodo(ambiente):
     res = await Q.responder_questionario("TST00001", "Encerrado", {"1": "a"})
     assert "fora do período" in res["problemas"][0]
     assert rotas.intros == [] and rotas.inicios == []
-    res = await Q.responder_questionario("TST00001", "Encerrado", {"1": "a"}, confirmar=True)
+    res = await confirmar(Q.responder_questionario, "TST00001", "Encerrado", {"1": "a"})
     assert res["enviado"] is False and "fora do período" in res["erro"] and rotas.inicios == []
 
 
 async def test_sem_tentativas_recusa_sem_iniciar(ambiente):
     for intro in (intro_html(pode=False), intro_html(restantes=0), intro_html(botao=False)):
         rotas, _ = ambiente(intro=intro)
-        res = await Q.responder_questionario("TST00001", "Fictício 1", RESPOSTAS_OK, confirmar=True)
+        res = await confirmar(Q.responder_questionario, "TST00001", "Fictício 1", RESPOSTAS_OK)
         assert res["enviado"] is False and "erro" in res
         assert rotas.inicios == [] and rotas.envios == []
 
 
 async def test_respostas_vazias_recusa_sem_iniciar(ambiente):
     rotas, _ = ambiente()
-    res = await Q.responder_questionario("TST00001", "Fictício 1", {}, confirmar=True)
+    res = await confirmar(Q.responder_questionario, "TST00001", "Fictício 1", {})
     assert "Informe as respostas" in res["erro"] and rotas.inicios == []
 
 
@@ -425,7 +426,7 @@ async def test_questionario_inexistente(ambiente):
 async def test_envio_confirmado(ambiente):
     rotas, _ = ambiente()
     app._cache["questionarios:tst00001"] = (0.0, {"velho": True})
-    res = await Q.responder_questionario("TST00001", "Fictício 1", RESPOSTAS_OK, confirmar=True)
+    res = await confirmar(Q.responder_questionario, "TST00001", "Fictício 1", RESPOSTAS_OK)
     assert res["enviado"] is True and res["confirmado_pelo_sigaa"] is True
     assert "Suas respostas foram enviadas com sucesso!" in res["mensagens"][0].replace("\n", " ")
     assert len(rotas.inicios) == 1
@@ -449,7 +450,7 @@ async def test_respostas_nao_casam_nao_envia(ambiente):
     rotas, _ = ambiente()
     respostas = dict(RESPOSTAS_OK)
     respostas["capital do país fictício"] = "Cidade Delta"
-    res = await Q.responder_questionario("TST00001", "Fictício 1", respostas, confirmar=True)
+    res = await confirmar(Q.responder_questionario, "TST00001", "Fictício 1", respostas)
     assert res["enviado"] is False and res["tentativa_iniciada"] is True
     assert "NADA foi enviado" in res["erro"]
     assert res["problemas"] == ["Questão 1: alternativa 'Cidade Delta' não encontrada."]
@@ -465,13 +466,13 @@ async def test_respostas_nao_casam_nao_envia(ambiente):
 
 async def test_tempo_esgotado_nao_envia(ambiente):
     rotas, _ = ambiente(paginas=[FORM_TODAS.replace("tempoRestante = 3540", "tempoRestante = 0")])
-    res = await Q.responder_questionario("TST00001", "Fictício 1", RESPOSTAS_OK, confirmar=True)
+    res = await confirmar(Q.responder_questionario, "TST00001", "Fictício 1", RESPOSTAS_OK)
     assert res["enviado"] is False and "tempo" in res["problemas"][0] and rotas.envios == []
 
 
 async def test_sigaa_recusa_ao_acessar(ambiente):
     rotas, _ = ambiente(paginas=[LIMITE])
-    res = await Q.responder_questionario("TST00001", "Fictício 1", RESPOSTAS_OK, confirmar=True)
+    res = await confirmar(Q.responder_questionario, "TST00001", "Fictício 1", RESPOSTAS_OK)
     assert res["enviado"] is False and "limite de tentativas" in res["erro"]
     assert rotas.envios == []
 
@@ -480,14 +481,14 @@ async def test_sigaa_recusa_envio(ambiente):
     erro = '<html><body><ul class="erros"><li>O tempo para enviar esta resposta está expirado.'
     erro += "</li></ul></body></html>"
     ambiente(final=erro)
-    res = await Q.responder_questionario("TST00001", "Fictício 1", RESPOSTAS_OK, confirmar=True)
+    res = await confirmar(Q.responder_questionario, "TST00001", "Fictício 1", RESPOSTAS_OK)
     assert res["enviado"] is False and "expirado" in res["erro"]
 
 
 async def test_uma_questao_por_vez(ambiente):
     rotas, _ = ambiente(paginas=[PAGINA_1, PAGINA_2])
     respostas = {"Capital fictícia": "Vila Gama", "céu fictício": "V"}
-    res = await Q.responder_questionario("TST00001", "Fictício 1", respostas, confirmar=True)
+    res = await confirmar(Q.responder_questionario, "TST00001", "Fictício 1", respostas)
     assert res["enviado"] is True
     ((nav1,),) = [rotas.navegacao]
     assert nav1["form:dataTableQuestionario:0:unicaEscolha"] == "9003"
@@ -499,7 +500,44 @@ async def test_uma_questao_por_vez(ambiente):
 async def test_uma_questao_por_vez_nao_casa(ambiente):
     rotas, _ = ambiente(paginas=[PAGINA_1, PAGINA_2])
     respostas = {"Capital fictícia": "Vila Gama", "Pergunta inexistente": "V"}
-    res = await Q.responder_questionario("TST00001", "Fictício 1", respostas, confirmar=True)
+    res = await confirmar(Q.responder_questionario, "TST00001", "Fictício 1", respostas)
     assert res["enviado"] is False and res["tentativa_iniciada"] is True
     assert [q["numero"] for q in res["questoes"]] == [1, 2]
     assert len(rotas.navegacao) == 1 and rotas.envios == []  # percorreu, mas não enviou
+
+
+async def test_confirmar_sem_token_nao_inicia(ambiente):
+    rotas, _ = ambiente()
+    res = await Q.responder_questionario("TST00001", "Fictício 1", RESPOSTAS_OK, confirmar=True)
+    assert res["enviado"] is False and "falta o token_confirmacao" in res["erro"]
+    assert res["token_confirmacao"]  # nova prévia com token
+    res = await Q.responder_questionario(
+        "TST00001", "Fictício 1", RESPOSTAS_OK, confirmar=True, token_confirmacao="1.ab.cd"
+    )
+    assert res["enviado"] is False and "NADA foi feito" in res["erro"]
+    assert rotas.inicios == [] and rotas.envios == []
+
+
+async def test_token_amarrado_as_respostas(ambiente):
+    rotas, _ = ambiente()
+    previa = await Q.responder_questionario("TST00001", "Fictício 1", RESPOSTAS_OK)
+    outras = RESPOSTAS_OK | {"3": "V"}
+    token = previa["token_confirmacao"]
+    res = await Q.responder_questionario(
+        "TST00001", "Fictício 1", outras, confirmar=True, token_confirmacao=token
+    )
+    assert res["enviado"] is False and "parâmetros mudaram" in res["erro"]
+    assert rotas.inicios == [] and rotas.envios == []
+
+
+async def test_timeout_no_envio_e_resultado_incerto(ambiente):
+    rotas, fake = ambiente()
+
+    def lento(req: httpx.Request, dados: dict):
+        if req.url.path == URL_FORM:
+            raise httpx.ReadTimeout("lento", request=req)
+
+    fake.rotas.insert(0, lento)
+    res = await confirmar(Q.responder_questionario, "TST00001", "Fictício 1", RESPOSTAS_OK)
+    assert res["enviado"] is None and res["resultado_incerto"] is True
+    assert "listar_questionarios" in res["erro"] and len(rotas.inicios) == 1
