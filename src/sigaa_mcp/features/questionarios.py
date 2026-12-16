@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Any
 from urllib.parse import urljoin
 
@@ -25,10 +25,7 @@ from sigaa_mcp import jsf
 from sigaa_mcp.app import ESCRITA, SOMENTE_LEITURA, cached, erro, get_client, invalidar_cache, mcp
 from sigaa_mcp.client import Navegador, SigaaError
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, clean_multiline, extract_messages, soup_of
-
-#: Horário de Rondônia (UTC-4, sem horário de verão), usado nos prazos do SIGAA da UNIR.
-FUSO_SIGAA = timezone(timedelta(hours=-4))
+from sigaa_mcp.parsers import FUSO_SIGAA, clean, clean_multiline, extract_messages, soup_of
 
 _DATA_RE = re.compile(
     r"(\d{2}/\d{2}/\d{4})(?:\s*(?:às|as|-|,)?\s*(\d{1,2})\s*[h:]\s*(\d{2}))?", re.IGNORECASE

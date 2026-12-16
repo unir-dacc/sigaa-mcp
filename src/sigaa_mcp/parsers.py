@@ -8,6 +8,7 @@ com fixtures. Os seletores foram mapeados no SIGAA da UNIR em 12/2026; veja
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
@@ -40,6 +41,18 @@ def clean(text: str | None) -> str:
     if not text:
         return ""
     return re.sub(r"\s+", " ", text).strip()
+
+
+def sem_acento(texto: str | None) -> str:
+    """'Avaliação' -> 'Avaliacao' (remove diacríticos)."""
+    t = unicodedata.normalize("NFKD", texto or "")
+    return "".join(c for c in t if not unicodedata.combining(c))
+
+
+def normalizar(texto: str | None) -> str:
+    """Forma para comparar textos digitados com os do SIGAA: sem acentos, sem caixa e com
+    espaços simples ('  Fórum  Geral ' -> 'forum geral')."""
+    return clean(sem_acento(texto)).casefold()
 
 
 def clean_multiline(node: Tag) -> str:
@@ -459,6 +472,23 @@ def data_iso(texto: str | None) -> str | None:
         return date(ano, mes, dia).isoformat()
     except ValueError:
         return None
+
+
+_DATA_HORA_SIMPLES_RE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?")
+
+
+def data_hora_iso(texto: str | None) -> str | None:
+    """'21/11/2023 23:59' -> '2023-11-21T23:59'; '21/11/2023' -> '2023-11-21' (sem fuso; o
+    horário é o de Rondônia). ``None`` se não houver data válida."""
+    m = _DATA_HORA_SIMPLES_RE.search(texto or "")
+    if not m:
+        return None
+    d, mes, a, h, mi = m.groups()
+    try:
+        dt = datetime(int(a), int(mes), int(d), int(h or 0), int(mi or 0))
+    except ValueError:
+        return None
+    return dt.strftime("%Y-%m-%dT%H:%M") if h else dt.strftime("%Y-%m-%d")
 
 
 def intervalo_iso(texto: str | None) -> tuple[str | None, str | None]:

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Any
 from urllib.parse import urljoin
 
@@ -18,13 +18,31 @@ import httpx
 from bs4 import BeautifulSoup, Tag
 
 from sigaa_mcp import jsf
-from sigaa_mcp.app import ESCRITA, SOMENTE_LEITURA, cached, erro, get_client, invalidar_cache, mcp
+from sigaa_mcp.app import (
+    ESCRITA,
+    SOMENTE_LEITURA,
+    acao_escrita,
+    cached,
+    erro,
+    ferramenta,
+    get_client,
+)
 from sigaa_mcp.client import Navegador, SigaaError
 from sigaa_mcp.models import to_dict
-from sigaa_mcp.parsers import clean, extract_messages, soup_of
+from sigaa_mcp.parsers import (
+    FUSO_SIGAA,
+    clean,
+    data_hora_iso,
+    extract_messages,
+    mensagens_por_tipo,
+    soup_of,
+)
 
-#: Horário de Rondônia (UTC-4, sem horário de verão), usado nos prazos do SIGAA da UNIR.
-FUSO_SIGAA = timezone(timedelta(hours=-4))
+#: '21/11/2023 23:59' -> '2023-11-21T23:59' (helper do núcleo; nome mantido no módulo).
+data_iso = data_hora_iso
+#: Mensagens do SIGAA, inclusive os alertas "Ops!" do portal beta (helper do núcleo).
+mensagens_pagina = extract_messages
+
 
 MENU_ATIVOS = "Visualizar Empréstimos Ativos"
 MENU_RENOVAR = "Renovar Meus Empréstimos"
@@ -45,7 +63,6 @@ CAMPOS_BUSCA = {
 #: Detalhar exemplares abre uma página por título: limite para não sobrecarregar o SIGAA.
 MAX_DETALHES_EXEMPLARES = 5
 
-_DATA_RE = re.compile(r"(\d{2})/(\d{2})/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?")
 _ANO_RE = re.compile(r"\b(1[5-9]\d{2}|20\d{2})\b")
 _TOTAL_RE = re.compile(r"de\s+(\d+)\s*\)?\s*$")
 
@@ -112,18 +129,6 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip().casefold()
 
 
-def data_iso(texto: str | None) -> str | None:
-    """'21/11/2023 23:59' -> '2023-11-21T23:59'; '21/11/2023' -> '2023-11-21'."""
-    if not texto or not (m := _DATA_RE.search(texto)):
-        return None
-    d, mes, a, h, mi = m.groups()
-    try:
-        dt = datetime(int(a), int(mes), int(d), int(h or 0), int(mi or 0))
-    except ValueError:
-        return None
-    return dt.strftime("%Y-%m-%dT%H:%M") if h else dt.strftime("%Y-%m-%d")
-
-
 def _dt(iso: str | None) -> datetime | None:
     if not iso:
         return None
@@ -137,22 +142,6 @@ def _vermelho(td: Tag) -> bool:
     return any(
         "red" in (n.get("style") or "").replace(" ", "").lower() for n in [td, *td.find_all(True)]
     )
-
-
-def mensagens_pagina(html: str | BeautifulSoup) -> list[str]:
-    """Mensagens do SIGAA: ``ul.erros/info`` e os alertas do portal beta (``Ops! ...``).
-
-    O aviso de manutenção (``.alert-warning``) é ignorado.
-    """
-    soup = soup_of(html) if isinstance(html, str) else html
-    msgs = extract_messages(soup)
-    for div in soup.select("#painel-mensagens .alert"):
-        if "alert-warning" in (div.get("class") or []):
-            continue
-        t = clean(div.get_text(" ")).replace("×", "").replace("Fechar", "").strip()
-        if t and t not in msgs:
-            msgs.append(t)
-    return msgs
 
 
 def _avisos_vazio(form: Tag) -> list[str]:
@@ -495,15 +484,11 @@ def parse_exemplares(html: str) -> list[ExemplaresBiblioteca]:
 def interpretar_resultado_renovacao(html: str) -> dict[str, Any]:
     """Resposta do POST de renovação: ``confirmado`` True (sucesso), False (erro) ou None."""
     soup = soup_of(html)
-    erros = [clean(li.get_text(" ")) for li in soup.select("ul.erros li")]
-    erros += [
-        clean(d.get_text(" ")).replace("×", "").replace("Fechar", "").strip()
-        for d in soup.select("#painel-mensagens .alert-danger")
-    ]
-    msgs = mensagens_pagina(soup)
+    erros = mensagens_por_tipo(soup)["erros"]
+    msgs = extract_messages(soup)
     texto = _norm(soup.get_text(" "))
     if erros:
-        return {"confirmado": False, "mensagens": [e for e in erros if e]}
+        return {"confirmado": False, "mensagens": erros}
     if any(re.search(r"sucesso|renovad", m, re.IGNORECASE) for m in msgs) or (
         "comprovante" in texto and "renova" in texto
     ):
@@ -548,10 +533,13 @@ def montar_renovacao(
     for cb in form.find_all("input", attrs={"type": "checkbox"}):
         if cb.get("name"):
             data.pop(cb["name"], None)  # desmarca tudo; marca só o que foi pedido
+    marcados: dict[str, list[str]] = {}
     for item in selecionados:
         assert item.checkbox is not None
         nome, valor = item.checkbox
-        data[nome] = valor
+        marcados.setdefault(nome, []).append(valor)
+    for nome, valores in marcados.items():  # mesmo ``name`` em vários checkboxes: chave repetida
+        data[nome] = valores[0] if len(valores) == 1 else valores
     url = urljoin(base_url, form.get("action") or base_url)
     botao = form.find(
         "input", attrs={"type": "submit", "value": re.compile(r"renovar", re.IGNORECASE)}
@@ -714,17 +702,10 @@ async def dados_acervo(
     return out
 
 
-def _erro_http(e: httpx.HTTPError) -> dict[str, str]:
-    """Falha de rede/HTTP vira erro legível (sem stack trace)."""
-    if isinstance(e, httpx.HTTPStatusError):
-        return {"erro": f"O SIGAA respondeu com erro HTTP {e.response.status_code}."}
-    return {"erro": f"Falha de comunicação com o SIGAA ({type(e).__name__})."}
-
-
 # --------------------------------------------------------------------------- ferramentas MCP
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def emprestimos_ativos(atualizar: bool = False) -> Any:
     """Empréstimos em aberto na biblioteca (Biblioteca > Empréstimos > Visualizar Empréstimos
     Ativos do SIGAA).
@@ -737,15 +718,10 @@ async def emprestimos_ativos(atualizar: bool = False) -> Any:
     Args:
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
-    try:
-        return await cached("biblioteca:ativos", lambda: dados_ativos(get_client()), atualizar)
-    except SigaaError as e:
-        return erro(e)
-    except httpx.HTTPError as e:
-        return _erro_http(e)
+    return await cached("biblioteca:ativos", lambda: dados_ativos(get_client()), atualizar)
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def historico_emprestimos(limite: int = 50, atualizar: bool = False) -> Any:
     """Histórico de empréstimos da biblioteca (Biblioteca > Empréstimos > Meu Histórico de
     Empréstimos), do mais recente para o mais antigo, de todo o período.
@@ -758,19 +734,14 @@ async def historico_emprestimos(limite: int = 50, atualizar: bool = False) -> An
         limite: máximo de empréstimos devolvidos (padrão 50).
         atualizar: ignora o cache e consulta o SIGAA de novo.
     """
-    try:
-        dados = await cached(
-            "biblioteca:historico", lambda: dados_historico(get_client(), 10_000), atualizar
-        )
-        itens = dados["emprestimos"][: max(limite, 0)]
-        return {**dados, "emprestimos": itens, "mostrando": len(itens)}
-    except SigaaError as e:
-        return erro(e)
-    except httpx.HTTPError as e:
-        return _erro_http(e)
+    dados = await cached(
+        "biblioteca:historico", lambda: dados_historico(get_client(), 10_000), atualizar
+    )
+    itens = dados["emprestimos"][: max(limite, 0)]
+    return {**dados, "emprestimos": itens, "mostrando": len(itens)}
 
 
-@mcp.tool(annotations=SOMENTE_LEITURA)
+@ferramenta(SOMENTE_LEITURA)
 async def pesquisar_acervo(
     termo: str, campo: str = "titulo", limite: int = 20, exemplares: bool = False
 ) -> Any:
@@ -794,15 +765,8 @@ async def pesquisar_acervo(
     if len(termo) < 2:
         return {"erro": "Informe um termo de busca com pelo menos 2 caracteres."}
     limite = min(max(limite, 1), 100)
-    try:
-        chave = f"biblioteca:acervo:{campo}:{termo.casefold()}:{limite}:{exemplares}"
-        return await cached(
-            chave, lambda: dados_acervo(get_client(), termo, campo, limite, exemplares)
-        )
-    except SigaaError as e:
-        return erro(e)
-    except httpx.HTTPError as e:
-        return _erro_http(e)
+    chave = f"biblioteca:acervo:{campo}:{termo.casefold()}:{limite}:{exemplares}"
+    return await cached(chave, lambda: dados_acervo(get_client(), termo, campo, limite, exemplares))
 
 
 def _resumo(item: ItemRenovacao) -> dict[str, Any]:
@@ -824,101 +788,90 @@ def _resumo(item: ItemRenovacao) -> dict[str, Any]:
     }
 
 
-@mcp.tool(annotations=ESCRITA)
-async def renovar_emprestimos(itens: list[str], confirmar: bool = False) -> Any:
+@ferramenta(ESCRITA)
+async def renovar_emprestimos(
+    itens: list[str], confirmar: bool = False, token_confirmacao: str | None = None
+) -> Any:
     """Renova empréstimos da biblioteca (Biblioteca > Empréstimos > Renovar Meus Empréstimos).
     AÇÃO DE ESCRITA.
 
     Sem confirmar=true NADA é renovado: devolve uma prévia com os itens selecionados (prazo
-    atual, nova data se o SIGAA mostrar, se é renovável) e os problemas encontrados. Mostre a
-    prévia ao usuário e só chame de novo com confirmar=true depois que ele confirmar
-    explicitamente. Nunca confirme por conta própria. Com confirmar=true, marca os itens,
-    clica em "Renovar Empréstimos Selecionados" e devolve a mensagem do SIGAA.
+    atual, nova data se o SIGAA mostrar, se é renovável), os problemas encontrados e um
+    token_confirmacao. Mostre a prévia ao usuário e só chame de novo com confirmar=true e o
+    token_confirmacao da prévia depois que ele confirmar explicitamente. Nunca confirme por
+    conta própria. Com confirmar=true, marca os itens, clica em "Renovar Empréstimos
+    Selecionados" e devolve a mensagem do SIGAA. Se a resposta trouxer resultado_incerto,
+    NÃO repita: confira os prazos com emprestimos_ativos(atualizar=true).
 
     Args:
         itens: códigos dos exemplares (veja emprestimos_ativos) ou trechos únicos do título;
             ["todos"] seleciona todos os renováveis.
         confirmar: true somente após confirmação explícita do usuário.
+        token_confirmacao: o token devolvido pela prévia (obrigatório para confirmar).
     """
-    try:
-        if not itens or not any(clean(i) for i in itens):
-            return {"erro": "Informe os itens a renovar (código do exemplar ou trecho do título)."}
-        async with get_client().navegar() as nav:
-            pagina = await _abrir(nav, MENU_RENOVAR)
-            res = parse_renovaveis(pagina.text)
-            todos: list[ItemRenovacao] = res["itens"]
-            if not todos:
-                return {
-                    "renovado": False,
-                    "itens": [],
-                    "mensagens": res["mensagens"],
-                    "aviso": "Não há empréstimos renováveis no SIGAA; nada foi feito.",
-                }
-            selecionados, problemas = escolher_itens(todos, itens)
-            for s in selecionados:
-                if not s.emprestimo.renovavel:
-                    problemas.append(
-                        f"O item {s.emprestimo.codigo or s.emprestimo.material} não pode ser "
-                        "renovado agora (sem opção de seleção no SIGAA)."
-                    )
-            if not selecionados and not problemas:
-                problemas.append("Nenhum item selecionado.")
-            previa = {
-                "selecionados": [_resumo(s) for s in selecionados],
-                "disponiveis": [_resumo(i) for i in todos],
-                "mensagens_sigaa": res["mensagens"],
+    if not itens or not any(clean(i) for i in itens):
+        return erro("Informe os itens a renovar (código do exemplar ou trecho do título).")
+    async with get_client().navegar() as nav:
+        pagina = await _abrir(nav, MENU_RENOVAR)
+        res = parse_renovaveis(pagina.text)
+        todos: list[ItemRenovacao] = res["itens"]
+        if not todos:
+            return {
+                "renovado": False,
+                "itens": [],
+                "mensagens": res["mensagens"],
+                "aviso": "Não há empréstimos renováveis no SIGAA; nada foi feito.",
             }
-            if not confirmar:
-                return {
-                    "renovado": False,
-                    "previa": previa,
-                    "problemas": problemas,
-                    "aviso": (
-                        "NADA foi renovado. Mostre esta prévia ao usuário e peça confirmação "
-                        "explícita; só então chame renovar_emprestimos de novo com "
-                        "confirmar=true."
-                    ),
-                }
-            if problemas:
-                return {"erro": " ".join(problemas), "renovado": False, "previa": previa}
+        selecionados, problemas = escolher_itens(todos, itens)
+        for s in selecionados:
+            if not s.emprestimo.renovavel:
+                problemas.append(
+                    f"O item {s.emprestimo.codigo or s.emprestimo.material} não pode ser "
+                    "renovado agora (sem opção de seleção no SIGAA)."
+                )
+        if not selecionados and not problemas:
+            problemas.append("Nenhum item selecionado.")
+        previa = {
+            "selecionados": [_resumo(s) for s in selecionados],
+            "disponiveis": [_resumo(i) for i in todos],
+            "mensagens_sigaa": res["mensagens"],
+        }
+
+        async def executar() -> dict[str, Any]:
             sub = montar_renovacao(res["form"], selecionados, str(pagina.url))
             resp = await nav.enviar(sub)
-        invalidar_cache("biblioteca:")
-        if soup_of(resp.text).find("input", attrs={"type": "password"}):
-            return {
-                "erro": "O SIGAA pediu confirmação de senha para renovar; esta etapa não é "
-                "suportada. Confira em emprestimos_ativos(atualizar=true) se algo mudou.",
-                "renovado": False,
-                "previa": previa,
-            }
-        r = interpretar_resultado_renovacao(resp.text)
-        if r["confirmado"] is False:
-            return {
-                "erro": "O SIGAA recusou a renovação: " + "; ".join(r["mensagens"]),
-                "renovado": False,
-                "previa": previa,
-            }
-        out: dict[str, Any] = {
-            "renovado": True,
-            "confirmado_pelo_sigaa": r["confirmado"],
-            "mensagens": r["mensagens"],
-            "previa": previa,
-        }
-        if (tabela := _tabela_emprestimos(soup_of(resp.text))) is not None:
-            out["emprestimos"] = to_dict([e for e, _ in _iter_emprestimos(tabela)])
-        if not r["confirmado"]:
-            out["aviso"] = (
+            if soup_of(resp.text).find("input", attrs={"type": "password"}):
+                return {
+                    "erro": "O SIGAA pediu confirmação de senha para renovar; esta etapa não é "
+                    "suportada e nada foi confirmado. Confira em "
+                    "emprestimos_ativos(atualizar=true) se algo mudou."
+                }
+            out = interpretar_resultado_renovacao(resp.text)
+            if (tabela := _tabela_emprestimos(soup_of(resp.text))) is not None:
+                out["emprestimos"] = to_dict([e for e, _ in _iter_emprestimos(tabela)])
+            return out
+
+        return await acao_escrita(
+            previa=previa,
+            problemas=problemas,
+            confirmar=confirmar,
+            token=token_confirmacao,
+            parametros={
+                "itens": sorted(
+                    s.emprestimo.codigo or s.emprestimo.material or "" for s in selecionados
+                )
+            },
+            executar=executar,
+            aviso=(
+                "NADA foi renovado. Mostre esta prévia ao usuário e peça confirmação "
+                "explícita; só então chame renovar_emprestimos de novo com confirmar=true."
+            ),
+            consulta="emprestimos_ativos(atualizar=true)",
+            cache_prefixo="biblioteca:",
+            chave="renovado",
+            recusa="O SIGAA recusou a renovação",
+            sem_confirmacao=(
                 "O SIGAA não exibiu mensagem de sucesso; confira os prazos com "
                 "emprestimos_ativos(atualizar=true)."
-            )
-        return out
-    except SigaaError as e:
-        return erro(e)
-    except httpx.HTTPError as e:
-        out = _erro_http(e)
-        if confirmar:
-            out["aviso"] = (
-                "Não foi possível confirmar se a renovação ocorreu; confira com "
-                "emprestimos_ativos(atualizar=true) antes de tentar de novo."
-            )
-        return out
+            ),
+        )

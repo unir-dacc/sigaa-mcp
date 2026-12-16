@@ -20,7 +20,7 @@ import html as html_lib
 import re
 import unicodedata
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Any
 from urllib.parse import urljoin
 
@@ -30,10 +30,8 @@ from bs4 import BeautifulSoup, Tag
 from sigaa_mcp import jsf
 from sigaa_mcp.app import ESCRITA, SOMENTE_LEITURA, cached, erro, get_client, invalidar_cache, mcp
 from sigaa_mcp.client import Navegador, SigaaError
-from sigaa_mcp.parsers import clean, clean_multiline, extract_messages, soup_of
+from sigaa_mcp.parsers import FUSO_SIGAA, clean, clean_multiline, extract_messages, soup_of
 
-#: Horário de Rondônia (UTC-4), usado nas datas do SIGAA da UNIR.
-FUSO_SIGAA = timezone(timedelta(hours=-4))
 LIMITE_PADRAO = 30
 LIMITE_MAXIMO = 100
 #: Páginas de mensagens lidas por tópico (cada página = 1 requisição).
