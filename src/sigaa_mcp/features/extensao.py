@@ -583,13 +583,7 @@ def _dados_busca(form: Tag, termo: str | None, ano: int | None) -> dict[str, str
     """Campos de ``formBuscaAtividade`` como o navegador enviaria, com os filtros marcados.
 
     Sem termo nem ano, filtra pelo ano já preenchido pelo SIGAA (o atual)."""
-    data = jsf.form_fields(form)
-    for sel in form.find_all("select"):
-        nome = sel.get("name")
-        sem_opcao = sel.find("option") is None
-        multiplo_vazio = sel.has_attr("multiple") and sel.find("option", selected=True) is None
-        if nome and (sem_opcao or multiplo_vazio):
-            data.pop(nome, None)  # o navegador não envia select vazio/múltiplo sem seleção
+    data = jsf.form_fields(form)  # sem select vazio/múltiplo sem seleção, como o navegador
     p = "formBuscaAtividade:"
     termo = clean(termo)
     if termo and _CODIGO_RE.match(termo.upper()):

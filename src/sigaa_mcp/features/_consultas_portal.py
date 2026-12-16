@@ -181,13 +181,8 @@ def pares_visualizacao(html: str | BeautifulSoup) -> dict[str, str]:
     return out
 
 
-def campos_form(form: Tag) -> dict[str, str]:
-    """Campos que o navegador enviaria (checkbox marcado sem ``value`` vai como "on")."""
-    data = jsf.form_fields(form)
-    for cb in form.find_all("input", attrs={"type": "checkbox"}):
-        if cb.get("name") in data and not cb.has_attr("value"):
-            data[cb["name"]] = "on"
-    return data
+#: Campos que o navegador enviaria (``jsf.form_fields``: checkbox sem ``value`` = "on").
+campos_form = jsf.form_fields
 
 
 def form_da_pagina(pagina: httpx.Response, form_id: str, descricao: str) -> Tag:
@@ -208,41 +203,14 @@ def submissao(pagina: httpx.Response, form: Tag, data: dict[str, str]) -> jsf.Fo
 
 
 def botao(form: Tag, texto: str) -> tuple[str, str]:
-    """``(name, value)`` do botão ``submit`` com o texto ``texto``."""
-    for b in form.find_all("input", attrs={"type": "submit"}):
-        if norm(b.get("value")) == norm(texto) and b.get("name"):
-            return b["name"], b.get("value", texto)
-    raise SigaaError(f"Botão '{texto}' do formulário não encontrado (o SIGAA mudou?).")
+    """``(name, value)`` do botão ``submit`` com o texto ``texto`` (``jsf.botao_por_valor``)."""
+    b = jsf.botao_por_valor(form, texto, exato=True)
+    if b is None:
+        raise SigaaError(f"Botão '{texto}' do formulário não encontrado (o SIGAA mudou?).")
+    return b["name"], b.get("value", texto)
 
 
-def opcoes(select: Tag) -> list[tuple[str, str]]:
-    """``(valor, texto)`` das opções reais do ``select`` (sem "-- SELECIONE --")."""
-    out = []
-    for o in select.find_all("option"):
-        v, t = o.get("value") or "", clean(o.get_text(" "))
-        if v in {"", "0", "-1"} or t.startswith("-"):
-            continue
-        out.append((v, t))
-    return out
-
-
-def opcao(select: Tag, texto: str, descricao: str) -> tuple[str, str]:
-    """Opção do ``select`` cujo texto casa com ``texto`` (sem acento/maiúsculas): igual >
-    começa com > palavra inteira > contém. Ambíguo ou inexistente -> ``SigaaError``."""
-    alvo = norm(texto)
-    todas = opcoes(select)
-    for criterio in (
-        lambda t: t == alvo,
-        lambda t: t.startswith(alvo),
-        lambda t: re.search(rf"\b{re.escape(alvo)}\b", t) is not None,
-        lambda t: alvo in t,
-    ):
-        achadas = [o for o in todas if criterio(norm(o[1]))]
-        if len(achadas) == 1:
-            return achadas[0]
-        if len(achadas) > 1:
-            nomes = "; ".join(o[1] for o in achadas[:10])
-            mais = f" (e mais {len(achadas) - 10})" if len(achadas) > 10 else ""
-            raise SigaaError(f"'{texto}' corresponde a vários {descricao}: {nomes}{mais}.")
-    disponiveis = "; ".join(o[1] for o in todas[:15]) or "nenhuma"
-    raise SigaaError(f"{descricao.capitalize()} '{texto}' não encontrado. Opções: {disponiveis}.")
+#: ``(valor, texto)`` das opções reais do ``select`` (``jsf.opcoes_select``).
+opcoes = jsf.opcoes_select
+#: Opção do ``select`` pelo texto: igual > começa com > palavra > contém (``jsf.opcao_por_texto``).
+opcao = jsf.opcao_por_texto

@@ -198,11 +198,7 @@ def _listagem(raiz: Tag) -> Tag | None:
 
 def _botao(form: Tag, padrao: str) -> Tag | None:
     """``input[type=submit]`` cujo valor casa com ``padrao`` (regex, sem maiúsculas)."""
-    rx = re.compile(padrao, re.IGNORECASE)
-    for inp in form.find_all("input", attrs={"type": "submit"}):
-        if inp.get("name") and rx.search(inp.get("value") or ""):
-            return inp
-    return None
+    return jsf.botao_por_valor(form, padrao)
 
 
 def _submissao(form: Tag, base_url: str, botao: Tag | None = None, **campos: str) -> Any:

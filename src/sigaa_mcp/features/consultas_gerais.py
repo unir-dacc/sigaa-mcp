@@ -66,13 +66,8 @@ def mensagens(html: str | BeautifulSoup) -> list[str]:
     return extract_messages(html)
 
 
-def _campos(form: Tag) -> dict[str, str]:
-    """Campos que o navegador enviaria (checkbox marcado sem ``value`` vai como "on")."""
-    data = jsf.form_fields(form)
-    for cb in form.find_all("input", attrs={"type": "checkbox"}):
-        if cb.get("name") in data and not cb.has_attr("value"):
-            data[cb["name"]] = "on"
-    return data
+#: Campos que o navegador enviaria (``jsf.form_fields``: checkbox sem ``value`` = "on").
+_campos = jsf.form_fields
 
 
 def _form(pagina: httpx.Response, form_id: str, descricao: str) -> Tag:
@@ -105,10 +100,10 @@ def _campo_da_linha(form: Tag, checkbox: str, tipo: str = "text") -> str:
 
 
 def _botao(form: Tag, texto: str = "Buscar") -> tuple[str, str]:
-    for b in form.find_all("input", attrs={"type": "submit"}):
-        if _norm(b.get("value")) == _norm(texto) and b.get("name"):
-            return b["name"], b.get("value", texto)
-    raise SigaaError(f"Botão '{texto}' do formulário de busca não encontrado.")
+    b = jsf.botao_por_valor(form, texto, exato=True)
+    if b is None:
+        raise SigaaError(f"Botão '{texto}' do formulário de busca não encontrado.")
+    return b["name"], b.get("value", texto)
 
 
 def _submissao(pagina: httpx.Response, form: Tag, data: dict[str, str]) -> jsf.FormSubmission:
@@ -117,28 +112,10 @@ def _submissao(pagina: httpx.Response, form: Tag, data: dict[str, str]) -> jsf.F
 
 
 def _opcao(select: Tag, texto: str, descricao: str) -> str:
-    """Valor da opção do ``select`` cujo texto casa com ``texto`` (sem acento/maiúsculas):
-    igual > começa com > contém. Ambíguo ou inexistente -> ``SigaaError`` com opções."""
-    alvo = _norm(texto)
-    opcoes = [
-        (o.get("value") or "", _norm(o.get_text(" ")), clean(o.get_text(" ")))
-        for o in select.find_all("option")
-    ]
-    # "-- SELECIONE --" e "TODAS" (valor 0) não são filtros
-    opcoes = [o for o in opcoes if o[0] not in {"", "0"} and not o[2].startswith("-")]
-    for criterio in (
-        lambda t: t == alvo,
-        lambda t: t.startswith(alvo),
-        lambda t: alvo in t,
-    ):
-        achadas = [o for o in opcoes if criterio(o[1])]
-        if len(achadas) == 1:
-            return achadas[0][0]
-        if len(achadas) > 1:
-            nomes = "; ".join(o[2] for o in achadas[:10])
-            mais = f" (e mais {len(achadas) - 10})" if len(achadas) > 10 else ""
-            raise SigaaError(f"'{texto}' corresponde a vários {descricao}: {nomes}{mais}.")
-    raise SigaaError(f"{descricao.capitalize()} '{texto}' não encontrado nas opções do SIGAA.")
+    """Valor da opção do ``select`` cujo texto casa com ``texto`` (``jsf.opcao_por_texto``:
+    "-- SELECIONE --" e "TODAS" (valor 0) não são filtros). Ambíguo ou inexistente ->
+    ``SigaaError`` com as opções."""
+    return jsf.opcao_por_texto(select, texto, descricao)[0]
 
 
 def _cabecalho(tabela: Tag) -> list[str]:
