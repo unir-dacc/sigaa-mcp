@@ -17,7 +17,6 @@ inscrição faz a ferramenta parar sem enviar nada.
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -42,6 +41,7 @@ from sigaa_mcp.parsers import (
     clean,
     extract_messages,
     intervalo_iso,
+    normalizar,
     resultado_operacao,
     soup_of,
 )
@@ -142,9 +142,7 @@ class CamposDesconhecidos(SigaaError):
 # --------------------------------------------------------------------------- utilitários
 
 
-def _norm(s: str | None) -> str:
-    sem = unicodedata.normalize("NFKD", clean(s or ""))
-    return "".join(c for c in sem if not unicodedata.combining(c)).casefold()
+_norm = normalizar
 
 
 def _vazio(v: str | None) -> str | None:
@@ -185,15 +183,9 @@ def _id_do_link(a: Tag | None) -> str | None:
     return None
 
 
-def mensagens_pagina(html: str | BeautifulSoup) -> list[str]:
-    """``extract_messages`` + o ``p.vazio`` da lista ("Nenhuma Atividade de Campo
-    encontrada."), que o helper do núcleo não conhece."""
-    soup = soup_of(html) if isinstance(html, str) else html
-    msgs = extract_messages(soup)
-    for p in soup.select("p.vazio"):
-        if (t := clean(p.get_text(" "))) and t not in msgs:
-            msgs.append(t)
-    return msgs
+#: Mensagens do SIGAA (o núcleo já lê o ``p.vazio`` "Nenhuma Atividade de Campo
+#: encontrada." e os alertas "Ops!" do portal beta).
+mensagens_pagina = extract_messages
 
 
 # --------------------------------------------------------------------------- parsers

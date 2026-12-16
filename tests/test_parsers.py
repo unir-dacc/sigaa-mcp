@@ -164,6 +164,16 @@ def test_ul_sucesso_e_td_erro():
     negado = "<table><tr><td class='erro'>Acesso Negado</td></tr></table>"
     assert parsers.mensagens_por_tipo(negado)["erros"] == ["Acesso Negado"]
     assert parsers.resultado_operacao(negado)["confirmado"] is False
+    vazio = "<div><p class='vazio'>Nenhuma Atividade de Campo encontrada.</p></div>"
+    assert parsers.extract_messages(vazio) == ["Nenhuma Atividade de Campo encontrada."]
+
+
+def test_normalizar_e_data_hora_iso():
+    assert parsers.normalizar("  Fórum   GERAL ") == "forum geral"
+    assert parsers.sem_acento("Avaliação") == "Avaliacao"
+    assert parsers.data_hora_iso("21/11/2023 23:59") == "2023-11-21T23:59"
+    assert parsers.data_hora_iso("prazo 05/02/2026") == "2026-02-05"
+    assert parsers.data_hora_iso("31/02/2026") is None and parsers.data_hora_iso(None) is None
 
 
 def test_resultado_operacao():

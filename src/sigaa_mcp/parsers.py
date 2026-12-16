@@ -82,7 +82,7 @@ _SELETOR_MENSAGENS = (
     "#painel-erros li, ul.erros li, ul.info li, ul.warning li, ul.sucesso li, .mensagens li, "
     "#painel-mensagens div.alert, div.alert-danger, div.alert-warning, div.alert-success, "
     "div.alert-info, div.alert-danger li, div.alert-success li, div.alert-info li, td.erro, "
-    "p.empty-listing"
+    "p.empty-listing, p.vazio"
 )
 _ALERTAS = {"alert-danger", "alert-success", "alert-info", "alert-warning"}
 #: Avisos do sistema que aparecem em toda página (não dizem nada sobre a consulta).
