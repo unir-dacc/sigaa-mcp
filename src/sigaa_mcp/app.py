@@ -40,6 +40,13 @@ ESCRITA = ToolAnnotations(
     readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True
 )
 
+#: Consultas que salvam arquivos localmente (ex.: baixar PDF). Não alteram o SIGAA.
+DOWNLOAD_LOCAL = ToolAnnotations(
+    readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True
+)
+#: Pasta padrão para downloads (SIGAA_DOWNLOAD_DIR).
+DOWNLOAD_DIR = os.path.expanduser(os.environ.get("SIGAA_DOWNLOAD_DIR", "~/Downloads/sigaa"))
+
 _client: SigaaClient | None = None
 _cache: dict[str, tuple[float, Any]] = {}
 _CACHE_TTL = float(os.environ.get("SIGAA_CACHE_TTL", "300"))

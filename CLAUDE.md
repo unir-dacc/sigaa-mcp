@@ -66,19 +66,24 @@ from sigaa_mcp.client import SigaaError
 from sigaa_mcp.models import to_dict
 from sigaa_mcp.parsers import clean, soup_of
 
-def parse_algo(html: str) -> list[Algo]: ...          # puro, testável
 
-async def html_algo(client, turma: str) -> str:        # navegação
+def parse_algo(html: str) -> list[Algo]: ...  # puro, testável
+
+
+async def html_algo(client, turma: str) -> str:  # navegação
     async with client.navegar() as nav:
         pagina = await nav.abrir_turma(turma)
         return (await nav.clicar(pagina, "Notícias")).text
+
 
 @mcp.tool(annotations=SOMENTE_LEITURA)
 async def algo(turma: str, atualizar: bool = False):
     """Descrição para o modelo: o que retorna e de onde vem."""
     try:
+
         async def f():
             return to_dict(parse_algo(await html_algo(get_client(), turma)))
+
         return await cached(f"algo:{turma.casefold()}", f, atualizar)
     except SigaaError as e:
         return erro(e)
@@ -134,9 +139,9 @@ estudante (turma virtual, notas, documentos, calendário); depois o que é espec
   silenciosamente errados.
 
 **Ferramentas MCP**
-- Somente leitura por padrão, com `annotations=_SOMENTE_LEITURA`.
+- Consultas: `annotations=SOMENTE_LEITURA`. Downloads para o disco local: `DOWNLOAD_LOCAL` (salvar em `DOWNLOAD_DIR`, nunca sobrescrever sem avisar).
 - Qualquer ação de **escrita** (enviar tarefa, matrícula etc.) exige: anotação
-  `destructiveHint`, parâmetro de confirmação explícita, teste de integração cobrindo a
+  `annotations=ESCRITA`, parâmetro `confirmar: bool = False` (sem ele: só devolve uma prévia do que seria feito), teste de integração cobrindo a
   recusa sem confirmação, e **nenhum** teste e2e que execute a escrita de verdade.
 - Docstring da ferramenta = descrição para o modelo: diga o que retorna e explique os
   argumentos.

@@ -32,7 +32,8 @@ async def test_servidor_lista_ferramentas_somente_leitura():
         for t in tools.values():
             assert t.annotations is not None, f"{t.name} sem annotations"
             assert t.description, f"{t.name} sem descrição"
-            if not t.annotations.read_only_hint:  # escrita => confirmação obrigatória
+            # escrita no SIGAA (não idempotente) => confirmação obrigatória
+            if not t.annotations.read_only_hint and not t.annotations.idempotent_hint:
                 assert "confirmar" in t.input_schema["properties"], t.name
 
 
