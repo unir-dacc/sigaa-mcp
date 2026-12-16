@@ -26,6 +26,11 @@ download (binário) · escrita (altera dados no SIGAA).
 > empréstimo entre bibliotecas, compra de livros, documento de quitação), alterar foto e
 > avisar ausência do professor (além de enviar tarefa, registrar AACC, renovar empréstimos e
 > enviar mensagem na caixa postal). Os demais ⛔ continuam fora do escopo.
+>
+> **Decisão de escopo (16/12/2026):** as solicitações do menu Ensino também passaram a ser
+> escritas com prévia + confirmação, entre elas: solicitar reposição de avaliação, solicitar
+> validação de documentos para registro de diploma e assinar o termo de autorização de
+> produção acadêmica.
 
 **Prioridade**: 1 = básico, comum a todo SIGAA e a qualquer estudante · 2 = útil e frequente ·
 3 = específico · 4 = nichado.
@@ -154,7 +159,7 @@ presente no HTML, mesmo recolhido). Todas as páginas abaixo são POST JSF no `f
 | Consultar Curso | Ensino > Consultas Gerais > Consultar Curso | Cursos | consulta | ✅ `consultar_curso` | 4 | `/sigaa/geral/curso/busca_geral.jsf` |
 | Consultar Unidades Acadêmicas | Ensino > Consultas Gerais > ... | Unidades | consulta | ✅ `unidades_academicas` | 4 | `/sigaa/geral/unidade/busca_geral.jsf` |
 | Exibir Solicitações de Reposição de Avaliação | Ensino > Reposição de Avaliação > Exibir Solicitações | Data, Avaliação, Status | consulta | ✅ `andamento_solicitacoes` | 3 | Todas as solicitações abaixo vistas só vazias |
-| Solicitar Reposição de Avaliação | Ensino > Reposição de Avaliação > Solicitar | Solicitação | escrita | ⛔ | — | |
+| Solicitar Reposição de Avaliação | Ensino > Reposição de Avaliação > Solicitar Reposição de Avaliação | Turmas com avaliações no prazo → formulário (justificativa + anexo) | consulta / escrita | ✅ `avaliacoes_para_reposicao` / ✍️ `solicitar_reposicao_avaliacao` | 3 | `/sigaa/graduacao/solicitacao_reposicao_prova/lista_turmas.jsf` → `form.jsf` (multipart, "Confirmar" grava e envia e-mail ao docente); lista e formulário vistos no real (só prévia); envio modelado pelo JSP |
 | Exibir Andamento do Trancamento (Parcial / Suplementar) | Ensino > Trancamento Parcial > Exibir Andamento... | Solicitações e situação | consulta | ✅ `andamento_solicitacoes` | 3 | |
 | Exibir Solicitações de Trancamento Geral | Ensino > Trancamento Geral > Exibir Solicitações | Lista | consulta | ✅ `andamento_solicitacoes` | 4 | |
 | Trancar / Iniciar Trancamento Geral | Ensino > Trancamento ... | Solicitação de trancamento | escrita | ⛔ | — | |
@@ -169,11 +174,11 @@ presente no HTML, mesmo recolhido). Todas as páginas abaixo são POST JSF no `f
 | Avaliação Institucional: Consultar o Resultado | idem > Consultar o Resultado | Resultados liberados | consulta | ✅ `resultado_avaliacao_institucional` | 4 | Sem dados: "Ops! Não há resultados liberados para consulta." |
 | Observações sobre as minhas Turmas | Ensino > Avaliação Institucional > Observações... | — | consulta | ✅ `observacoes_turmas` | 4 | "Acesso Negado – Usuário Não Autorizado" (`td.erro`) para estudantes |
 | Acompanhar Procedimentos após Defesa de TCC | Ensino > Acompanhar Procedimentos... | Fluxo pós-defesa | consulta | ✅ `procedimentos_pos_tcc` | 4 | Fora do período: "Ops! Não está no Período Oficial de Implantação do Fluxo..." |
-| Produções Acadêmicas: Termo de Autorização | Ensino > Produções Acadêmicas > Termo de Autorização | "Produções Acadêmicas (n)" | consulta / escrita | ✅ `producoes_academicas` / ⛔ (assinar/alterar termo) | 4 | `/sigaa/biblioteca/publicacoes_academicas/listaPublicacoesAcademicasDiscente.jsf` |
+| Produções Acadêmicas: Termo de Autorização | Ensino > Produções Acadêmicas > Termo de Autorização | "Produções Acadêmicas (n)" → "Assinar Termo de Autorização" (texto, fomento, Pública/Embargada, senha) | consulta / escrita | ✅ `producoes_academicas`, `termo_autorizacao_producao` / ✍️ `assinar_termo_autorizacao` | 4 | `/sigaa/biblioteca/publicacoes_academicas/listaPublicacoesAcademicasDiscente.jsf` → `assinaTermoAutorizacaoPublicacaoAcademica.jsf`; conta sem produções: formulário modelado pelo JSP; "Alterar Termo" (embargo) e "Visualizar" (gera documento autenticado) não são usados |
 | Atividades de Campo | Ensino > Atividades de Campo | Busca (filtros) e inscrição | consulta / escrita | ✅ `buscar_atividades_campo` / ✍️ `inscrever_atividade_campo` | 4 | `/sigaa/ensino/inscricao_atividade_campo/filtro_atividade.jsf`; nenhuma atividade cadastrada na UNIR (lista e inscrição modeladas) |
 | Impressão de Diploma Digital | Ensino > Impressão de Diploma Digital | "Diploma Digital Válido" + Visualizar | documento | ✅ `diploma_digital`, `baixar_diploma_digital` | 4 | `/sigaa/diplomas/diploma_digital/lista.jsf`; vazio: "Nenhum diploma digital encontrado." |
 | Alunos Aptos a Colar Grau | Ensino > Alunos Aptos a Colar Grau | Lista de concluintes | consulta | ✅ `aptos_colar_grau` | 4 | Fora do período: "Ops! ... Não está no período de divulgação da lista de concluintes..."; devolve só `na_lista`/total |
-| Solicitar Validação de Documentos para Registro de Diploma | Ensino > Solicitar Validação... | Solicitação | escrita | ⛔ | — | |
+| Solicitar Validação de Documentos para Registro de Diploma | Ensino > Solicitar Validação de Documentos para Registro de Diploma | Documentos exigidos (PDF) → um arquivo por documento → "Submeter" | consulta / escrita | ✅ `documentos_validacao_diploma` / ✍️ `solicitar_validacao_documentos` | 4 | `/sigaa/diplomas/documentos_diploma/form_solicitacao_discente.jsf` (multipart; cada arquivo é enviado no `onchange`, só o "Submeter" grava); com solicitações anteriores: `solicitacoes.jsf` + "Cadastrar Nova Solicitação"; formulário visto no real (só prévia) |
 | Regulamento da graduação | Atalho do portal | Link externo (PDF genérico da UFRN) | link externo | ✅ `links_uteis` | 4 | Só devolve a URL |
 
 ### AACC (Atividades Curriculares Complementares)

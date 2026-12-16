@@ -75,6 +75,15 @@ prévia, a recusa sem token, os problemas, o envio confirmado e o timeout.
 - [x] Plano de matrículas (decidido em 16/12/2026): `adicionar_ao_plano`, `remover_do_plano`
       (pela matrícula on-line; o SIGAA de graduação não tem prioridade entre os itens)
 
+### Ações de escrita: solicitações de Ensino (decididas em 16/12/2026)
+
+- [x] Reposição de avaliação: `avaliacoes_para_reposicao` (consulta) e
+      `solicitar_reposicao_avaliacao` (justificativa + comprovante opcional)
+- [x] Validação de documentos para registro de diploma: `documentos_validacao_diploma`
+      (consulta) e `solicitar_validacao_documentos` (um PDF por documento exigido)
+- [x] Termo de autorização de produção acadêmica: `termo_autorizacao_producao` (texto e
+      opções) e `assinar_termo_autorizacao` (Pública/Embargada; senha do login vem do servidor)
+
 ## Pendente
 
 ### (a) Validação real das escritas
@@ -110,6 +119,15 @@ usuário para aquela ação** e, em vários casos, de haver dados na conta ou pe
 - [ ] Biblioteca (`biblioteca_solicitacoes`): inclusão no perfil DSI, envio multipart da
       ficha, tela após "Selecionar" do empréstimo entre bibliotecas, passos 2+ do assistente
       do SIPAC
+- [ ] `solicitar_reposicao_avaliacao`: resposta do "Confirmar" (redirecionamento para
+      "Exibir Solicitações" com a mensagem de sucesso, modelado pelo JSP), lista com a
+      solicitação nova, recusas (solicitação ativa, férias, arquivo grande)
+- [ ] `solicitar_validacao_documentos`: resposta de cada upload (`onchange="submit()"`), do
+      "Submeter" e a lista "Solicitações Encontradas" com dados (conta sem solicitações)
+- [ ] `assinar_termo_autorizacao` e `termo_autorizacao_producao`: lista com produções,
+      formulário real (texto do termo, select de fomento, radio Pública/Embargada,
+      "Confirme Sua Senha"), recarga ao escolher "Embargada", mensagens de sucesso/embargo
+      (conta sem produções acadêmicas: tudo modelado pelos JSPs)
 
 ### (b) Autenticação no modo HTTP
 

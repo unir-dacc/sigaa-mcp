@@ -135,6 +135,9 @@ portal ou do menu da turma, não por GET direto; "GET" indica acesso direto).
 | Atividades de campo | [atividades_campo.md](features/atividades_campo.md) | `/sigaa/ensino/inscricao_atividade_campo/filtro_atividade.jsf` |
 | Ausência do professor | [ausencia_professor.md](features/ausencia_professor.md) | `/sigaa/ensino/aviso_falta/discente/form.jsf` |
 | Diploma, colação, pós-TCC, produções | [diploma.md](features/diploma.md) | `/sigaa/diplomas/diploma_digital/lista.jsf`, `/sigaa/biblioteca/publicacoes_academicas/listaPublicacoesAcademicasDiscente.jsf` |
+| Reposição de avaliação (solicitar) | [reposicao_avaliacao.md](features/reposicao_avaliacao.md) | `/sigaa/graduacao/solicitacao_reposicao_prova/lista_turmas.jsf`, `.../form.jsf` (multipart) |
+| Validação de documentos para diploma | [validacao_diploma.md](features/validacao_diploma.md) | `/sigaa/diplomas/documentos_diploma/form_solicitacao_discente.jsf` (multipart), `.../solicitacoes.jsf` |
+| Termo de autorização (assinar) | [termo_autorizacao.md](features/termo_autorizacao.md) | `/sigaa/biblioteca/publicacoes_academicas/assinaTermoAutorizacaoPublicacaoAcademica.jsf` |
 
 ### Biblioteca
 
